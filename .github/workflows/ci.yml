@@ -1,4 +1,5 @@
 # Every push to main: tests → web build → GitHub Pages, plus an installable Android debug APK.
+# Pages must be switched on once: Settings › Pages › Source: GitHub Actions.
 name: Test, deploy web, build Android
 
 on:
@@ -32,21 +33,17 @@ jobs:
   web:
     needs: test
     runs-on: ubuntu-latest
-    outputs:
-      base_url: ${{ steps.pages.outputs.base_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - id: pages
-        uses: actions/configure-pages@v5
       - run: npm ci
-      # gift links shared from the web build and the apps point at this public address
+      # gift links shared from the web build and the apps point at the Pages address
+      - name: Public address
+        run: echo "VITE_PUBLIC_URL=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_ENV"
       - run: npm run build
-        env:
-          VITE_PUBLIC_URL: ${{ steps.pages.outputs.base_url }}/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -67,7 +64,7 @@ jobs:
 
   android:
     if: github.event_name != 'pull_request'
-    needs: web
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,13 +77,13 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Public address
+        run: echo "VITE_PUBLIC_URL=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_ENV"
       - run: npm run build
-        env:
-          VITE_PUBLIC_URL: ${{ needs.web.outputs.base_url }}/
       - run: npx cap sync android
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
-          name: guaguamiao-debug-apk
+          name: scratch-meow-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk

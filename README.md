@@ -1,4 +1,6 @@
-# 刮刮喵
+# 刮刮喵 · scratch-meow
+
+**在线玩：** https://muquew.github.io/scratch-meow/
 
 一家由猫咪经营的刮刮卡小铺：亲手刮卡、雇猫咪自动刮、升级、转运（重开换福气），再把写着心里话的惊喜刮刮卡发给朋友亲手刮开。
 
@@ -111,7 +113,7 @@ assets/        图标与启动图源文件（icon.svg）
 
 ### 自动化（GitHub Actions）
 
-推送到 `main` 后，`.github/workflows/ci.yml` 会依次：类型检查 → 单元测试 → 端到端测试 → 构建网页并发布到 **GitHub Pages** → 编译安卓调试包（在 Actions 页面该次运行的 Artifacts 里下载 `guaguamiao-debug-apk`）。Pages 的地址会自动写进构建配置，所以网页和安卓包发出的送卡链接都能直接打开。
+推送到 `main` 后，`.github/workflows/ci.yml` 会依次：类型检查 → 单元测试 → 端到端测试 → 构建网页并发布到 **GitHub Pages** → 编译安卓调试包（在 Actions 页面该次运行的 Artifacts 里下载 `scratch-meow-debug-apk`）。Pages 的地址会自动写进构建配置，所以网页和安卓包发出的送卡链接都能直接打开。
 
 首次使用需在仓库 Settings › Pages 把 Source 设为 **GitHub Actions**。免费账号只有公开仓库能开 Pages。
 
