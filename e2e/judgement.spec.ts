@@ -183,3 +183,46 @@ test('tapping never scratches — only rubbing does', async ({ page }) => {
   await page.mouse.up();
   expect(await cleared()).toBeGreaterThan(before);
 });
+
+test('around the foil a vertical swipe scrolls the page; a sideways stroke scratches', async ({ page, browserName }, info) => {
+  test.skip(info.project.name === 'desktop', 'touch gestures');
+  void browserName;
+  await page.setViewportSize({ width: 360, height: 640 });
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('buy-card').click();
+  await page.waitForTimeout(600);
+  const client = await page.context().newCDPSession(page);
+  const foilPixels = () =>
+    page.locator('[data-testid=game-card] canvas.cover').evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
+      return n;
+    });
+  const screenTop = () => page.locator('main.screen').evaluate((el) => el.scrollTop);
+  const touch = async (points: [number, number][]) => {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: points[0][0], y: points[0][1] }] });
+    for (const [x, y] of points.slice(1)) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+
+  // swipe up on the legend: the page scrolls, no foil is touched
+  await page.locator('main.screen').evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(200);
+  const legend = (await page.locator('[data-testid=game-card] .legend').boundingBox())!;
+  const x = legend.x + legend.width / 2;
+  const y = legend.y + legend.height / 2;
+  const before = await screenTop();
+  await touch(Array.from({ length: 12 }, (_, i) => [x, y - i * 12] as [number, number]));
+  await page.waitForTimeout(400);
+  expect(await screenTop()).toBeGreaterThan(before);
+  expect(await foilPixels()).toBe(0);
+
+  // a sideways stroke that starts beside the foil and runs across it scratches
+  const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
+  const sy = wrap.y + 30;
+  await touch(Array.from({ length: 14 }, (_, i) => [wrap.x - 10 + i * ((wrap.width + 20) / 13), sy] as [number, number]));
+  await page.waitForTimeout(200);
+  expect(await foilPixels()).toBeGreaterThan(0);
+});

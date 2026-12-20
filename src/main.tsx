@@ -75,6 +75,8 @@ async function boot() {
     </ErrorBoundary>,
   );
   void nativeChrome();
+  // one line for the native smoke tests in CI (logcat / simulator log): the UI has rendered
+  requestAnimationFrame(() => console.info(`[guaguamiao] ready ${__APP_VERSION__}`));
 
   // game loop — paused while hidden; the gap is credited as offline time on return
   let timer: number | undefined;

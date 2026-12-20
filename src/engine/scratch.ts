@@ -78,8 +78,10 @@ export class ScratchSurface {
     if (!ctx) throw new Error('Canvas 2D not supported');
     this.ctx = ctx;
     this.target = target ?? canvas;
+    // the foil is for scratching only; around it (frame, legend) a vertical swipe still scrolls the
+    // page while a sideways stroke starts scratching and carries on onto the foil
     canvas.style.touchAction = 'none';
-    this.target.style.touchAction = 'none';
+    if (this.target !== canvas) this.target.style.touchAction = 'pan-y';
     const t = this.target;
     t.addEventListener('pointerdown', this.onDown);
     t.addEventListener('pointermove', this.onMove);
