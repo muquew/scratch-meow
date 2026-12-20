@@ -77,6 +77,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # reuse downloaded Gradle/Maven dependencies between runs (fewer downloads, fewer 429s from Maven Central)
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
       - run: npm ci
       - name: Public address
         run: echo "VITE_PUBLIC_URL=https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_ENV"
