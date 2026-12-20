@@ -35,6 +35,12 @@ export interface UiState {
   tab: Tab;
   toasts: Toast[];
   modal: Modal | null;
+  /** modals waiting their turn (one dialog at a time) */
+  queue: Modal[];
+  /** while a gift card is open, game dialogs wait until the player leaves it */
+  holdModals: boolean;
+  /** another tab/window saved newer progress; this one stops saving */
+  stale: boolean;
   lastReveal: RevealSummary | null;
   /** achievements the player has looked at (for the red dot) */
   seenAchievements: number;
@@ -68,6 +74,8 @@ export interface Store {
   dismissToast(id: number): void;
   openModal(m: Modal): void;
   closeModal(): void;
+  setHoldModals(hold: boolean): void;
+  setStale(): void;
   markHint(key: string): void;
   markAchievementsSeen(): void;
   addMadeGift(r: GiftRecord): void;
@@ -170,7 +178,7 @@ export const useStore = create<Store>()(
       game: initialState(Date.now()),
       settings: defaultSettings(),
       gifts: { made: [], received: [] },
-      ui: { tab: 'scratch', toasts: [], modal: null, lastReveal: null, seenAchievements: 0, ready: false },
+      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, lastReveal: null, seenAchievements: 0, ready: false },
 
       load(save, now) {
         set((s) => {
@@ -357,13 +365,33 @@ export const useStore = create<Store>()(
 
       openModal(m) {
         set((s) => {
-          s.ui.modal = m;
+          if (s.ui.holdModals || s.ui.modal) {
+            if (s.ui.modal?.kind !== m.kind && !s.ui.queue.some((q) => q.kind === m.kind)) s.ui.queue.push(m);
+          } else s.ui.modal = m;
         });
       },
 
       closeModal() {
         set((s) => {
-          s.ui.modal = null;
+          s.ui.modal = s.ui.holdModals ? null : (s.ui.queue.shift() ?? null);
+        });
+      },
+
+      setHoldModals(hold) {
+        set((s) => {
+          s.ui.holdModals = hold;
+          if (hold && s.ui.modal) {
+            // e.g. a deep link arrives while a dialog is up: put it back in line
+            s.ui.queue.unshift(s.ui.modal);
+            s.ui.modal = null;
+          }
+          if (!hold && !s.ui.modal) s.ui.modal = s.ui.queue.shift() ?? null;
+        });
+      },
+
+      setStale() {
+        set((s) => {
+          s.ui.stale = true;
         });
       },
 
@@ -410,6 +438,7 @@ export const useStore = create<Store>()(
         get().load(save, Date.now());
         set((s) => {
           s.ui.modal = null;
+          s.ui.queue = [];
           s.ui.lastReveal = null;
           s.ui.tab = 'scratch';
         });
@@ -421,6 +450,7 @@ export const useStore = create<Store>()(
           s.game = initialState(now);
           s.gifts = { made: [], received: [] };
           s.ui.modal = null;
+          s.ui.queue = [];
           s.ui.lastReveal = null;
           s.ui.tab = 'scratch';
           s.ui.seenAchievements = 0;

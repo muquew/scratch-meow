@@ -18,6 +18,8 @@ export interface ScratchConfig {
   threshold: number;
   disabled?: boolean;
   onFirstScratch?(): void;
+  /** a finger/mouse went down on the cover */
+  onStrokeStart?(): void;
   onProgress?(fraction: number): void;
   onStroke?(info: StrokeInfo): void;
   onStrokeEnd?(): void;
@@ -44,6 +46,7 @@ export class ScratchSurface {
   private done = false;
   private rect: DOMRect | null = null;
   private progressQueued = false;
+  private destroyed = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -127,7 +130,11 @@ export class ScratchSurface {
   }
 
   destroy() {
+    this.destroyed = true;
     const c = this.canvas;
+    // release the bitmap right away (iOS caps total canvas memory)
+    c.width = 0;
+    c.height = 0;
     c.removeEventListener('pointerdown', this.onDown);
     c.removeEventListener('pointermove', this.onMove);
     c.removeEventListener('pointerup', this.onUp);
@@ -156,6 +163,7 @@ export class ScratchSurface {
     }
     this.rect = this.canvas.getBoundingClientRect();
     const p = this.local(e);
+    if (this.pointers.size === 0) this.cfg.onStrokeStart?.();
     this.pointers.set(e.pointerId, { x: p.x, y: p.y, t: e.timeStamp });
     if (!this.started) {
       this.started = true;
@@ -244,7 +252,7 @@ export class ScratchSurface {
     this.progressQueued = true;
     requestAnimationFrame(() => {
       this.progressQueued = false;
-      if (this.done) return;
+      if (this.done || this.destroyed) return;
       const p = this.progress;
       this.cfg.onProgress?.(p);
       if (p >= this.cfg.threshold) this.complete();

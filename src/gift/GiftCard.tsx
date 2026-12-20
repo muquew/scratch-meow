@@ -23,9 +23,11 @@ export function GiftCard({
   const theme = themeById(payload.th);
   const tpl = templateById(payload.t);
   const [revealed, setRevealed] = useState(false);
-  const [lastRound, setLastRound] = useState(round);
-  if (round !== lastRound) {
-    setLastRound(round);
+  // a new round, or new cover text / colours in the editor, puts a fresh cover on
+  const coverKey = `${round}|${payload.c}|${payload.th}`;
+  const [lastKey, setLastKey] = useState(coverKey);
+  if (coverKey !== lastKey) {
+    setLastKey(coverKey);
     setRevealed(false);
   }
   const choice = useMemo(() => {
@@ -49,7 +51,7 @@ export function GiftCard({
       </div>
       <div className="gc-area">
         <ScratchCard
-          key={round}
+          key={coverKey}
           painter={painter}
           brushFraction={0.09}
           threshold={0.5}

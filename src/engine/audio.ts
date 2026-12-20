@@ -31,7 +31,8 @@ class Sfx {
         const d = this.noise.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // iOS reports 'interrupted' after calls/Siri; anything but 'running' needs a resume
+      if (this.ctx.state !== 'running') void this.ctx.resume();
     } catch {
       this.ctx = null;
     }
@@ -43,7 +44,7 @@ class Sfx {
   }
 
   resume() {
-    if (this.enabled && this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.enabled && this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   setEnabled(on: boolean) {

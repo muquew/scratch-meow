@@ -170,6 +170,34 @@ export function Envelope() {
 
 /* ---------------- modals ---------------- */
 
+/** The code is taken once when the dialog opens, so it can be selected and copied by hand. */
+function ExportBox() {
+  const close = useStore((s) => s.closeModal);
+  const toast = useStore((s) => s.toast);
+  const [code] = useState(() => exportCode(useStore.getState().snapshot()));
+  return (
+    <>
+      <h2>导出存档码</h2>
+      <p className="muted">复制下面整段文字，在新设备的「我的 › 设置 › 导入存档码」里粘贴。</p>
+      <textarea className="input" readOnly value={code} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 12, minHeight: 120 }} data-testid="export-code" />
+      <div className="actions">
+        <button
+          className="btn primary big"
+          onClick={async () => {
+            const ok = await copyText(code);
+            toast(ok ? { icon: '📋', title: '存档码已复制', tone: 'good' } : { icon: '⚠️', title: '复制失败，请长按手动复制', tone: 'info' });
+          }}
+        >
+          <Icon name="copy" /> 复制
+        </button>
+        <button className="btn" onClick={close}>
+          关闭
+        </button>
+      </div>
+    </>
+  );
+}
+
 function ImportBox() {
   const replaceAll = useStore((s) => s.replaceAll);
   const close = useStore((s) => s.closeModal);
@@ -215,7 +243,6 @@ export function Modals() {
   const resetAll = useStore((s) => s.resetAll);
   const selectPending = useStore((s) => s.selectPending);
   const toast = useStore((s) => s.toast);
-  const snapshot = useStore((s) => s.snapshot);
   if (!modal) return null;
 
   let body: React.ReactNode = null;
@@ -369,31 +396,9 @@ export function Modals() {
       );
       break;
     }
-    case 'export': {
-      const code = exportCode(snapshot());
-      body = (
-        <>
-          <h2>导出存档码</h2>
-          <p className="muted">复制下面整段文字，在新设备的「我的 › 设置 › 导入存档码」里粘贴。</p>
-          <textarea className="input" readOnly value={code} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 12, minHeight: 120 }} />
-          <div className="actions">
-            <button
-              className="btn primary big"
-              onClick={async () => {
-                const ok = await copyText(code);
-                toast(ok ? { icon: '📋', title: '存档码已复制', tone: 'good' } : { icon: '⚠️', title: '复制失败，请长按手动复制', tone: 'info' });
-              }}
-            >
-              <Icon name="copy" /> 复制
-            </button>
-            <button className="btn" onClick={close}>
-              关闭
-            </button>
-          </div>
-        </>
-      );
+    case 'export':
+      body = <ExportBox />;
       break;
-    }
     case 'import':
       body = <ImportBox />;
       break;

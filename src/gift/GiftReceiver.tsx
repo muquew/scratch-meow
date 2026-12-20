@@ -55,7 +55,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
     const el = document.querySelector('[data-testid="gift-card"]')?.getBoundingClientRect();
     if (el) fx.confetti(el.left + el.width / 2, el.top + el.height / 2, 90, 1.3);
     fx.rain(80);
-    if (!made) addReceived({ id: code.slice(-12), createdAt: Date.now(), code, payload, openedAt: Date.now() });
+    if (!made) addReceived({ id: code, createdAt: Date.now(), code, payload, openedAt: Date.now() });
   };
 
   return (

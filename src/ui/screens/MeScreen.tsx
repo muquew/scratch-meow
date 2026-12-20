@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { ACHIEVEMENTS, ECON, LEVEL_NAMES, PRIZE_MULTS, TIERS } from '../../game/config';
-import { achievementCount, collectionComplete, expectedMult, levelProbs, totalCats } from '../../game/economy';
+import { achievementCount, collectionComplete, evFor, probsFor, totalCats } from '../../game/economy';
 import { formatDuration, type NumberFormat } from '../../game/format';
 import { statValue } from '../../game/logic';
 import { useStore } from '../../game/store';
 import { Icon } from '../components/Icon';
 import { useFmt } from '../components/Num';
-import { isNative } from '../../platform/native';
+import { copyText, isNative, storageGet, storageRemove } from '../../platform/native';
+import { BACKUP_KEY } from '../../game/save';
 
 /** Published odds: exactly what the game rolls, at the player's current luck. */
 function Odds() {
-  const luck = useStore((s) => s.game.upgrades.luck);
-  const p = levelProbs(luck);
+  const game = useStore((s) => s.game);
+  const luck = game.upgrades.luck;
+  const p = probsFor(game);
   const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
   return (
     <div className="panel">
@@ -31,7 +33,7 @@ function Odds() {
         ))}
         <div style={{ display: 'contents' }}>
           <dt>平均每张返还</dt>
-          <dd>{expectedMult(luck).toFixed(2)} 倍票价</dd>
+          <dd>{evFor(game).toFixed(2)} 倍票价</dd>
         </div>
       </dl>
     </div>
@@ -172,6 +174,40 @@ function Toggle({ id, label, hint, checked, onChange }: { id: string; label: str
   );
 }
 
+/** Shown only when a save could not be read: lets the player copy the raw data out (e.g. for support). */
+function BrokenSaveBackup() {
+  const toast = useStore((s) => s.toast);
+  const [raw, setRaw] = useState<string | null>(null);
+  useEffect(() => {
+    void storageGet(BACKUP_KEY).then(setRaw);
+  }, []);
+  if (!raw) return null;
+  return (
+    <div className="panel" style={{ display: 'grid', gap: 10 }}>
+      <h2>读不出来的旧存档</h2>
+      <p className="muted" style={{ margin: 0 }}>之前有一份存档损坏、没能读取，原始数据保存在这里（{raw.length} 字）。</p>
+      <button
+        className="btn block"
+        onClick={async () => {
+          const ok = await copyText(raw);
+          toast(ok ? { icon: '📋', title: '原始数据已复制', tone: 'good' } : { icon: '⚠️', title: '复制失败', tone: 'info' });
+        }}
+      >
+        <Icon name="copy" /> 复制原始数据
+      </button>
+      <button
+        className="btn block"
+        onClick={async () => {
+          await storageRemove(BACKUP_KEY);
+          setRaw(null);
+        }}
+      >
+        <Icon name="trash" /> 删除这份备份
+      </button>
+    </div>
+  );
+}
+
 function Settings() {
   const settings = useStore((s) => s.settings);
   const setSetting = useStore((s) => s.setSetting);
@@ -209,6 +245,7 @@ function Settings() {
           <Icon name="trash" /> 清空进度重新开始
         </button>
       </div>
+      <BrokenSaveBackup />
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <button className="btn block" onClick={() => openModal({ kind: 'tutorial' })}>
           <Icon name="info" /> 玩法说明

@@ -1,9 +1,10 @@
 /** Save format, migration and validation. */
 import LZString from 'lz-string';
-import { TIERS, UPGRADES } from './config';
-import { emptyStats, initialState, SAVE_VERSION, type GameState } from './state';
+import { ACHIEVEMENTS, PRIZE_LEVELS, TALENTS, TIERS, UPGRADES } from './config';
+import { emptyStats, initialState, SAVE_VERSION, type CardInstance, type FeedItem, type GameState } from './state';
+import type { Layout } from './layouts';
 import type { NumberFormat } from './format';
-import type { GiftRecord } from '../gift/codec';
+import { sanitizePayload, type GiftRecord } from '../gift/codec';
 
 export interface Settings {
   sound: boolean;
@@ -41,6 +42,84 @@ export const SAVE_KEY = 'guaguamiao.save';
 export const BACKUP_KEY = 'guaguamiao.save.broken';
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isInt = (x: unknown, lo: number, hi: number): x is number => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const numArr = (x: unknown, len: number, ok: (n: unknown) => boolean = isNum): x is number[] =>
+  Array.isArray(x) && x.length === len && x.every(ok);
+
+/** A card face must have exactly the shape its renderer expects. */
+function validLayout(l: unknown): l is Layout {
+  if (!isObj(l)) return false;
+  switch (l.kind) {
+    case 'match3':
+      return numArr(l.cells, 9, (c) => isInt(c, 1, 7));
+    case 'numbers':
+      return (
+        numArr(l.winning, 2, (n) => isInt(n, 1, 99)) &&
+        Array.isArray(l.mine) &&
+        l.mine.length === 6 &&
+        l.mine.every((m) => isObj(m) && isInt(m.n, 1, 99) && isNum(m.units) && m.units >= 0)
+      );
+    case 'treasure':
+      return numArr(l.boxes, 6, (b) => isNum(b) && (b as number) >= 0);
+    case 'multiplier':
+      return numArr(l.amounts, 3, (b) => isNum(b) && (b as number) >= 0) && isNum(l.mult) && l.mult >= 1;
+    case 'lines':
+      return Array.isArray(l.paws) && l.paws.length === 9 && l.paws.every((p) => typeof p === 'boolean') && numArr(l.prizes, 8);
+    default:
+      return false;
+  }
+}
+
+const CARD_KINDS = ['normal', 'golden', 'daily', 'free'];
+
+function validCard(c: unknown): c is CardInstance {
+  return (
+    isObj(c) &&
+    typeof c.uid === 'string' &&
+    isInt(c.tier, 1, TIERS.length) &&
+    CARD_KINDS.includes(c.kind as string) &&
+    isInt(c.level, 0, PRIZE_LEVELS - 1) &&
+    isNum(c.units) &&
+    isNum(c.unit) &&
+    isNum(c.paid) &&
+    typeof c.revealed === 'boolean' &&
+    validLayout(c.layout)
+  );
+}
+
+function validFeed(f: unknown): f is FeedItem {
+  return isObj(f) && isNum(f.id) && isNum(f.at) && isInt(f.tier, 1, TIERS.length) && isInt(f.level, 0, PRIZE_LEVELS - 1) && isNum(f.amount) && (f.by === 'cat' || f.by === 'hand');
+}
+
+function validGift(r: unknown): GiftRecord | null {
+  if (!isObj(r) || typeof r.code !== 'string' || !r.code) return null;
+  const payload = sanitizePayload(r.payload);
+  if (!payload) return null;
+  return {
+    id: typeof r.id === 'string' && r.id ? r.id : r.code,
+    code: r.code,
+    createdAt: isNum(r.createdAt) ? r.createdAt : 0,
+    openedAt: isNum(r.openedAt) ? r.openedAt : undefined,
+    payload,
+  };
+}
+
+/** Keep only well-formed gift records, one per id. */
+function cleanGifts(list: unknown): GiftRecord[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: GiftRecord[] = [];
+  for (const raw of list) {
+    const g = validGift(raw);
+    if (g && !seen.has(g.id)) {
+      seen.add(g.id);
+      out.push(g);
+    }
+    if (out.length >= 50) break;
+  }
+  return out;
+}
 
 /**
  * Bring any older or partially broken save up to the current shape. Unknown/missing fields
@@ -66,32 +145,51 @@ export function normalizeGame(raw: unknown, now: number): GameState {
     };
   });
   out.upgrades = Object.fromEntries(
-    UPGRADES.map((u) => [u.id, isNum(g.upgrades?.[u.id]) ? Math.max(0, Math.floor(g.upgrades![u.id])) : 0]),
+    UPGRADES.map((u) => {
+      const cap = Number.isFinite(u.max) ? u.max + (u.id === 'luck' ? 5 : 0) : 1e6;
+      const v = g.upgrades?.[u.id];
+      return [u.id, isNum(v) ? Math.min(cap, Math.max(0, Math.floor(v))) : 0];
+    }),
   ) as GameState['upgrades'];
-  out.talents = g.talents && typeof g.talents === 'object' ? g.talents : {};
-  out.achievements = g.achievements && typeof g.achievements === 'object' ? g.achievements : {};
-  out.stats = { ...emptyStats(), ...(g.stats ?? {}) };
-  out.hints = g.hints && typeof g.hints === 'object' ? g.hints : {};
-  out.feed = Array.isArray(g.feed) ? g.feed.slice(0, 30) : [];
-  out.pending = Array.isArray(g.pending) ? g.pending.filter((c) => c && isNum(c.tier) && c.layout) : [];
-  out.current = g.current && g.current.layout && isNum(g.current.tier) ? g.current : null;
+  out.fu = Math.max(0, Math.floor(out.fu));
+  out.fuTotal = Math.max(out.fu, Math.floor(out.fuTotal));
+  out.talents = {};
+  if (isObj(g.talents)) for (const t of TALENTS) if (g.talents[t.id] === true) out.talents[t.id] = true;
+  out.achievements = {};
+  if (isObj(g.achievements)) for (const a of ACHIEVEMENTS) if (isNum(g.achievements[a.id])) out.achievements[a.id] = g.achievements[a.id];
+  const stats = emptyStats();
+  if (isObj(g.stats)) for (const k of Object.keys(stats) as (keyof typeof stats)[]) if (isNum(g.stats[k])) stats[k] = Math.max(0, g.stats[k]);
+  out.stats = stats;
+  out.hints = {};
+  if (isObj(g.hints)) for (const k of Object.keys(g.hints)) if (g.hints[k] === true) out.hints[k] = true;
+  out.feed = Array.isArray(g.feed) ? g.feed.filter(validFeed).slice(0, 30) : [];
+  out.pending = Array.isArray(g.pending) ? g.pending.filter(validCard).slice(0, 50) : [];
+  out.current = validCard(g.current) ? g.current : null;
+  out.dailyKey = typeof g.dailyKey === 'string' ? g.dailyKey : '';
   if (out.manualTier < 1 || out.manualTier > TIERS.length || !out.tiers[out.manualTier - 1].unlocked) out.manualTier = 1;
   out.event = null; // never restore a half-expired envelope
   out.v = SAVE_VERSION;
   return out;
 }
 
+function normalizeSettings(raw: unknown): Settings {
+  const d = defaultSettings();
+  if (!isObj(raw)) return d;
+  for (const k of ['sound', 'haptics', 'reduceMotion', 'tapReveal'] as const) if (typeof raw[k] === 'boolean') d[k] = raw[k] as boolean;
+  if (raw.numberFormat === 'cn' || raw.numberFormat === 'en' || raw.numberFormat === 'sci') d.numberFormat = raw.numberFormat;
+  if (raw.buyMode === 1 || raw.buyMode === 10 || raw.buyMode === 'max') d.buyMode = raw.buyMode;
+  return d;
+}
+
 export function normalizeSave(raw: unknown, now: number): SaveFile {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<SaveFile>;
+  const r = (isObj(raw) ? raw : {}) as Partial<SaveFile>;
+  const gifts = isObj(r.gifts) ? (r.gifts as Partial<GiftBook>) : {};
   return {
     v: SAVE_VERSION,
     savedAt: isNum(r.savedAt) ? r.savedAt : now,
     game: normalizeGame(r.game, now),
-    settings: { ...defaultSettings(), ...(r.settings ?? {}) },
-    gifts: {
-      made: Array.isArray(r.gifts?.made) ? r.gifts!.made.slice(0, 50) : [],
-      received: Array.isArray(r.gifts?.received) ? r.gifts!.received.slice(0, 50) : [],
-    },
+    settings: normalizeSettings(r.settings),
+    gifts: { made: cleanGifts(gifts.made), received: cleanGifts(gifts.received) },
   };
 }
 

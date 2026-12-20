@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ECON, TALENTS, UPGRADES, type UpgradeId } from '../../game/config';
 import {
-  brushFraction, catSpeedMult, earnedForFu, expectedMult, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
-  revealThreshold, upgradeCost, upgradeMax, GILD_STEP, levelProbs,
+  brushFraction, catSpeedMult, earnedForFu, evFor, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
+  revealThreshold, upgradeCost, upgradeMax, GILD_STEP, probsFor,
 } from '../../game/economy';
 import { canBuyTalent, prestigeGain } from '../../game/logic';
 import type { GameState } from '../../game/state';
@@ -22,8 +22,8 @@ function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [s
     case 'blade':
       return [`刮头 ${Math.round(brushFraction(g) * 100)}% · ${Math.round(revealThreshold(g) * 100)}% 即开`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
     case 'luck': {
-      const w = (x: GameState) => Math.round((1 - levelProbs(x.upgrades.luck)[0]) * 100);
-      return [`中奖率 ${w(g)}% · 期望 ${expectedMult(g.upgrades.luck).toFixed(2)} 倍`, `${w(next)}% · ${expectedMult(next.upgrades.luck).toFixed(2)} 倍`];
+      const w = (x: GameState) => Math.round((1 - probsFor(x)[0]) * 100);
+      return [`中奖率 ${w(g)}% · 期望 ${evFor(g).toFixed(2)} 倍`, `${w(next)}% · ${evFor(next).toFixed(2)} 倍`];
     }
     case 'catfood':
       return [`猫速 ×${fmt(catSpeedMult(g, 0, false))}`, `×${fmt(catSpeedMult(next, 0, false))}`];

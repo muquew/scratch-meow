@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { TALENTS, TIERS } from '../../game/config';
 import {
   canEverUnlock, catCost, catSpeedBase, catSpeedMult, maxAffordableCats, nextMilestone, prevMilestone, price, tierCardsPerSec,
@@ -7,6 +8,64 @@ import { useStore } from '../../game/store';
 import { CatFace } from '../components/CatFace';
 import { CoinIcon, Icon } from '../components/Icon';
 import { useFmt } from '../components/Num';
+
+/** One counter. Memoised on plain values so the game tick doesn't redraw every cat. */
+const CounterRow = memo(function CounterRow({
+  t, cats, n, cost, affordable, income, cps, perCat, onBuy,
+}: {
+  t: number;
+  cats: number;
+  n: number;
+  cost: number;
+  affordable: boolean;
+  income: number;
+  cps: number;
+  perCat: number;
+  onBuy(tier: number, count: number): void;
+}) {
+  const fmt = useFmt();
+  const def = TIERS[t - 1];
+  const nm = nextMilestone(cats);
+  const pm = prevMilestone(cats);
+  return (
+    <div className="panel counter" data-testid={`counter-${t}`}>
+      <div className="avatar">
+        <CatFace look={def.cat} working={cats > 0} />
+        {cats > 0 && <span className="badge num">{cats}</span>}
+      </div>
+      <div className="info">
+        <div className="name">
+          {def.name} <small>{def.cat.breed}</small>
+        </div>
+        <div className="stats">
+          <span>{cats > 0 ? `每秒 ${cps >= 10 ? fmt(cps) : cps.toFixed(2)} 张` : `每只每秒刮 ${perCat.toFixed(3)} 张`}</span>
+          <span className="num">
+            <CoinIcon /> {fmt(income)}/秒
+          </span>
+        </div>
+        {nm && (
+          <div>
+            <div className="progress" aria-label={`再雇 ${nm - cats} 只速度翻倍`}>
+              <i style={{ width: `${((cats - pm) / (nm - pm)) * 100}%` }} />
+            </div>
+            <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+              满 {nm} 只速度 ×2（还差 {nm - cats} 只）
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="actions">
+        <button className={`btn ${affordable ? 'primary' : ''}`} disabled={!affordable} onClick={() => onBuy(t, n)} data-testid={`buy-cat-${t}`}>
+          雇 {n} 只
+          <span className="cost">
+            <CoinIcon />
+            {fmt(cost)}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+});
 
 export function CatsScreen() {
   const fmt = useFmt();
@@ -94,54 +153,19 @@ export function CatsScreen() {
         }
         const n = mode === 'max' ? Math.max(1, maxAffordableCats(t, ts.cats, game.coins)) : mode;
         const cost = catCost(t, ts.cats, n);
-        const nm = nextMilestone(ts.cats);
-        const pm = prevMilestone(ts.cats);
-        const inc = tierIncome(game, t, now);
-        const cps = tierCardsPerSec(game, t, now);
         return (
-          <div key={t} className="panel counter" data-testid={`counter-${t}`}>
-            <div className="avatar">
-              <CatFace look={def.cat} working={ts.cats > 0} />
-              {ts.cats > 0 && <span className="badge num">{ts.cats}</span>}
-            </div>
-            <div className="info">
-              <div className="name">
-                {def.name} <small>{def.cat.breed}</small>
-              </div>
-              <div className="stats">
-                <span>
-                  {ts.cats > 0 ? `每秒 ${cps >= 10 ? fmt(cps) : cps.toFixed(2)} 张` : `每只每秒刮 ${(catSpeedBase(t) * catSpeedMult(game, now)).toFixed(3)} 张`}
-                </span>
-                <span className="num">
-                  <CoinIcon /> {fmt(inc)}/秒
-                </span>
-              </div>
-              {nm && (
-                <div>
-                  <div className="progress" aria-label={`再雇 ${nm - ts.cats} 只速度翻倍`}>
-                    <i style={{ width: `${((ts.cats - pm) / (nm - pm)) * 100}%` }} />
-                  </div>
-                  <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
-                    满 {nm} 只速度 ×2（还差 {nm - ts.cats} 只）
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="actions">
-              <button
-                className={`btn ${game.coins >= cost ? 'primary' : ''}`}
-                disabled={game.coins < cost}
-                onClick={() => buyCats(t, n)}
-                data-testid={`buy-cat-${t}`}
-              >
-                雇 {n} 只
-                <span className="cost">
-                  <CoinIcon />
-                  {fmt(cost)}
-                </span>
-              </button>
-            </div>
-          </div>
+          <CounterRow
+            key={t}
+            t={t}
+            cats={ts.cats}
+            n={n}
+            cost={cost}
+            affordable={game.coins >= cost}
+            income={tierIncome(game, t, now)}
+            cps={tierCardsPerSec(game, t, now)}
+            perCat={catSpeedBase(t) * catSpeedMult(game, now)}
+            onBuy={buyCats}
+          />
         );
       })}
 

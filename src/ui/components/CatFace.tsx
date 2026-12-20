@@ -1,8 +1,8 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import type { CatLook } from '../../game/config';
 
-/** Parametric cat portrait: one drawing, twelve breeds. */
-export function CatFace({ look, size = 64, working = false, sleeping = false }: { look: CatLook; size?: number; working?: boolean; sleeping?: boolean }) {
+/** Parametric cat portrait: one drawing, twelve breeds. Memoised: the game ticks several times a second. */
+export const CatFace = memo(function CatFace({ look, size = 64, working = false, sleeping = false }: { look: CatLook; size?: number; working?: boolean; sleeping?: boolean }) {
   const uid = useId().replace(/:/g, '');
   const line = '#2b1a14';
   const { fur, patch = fur, patch2, pattern, eye } = look;
@@ -79,4 +79,4 @@ export function CatFace({ look, size = 64, working = false, sleeping = false }: 
       )}
     </svg>
   );
-}
+});

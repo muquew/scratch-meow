@@ -5,7 +5,7 @@
 import { ACHIEVEMENTS, ECON, PRIZE_MULTS, TALENTS, TIERS, type TalentId, type UpgradeId } from './config';
 import {
   canEverUnlock, catCost, collectionComplete, comboMult, eventIntervalRange, fuForEarned, goldenMult,
-  hasTalent, highestUnlocked, levelProbs, luckPoints, manualMult, milestonesReached, offlineCapSeconds,
+  hasTalent, highestUnlocked, manualMult, milestonesReached, offlineCapSeconds, probsFor,
   offlineEfficiency, price, prizeMult, tierCardsPerSec, tierDef, totalCats, totalIncome, unlockCost,
   unlockedCount, upgradeCost, upgradeMax,
 } from './economy';
@@ -44,13 +44,13 @@ export function dayKey(now: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function rollLevel(rng: Rng, luck: number, minLevel = 0): number {
-  const probs = levelProbs(luck).map((p, i) => (i < minLevel ? 0 : p));
-  return weightedIndex(rng, probs);
+/** Roll a prize level from the given odds (see probsFor), optionally conditioned on a minimum level. */
+export function rollLevel(rng: Rng, probs: readonly number[], minLevel = 0): number {
+  return weightedIndex(rng, minLevel > 0 ? probs.map((p, i) => (i < minLevel ? 0 : p)) : probs);
 }
 
 export function makeCard(s: GameState, tier: number, kind: CardKind, rng: Rng, minLevel = 0): CardInstance {
-  const level = rollLevel(rng, luckPoints(s), minLevel);
+  const level = rollLevel(rng, probsFor(s), minLevel);
   return {
     uid: uid(rng),
     tier,
@@ -269,7 +269,7 @@ export function prestige(s: GameState, now: number): number {
   s.eventNextAt = now + 30_000;
   s.runStartedAt = now;
   s.stats.catsOwned = Math.max(s.stats.catsOwned, totalCats(s));
-  checkAchievements(s, now);
+  // achievements are picked up (and announced) by the next tick
   return gain;
 }
 
@@ -301,7 +301,6 @@ export function catchEvent(s: GameState, now: number, rng: Rng): EventReward | n
     s.pending.push(card);
     reward = { kind: 'golden', card };
   }
-  checkAchievements(s, now);
   return reward;
 }
 
@@ -310,8 +309,9 @@ export function scheduleEvent(s: GameState, now: number, rng: Rng) {
   s.eventNextAt = now + (lo + rng() * (hi - lo)) * 1000;
 }
 
+/** Only a later calendar day counts, so moving the device clock back and forth can't re-claim it. */
 export function dailyAvailable(s: GameState, now: number): boolean {
-  return s.dailyKey !== dayKey(now);
+  return dayKey(now) > s.dailyKey;
 }
 
 export function claimDaily(s: GameState, now: number, rng: Rng): CardInstance | null {
@@ -320,7 +320,6 @@ export function claimDaily(s: GameState, now: number, rng: Rng): CardInstance | 
   s.stats.dailyClaims++;
   const card = makeCard(s, highestUnlocked(s), 'daily', rng, ECON.DAILY_MIN_LEVEL);
   s.pending.push(card);
-  checkAchievements(s, now);
   return card;
 }
 
@@ -331,7 +330,8 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
   const events: GameEvent[] = [];
   const dt = Math.min(Math.max(dtMs, 0), 60_000) / 1000;
   s.stats.timePlayedMs += dt * 1000;
-  s.lastSeen = now;
+  // never moves backwards: a clock set back and forth can't earn the same offline hours twice
+  s.lastSeen = Math.max(s.lastSeen, now);
 
   if (s.combo > 0 && now - s.lastRevealAt > ECON.COMBO_WINDOW_MS) s.combo = 0;
 
@@ -342,7 +342,7 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
     s.event = { id: now, until: now + ECON.EVENT_LIFETIME_S * 1000, x: randInt(rng, 8, 72), y: randInt(rng, 18, 62) };
   }
 
-  const probs = levelProbs(luckPoints(s));
+  const probs = probsFor(s);
   // cats' wins are only "news" when they are worth a real chunk of income
   const notableAt = totalIncome(s, now, false) * FEED_MIN_SECONDS;
   for (let t = 1; t <= TIERS.length; t++) {
@@ -389,7 +389,12 @@ export interface OfflineReport {
 /** Credit time spent away (expected value, capped). Returns null for short gaps. */
 export function applyOffline(s: GameState, now: number, rng: Rng): OfflineReport | null {
   const elapsedMs = now - s.lastSeen;
-  if (elapsedMs < 60_000) return null;
+  if (elapsedMs <= 0) return null; // clock went backwards: credit nothing until real time catches up
+  if (elapsedMs < 60_000) {
+    // a quick reload or app switch: just play the gap normally
+    tick(s, elapsedMs, now, rng);
+    return null;
+  }
   const seconds = Math.min(elapsedMs / 1000, offlineCapSeconds(s));
   const income = totalIncome(s, now, false);
   const earned = income * seconds * offlineEfficiency(s);
@@ -402,7 +407,6 @@ export function applyOffline(s: GameState, now: number, rng: Rng): OfflineReport
   s.combo = 0;
   s.event = null;
   scheduleEvent(s, now, rng);
-  checkAchievements(s, now);
   if (income <= 0) return null;
   return { seconds, elapsed: elapsedMs / 1000, earned };
 }

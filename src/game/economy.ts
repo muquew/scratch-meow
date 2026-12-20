@@ -1,6 +1,6 @@
 /** Pure economy formulas. Shared by the game store, the UI and the balance simulator. */
 import {
-  ACHIEVEMENTS, BASE_WIN_PROBS, ECON, LUCK_STEP, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES,
+  ACHIEVEMENTS, BASE_WIN_PROBS, ECON, LUCK_STEP, LUCKY_MIN_LOSE_PROB, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES,
   type TalentId, type UpgradeDef, type UpgradeId,
 } from './config';
 import type { GameState } from './state';
@@ -70,11 +70,11 @@ export const hasTalent = (state: GameState, id: TalentId) => !!state.talents[id]
 /* ---------- odds ---------- */
 
 /** Probabilities for each prize level given luck points (sums to 1). */
-export function levelProbs(luck: number): number[] {
+export function levelProbs(luck: number, minLose = MIN_LOSE_PROB): number[] {
   const scale = 1 + LUCK_STEP * luck;
   const wins = BASE_WIN_PROBS.map((p, i) => (i === 0 ? 0 : p * scale));
   let winSum = wins.reduce((a, b) => a + b, 0);
-  const maxWin = 1 - MIN_LOSE_PROB;
+  const maxWin = 1 - minLose;
   if (winSum > maxWin) {
     const k = maxWin / winSum;
     for (let i = 1; i < wins.length; i++) wins[i] *= k;
@@ -85,11 +85,17 @@ export function levelProbs(luck: number): number[] {
 }
 
 /** Expected prize as a multiple of the price (no bonuses). */
-export function expectedMult(luck: number): number {
-  return levelProbs(luck).reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
+export function expectedMult(luck: number, minLose = MIN_LOSE_PROB): number {
+  return levelProbs(luck, minLose).reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
 }
 
 export const luckPoints = (state: GameState) => state.upgrades.luck;
+
+/** The 招财体质 talent lowers the floor on the losing chance, so its extra luck levels really count. */
+export const minLoseProb = (state: GameState) => (hasTalent(state, 'lucky') ? LUCKY_MIN_LOSE_PROB : MIN_LOSE_PROB);
+/** The odds the game actually rolls with for this player. */
+export const probsFor = (state: GameState) => levelProbs(luckPoints(state), minLoseProb(state));
+export const evFor = (state: GameState) => expectedMult(luckPoints(state), minLoseProb(state));
 
 /* ---------- multipliers ---------- */
 
@@ -148,7 +154,7 @@ export function tierCardsPerSec(state: GameState, t: number, now: number, includ
 export function tierIncome(state: GameState, t: number, now: number, includeBuffs = true): number {
   const cps = tierCardsPerSec(state, t, now, includeBuffs);
   if (cps === 0) return 0;
-  return cps * price(t) * expectedMult(luckPoints(state)) * prizeMult(state, t);
+  return cps * price(t) * evFor(state) * prizeMult(state, t);
 }
 
 export function totalIncome(state: GameState, now: number, includeBuffs = true): number {

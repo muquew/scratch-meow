@@ -54,6 +54,15 @@ export function setHapticsEnabled(on: boolean) {
 
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
 
+/** Selection ticks need a session on native (the plugin ignores ticks outside one). */
+export function hapticStrokeStart() {
+  if (hapticsEnabled && isNative) void Haptics.selectionStart().catch(() => {});
+}
+
+export function hapticStrokeEnd() {
+  if (isNative) void Haptics.selectionEnd().catch(() => {});
+}
+
 export function hapticTick() {
   if (!hapticsEnabled) return;
   if (isNative) void Haptics.selectionChanged().catch(() => {});
@@ -156,10 +165,28 @@ export function onAppActiveChange(cb: (active: boolean) => void): () => void {
 /** Native deep links: guaguamiao://g/<code> opens a gift card. */
 export function onDeepLink(cb: (url: string) => void): void {
   if (!isNative) return;
-  void App.addListener('appUrlOpen', ({ url }) => cb(url));
-  void App.getLaunchUrl().then((r) => {
-    if (r?.url) cb(r.url);
+  const LAST = 'guaguamiao.launchUrl';
+  void App.addListener('appUrlOpen', ({ url }) => {
+    void storageSet(LAST, url);
+    cb(url);
   });
+  // Android can hand back the original launch intent when the activity is recreated;
+  // only act on a launch link we haven't handled before.
+  void App.getLaunchUrl().then(async (r) => {
+    if (!r?.url || (await storageGet(LAST)) === r.url) return;
+    await storageSet(LAST, r.url);
+    cb(r.url);
+  });
+}
+
+/** All stored keys that start with a prefix. */
+export async function storageKeys(prefix: string): Promise<string[]> {
+  if (isNative) return (await Preferences.keys()).keys.filter((k) => k.startsWith(prefix));
+  try {
+    return Object.keys(localStorage).filter((k) => k.startsWith(prefix));
+  } catch {
+    return [];
+  }
 }
 
 /** Android hardware back button. Return true from the handler if it consumed the press. */

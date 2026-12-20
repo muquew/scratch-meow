@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { TIERS } from '../../game/config';
-import { brushFraction, canEverUnlock, hasTalent, price, revealThreshold, tierDef, unlockCost } from '../../game/economy';
+import { brushFraction, canEverUnlock, hasTalent, price, prizeMult, revealThreshold, tierDef, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
 import { dailyAvailable, freeCardAvailable } from '../../game/logic';
 import { useStore } from '../../game/store';
@@ -69,7 +69,7 @@ function CardBack({ tier }: { tier: number }) {
   const layout = useMemo(() => generateLayout(def.mechanic, 0, seeded(tier)), [def.mechanic, tier]);
   const painter = useMemo(() => foilPainter({ kind: 'silver', label: '刮开有奖', sub: def.name, seed: tier * 13 }), [def.name, tier]);
   const fmt = useFmt();
-  const unit = price(tier);
+  const unit = useStore((s) => price(tier) * prizeMult(s.game, tier));
   const [paper, accent, onAccent] = def.colors;
   return (
     <div className="gcard" style={{ '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties} data-testid="card-back">
@@ -159,15 +159,16 @@ export function ScratchScreen() {
     if (card && !card.revealed) setEnterUid(card.uid);
   }, [card?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // auto-buy the next card after a reveal (talent)
+  // auto-buy the next card after a reveal (talent). Re-arms when a dialog closes or coins arrive.
+  const modalOpen = useStore((s) => !!s.ui.modal);
   useEffect(() => {
-    if (!autoNext || !card?.revealed || game.pending.length) return;
+    if (!autoNext || !card?.revealed || game.pending.length || modalOpen || !canAfford) return;
     const t = setTimeout(() => {
       const st = useStore.getState();
-      if (st.game.current?.revealed && st.game.coins >= price(st.game.manualTier) && !st.ui.modal) st.buyCard();
+      if (st.game.current?.revealed && st.game.coins >= price(st.game.manualTier) && !st.ui.modal && st.ui.tab === 'scratch') st.buyCard();
     }, 1400);
     return () => clearTimeout(t);
-  }, [autoNext, card?.revealed, card?.uid, game.pending.length]);
+  }, [autoNext, card?.revealed, card?.uid, game.pending.length, modalOpen, canAfford]);
 
   // keyboard: space / enter buys the next card on desktop
   useEffect(() => {
@@ -187,10 +188,10 @@ export function ScratchScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const onReveal = () => {
+  const onReveal = useCallback(() => {
     reveal();
     markHint('firstReveal');
-  };
+  }, [reveal, markHint]);
 
   return (
     <>

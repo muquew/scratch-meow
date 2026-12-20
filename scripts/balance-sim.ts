@@ -9,7 +9,7 @@
  */
 import { ECON, TALENTS, TIERS, UPGRADES, type TalentId, type UpgradeId } from '../src/game/config';
 import {
-  catCost, comboMult, expectedMult, luckPoints, manualMult, price, prizeMult, totalIncome, unlockCost,
+  catCost, comboMult, evFor, expectedMult, manualMult, price, prizeMult, totalIncome, unlockCost,
   upgradeCost, upgradeMax,
 } from '../src/game/economy';
 import {
@@ -46,7 +46,7 @@ function bestManualTier(s: GameState): number {
 function manualIncome(s: GameState, now: number): number {
   if (!ACTIVE) return 0;
   const t = bestManualTier(s);
-  const ev = expectedMult(luckPoints(s)) * prizeMult(s, t) * manualMult(s) * comboMult(6);
+  const ev = evFor(s) * prizeMult(s, t) * manualMult(s) * comboMult(6);
   const cheer = totalIncome(s, now, false) * ECON.CHEER_SECONDS.normal * comboMult(6) * (s.talents.handofgold ? 3 : 1);
   return ((ev - 1) * price(t) + cheer) / cardSeconds(s);
 }

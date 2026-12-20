@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactElement } from 'react';
+import { memo, useMemo, type CSSProperties, type ReactElement } from 'react';
 import { PRIZE_MULTS, LEVEL_NAMES } from '../../game/config';
 import { tierDef } from '../../game/economy';
 import { winningCells, winningLines, type Layout } from '../../game/layouts';
@@ -153,7 +153,8 @@ interface Props {
   enter?: boolean;
 }
 
-export function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter }: Props) {
+/** Memoised: only re-renders when the card itself (or its result) changes, not on every game tick. */
+export const GameCard = memo(function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter }: Props) {
   const fmt = useFmt();
   const def = tierDef(card.tier);
   const painter = useMemo(
@@ -205,7 +206,7 @@ export function GameCard({ card, result, brushFraction, threshold, tapReveal, sh
       {card.revealed && result && result.uid === card.uid && <ResultBadge r={result} />}
     </div>
   );
-}
+});
 
 function ResultBadge({ r }: { r: RevealSummary }) {
   const fmt = useFmt();

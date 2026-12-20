@@ -13,8 +13,10 @@ export const BASE_WIN_PROBS = [0, 0.22, 0.12, 0.06, 0.025, 0.008, 0.0015, 0.0000
 export const LEVEL_NAMES = ['未中奖', '回本', '小奖', '中奖', '好运', '大奖', '巨奖', '头奖'];
 /** Each luck point scales every winning chance by this fraction. */
 export const LUCK_STEP = 0.05;
-/** Never let the losing chance drop below this, whatever the luck. */
+/** Never let the losing chance drop below this, whatever the luck. Max luck (15) stays under it. */
 export const MIN_LOSE_PROB = 0.2;
+/** Floor with the 招财体质 talent; its 5 extra luck levels (20) stay under this one. */
+export const LUCKY_MIN_LOSE_PROB = 0.1;
 
 export interface TierDef {
   id: number; // 1-based
@@ -223,7 +225,7 @@ export const TALENTS: TalentDef[] = [
   { id: 'school1', name: '猫咪学堂', icon: '🎓', desc: '所有猫咪速度 ×2', cost: 3 },
   { id: 'veterans', name: '老员工', icon: '🐈', desc: '转运后前三个柜台各自带 10 只猫', cost: 4, requires: 'starter' },
   { id: 'rain', name: '红包雨', icon: '🧧', desc: '红包出现间隔 ×0.6', cost: 4 },
-  { id: 'lucky', name: '招财体质', icon: '🍀', desc: '好运铃铛上限 +5 级', cost: 6 },
+  { id: 'lucky', name: '招财体质', icon: '🍀', desc: '好运铃铛上限 +5 级，中奖率上限 80% → 90%', cost: 6 },
   { id: 'dream', name: '美梦成真', icon: '💤', desc: '离线收益效率 60% → 100%，上限 ×2', cost: 6 },
   { id: 'goldmaster', name: '金卡大师', icon: '🌟', desc: '金卡奖金 ×7 → ×15', cost: 8 },
   { id: 'tier10', name: '九命三连', icon: '🍣', desc: '解锁第 10 种卡「九命三连」', cost: 10, requires: 'tier9' },

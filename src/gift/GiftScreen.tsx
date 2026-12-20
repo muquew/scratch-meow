@@ -4,7 +4,7 @@ import { useStore } from '../game/store';
 import { Icon } from '../ui/components/Icon';
 import { copyText, isNative, readClipboard, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
-import { decodeGift, encodeGift, extractGiftCode, giftLink, LIMITS, sanitizePayload, shareBase, type GiftPayload, type GiftRecord } from './codec';
+import { decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, type GiftPayload, type GiftRecord } from './codec';
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, templateById, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
 
@@ -180,6 +180,8 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
   const toast = useStore((s) => s.toast);
   const qrRef = useRef<HTMLCanvasElement>(null);
   const info = shareInfo(record.code, record.payload);
+  // file downloads work in browsers, not inside the app shell or an embedded preview
+  const canDownload = !isNative && !isFramed();
 
   useEffect(() => {
     // drawn large so the saved PNG stays sharp; CSS shows it at 200px
@@ -215,9 +217,14 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
         </div>
       </div>
       <div className="panel share-box" data-testid="share-panel">
-        <p style={{ margin: 0, fontWeight: 800 }}>把链接或二维码发给 {record.payload.to || 'TA'}，对方不用安装任何东西，打开就能刮。</p>
-        {!info.url && <p className="muted" style={{ margin: 0 }}>这里还没有配置公开的网页地址，所以发出去的是一段口令：对方在「刮刮喵」的「送卡」页粘贴就能打开。</p>}
-        <canvas ref={qrRef} className="qr" aria-label="分享二维码" />
+        {info.url ? (
+          <p style={{ margin: 0, fontWeight: 800 }}>把链接或二维码发给 {record.payload.to || 'TA'}，对方不用安装任何东西，打开就能刮。</p>
+        ) : (
+          <p style={{ margin: 0, fontWeight: 800 }}>
+            把口令发给 {record.payload.to || 'TA'}：对方在「刮刮喵」的「送卡 › 收到别人的卡」里粘贴就能刮。（配置了网页地址后，这里会变成任何人都能直接打开的链接。）
+          </p>
+        )}
+        {info.url && <canvas ref={qrRef} className="qr" aria-label="分享二维码" />}
         <div className="link" data-testid="share-link">
           {info.url ?? record.code}
         </div>
@@ -228,9 +235,11 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
           <button className="btn grow" onClick={copy}>
             <Icon name="copy" /> 复制
           </button>
-          <button className="btn grow" onClick={saveQr}>
-            <Icon name="download" /> 存二维码
-          </button>
+          {canDownload && info.url && (
+            <button className="btn grow" onClick={saveQr}>
+              <Icon name="download" /> 存二维码
+            </button>
+          )}
           <button className="btn grow" onClick={() => openGiftRoute(record.code)} data-testid="gift-preview">
             <Icon name="open" /> 预览
           </button>

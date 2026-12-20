@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_WIN_PROBS, ECON, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES } from '../src/game/config';
+import { BASE_WIN_PROBS, ECON, LUCKY_MIN_LOSE_PROB, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES } from '../src/game/config';
 import {
   catCost, earnedForFu, expectedMult, fuForEarned, levelProbs, maxAffordableCats, milestoneMult, nextMilestone, price, unlockCost,
-  upgradeCost, totalIncome, tierIncome,
+  upgradeCost, totalIncome, tierIncome, evFor, probsFor,
 } from '../src/game/economy';
 import { initialState } from '../src/game/state';
 import { rollLevel } from '../src/game/logic';
@@ -33,7 +33,7 @@ describe('odds', () => {
     const luck = 5;
     const N = 400_000;
     const counts = new Array(8).fill(0);
-    for (let i = 0; i < N; i++) counts[rollLevel(rng, luck)]++;
+    for (let i = 0; i < N; i++) counts[rollLevel(rng, levelProbs(luck))]++;
     const p = levelProbs(luck);
     for (let l = 0; l < 6; l++) {
       const expected = p[l] * N;
@@ -44,7 +44,25 @@ describe('odds', () => {
 
   it('rollLevel with a minimum never goes below it', () => {
     const rng = seeded(8);
-    for (let i = 0; i < 5000; i++) expect(rollLevel(rng, 0, 3)).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 5000; i++) expect(rollLevel(rng, levelProbs(0), 3)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('luck caps', () => {
+  it('every purchasable luck level raises the odds (no dead levels)', () => {
+    const s = initialState(0);
+    for (let lvl = 1; lvl <= 15; lvl++) {
+      s.upgrades.luck = lvl;
+      const prev = { ...s, upgrades: { ...s.upgrades, luck: lvl - 1 } };
+      expect(evFor(s)).toBeGreaterThan(evFor(prev));
+    }
+    s.talents.lucky = true;
+    for (let lvl = 16; lvl <= 20; lvl++) {
+      s.upgrades.luck = lvl;
+      const prev = { ...s, upgrades: { ...s.upgrades, luck: lvl - 1 } };
+      expect(evFor(s)).toBeGreaterThan(evFor(prev));
+      expect(probsFor(s)[0]).toBeGreaterThanOrEqual(LUCKY_MIN_LOSE_PROB);
+    }
   });
 });
 

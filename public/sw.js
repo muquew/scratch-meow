@@ -1,6 +1,13 @@
 /* 刮刮喵 offline cache: the app shell is cached on first visit; later visits work without a network.
-   Navigations are network-first (so new versions arrive), assets are cache-first (they are content-hashed). */
-const CACHE = 'guaguamiao-v1';
+   Navigations are network-first (so new versions arrive), assets are cache-first (they are content-hashed).
+   Only successful responses for the app's own start page are cached, so an error page can never
+   replace the offline copy of the game. */
+const CACHE = 'guaguamiao-v2';
+const SCOPE = new URL('./', self.location).pathname;
+const isStartPage = (url) => {
+  const p = new URL(url).pathname;
+  return p === SCOPE || p === SCOPE + 'index.html';
+};
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest', './icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -19,8 +26,10 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./', copy));
+          if (res.ok && isStartPage(req.url)) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('./', copy));
+          }
           return res;
         })
         .catch(() => caches.match('./')),

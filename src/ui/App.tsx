@@ -31,6 +31,13 @@ export function App() {
     screenRef.current?.scrollTo({ top: 0 });
   }, [tab]);
 
+  // game dialogs (offline earnings, tutorial…) wait while a gift card is open
+  useEffect(() => {
+    useStore.getState().setHoldModals(!!giftCode);
+  }, [giftCode]);
+
+  const stale = useStore((s) => s.ui.stale);
+
   useEffect(() => {
     onBackButton(() => {
       const st = useStore.getState();
@@ -79,6 +86,20 @@ export function App() {
       {!giftCode && <Toasts />}
       <Modals />
       <FxBridge rootRef={rootRef} />
+      {stale && (
+        <div className="modal-back" style={{ zIndex: 95 }}>
+          <div className="modal" role="alertdialog" aria-modal="true">
+            <div className="hero">🐾</div>
+            <h2>刮刮喵在别的窗口里玩着呢</h2>
+            <p style={{ textAlign: 'center' }}>另一个标签页或窗口保存了更新的进度。为了不互相覆盖，这里已暂停。</p>
+            <div className="actions">
+              <button className="btn primary big" onClick={() => location.reload()} data-testid="stale-reload">
+                载入最新进度
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
