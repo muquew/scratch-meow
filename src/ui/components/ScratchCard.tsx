@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScratchSurface, type CoverPainter } from '../../engine/scratch';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ScratchSurface, type CoverPainter, type Zone } from '../../engine/scratch';
 import { sfx } from '../../engine/audio';
 import { fx } from '../../engine/fx';
 import { hapticStrokeEnd, hapticStrokeStart, hapticTick } from '../../platform/native';
@@ -24,13 +24,37 @@ interface Props {
   label?: string;
 }
 
-/** A face (children) under a scratchable foil. Remount with a new `key` for a new card. */
+/**
+ * Key zones = elements of the face marked `data-zone` (each symbol, number, amount…), measured in
+ * the cover's own coordinates. Layout sizes are used, so the card's entry animation can't skew them.
+ */
+function measureZones(wrap: HTMLElement): Zone[] {
+  const box = wrap.getBoundingClientRect();
+  const scale = wrap.offsetWidth ? box.width / wrap.offsetWidth : 1;
+  return [...wrap.querySelectorAll<HTMLElement>('[data-zone]')].map((el) => {
+    const r = el.getBoundingClientRect();
+    return {
+      x: (r.left - box.left) / scale - wrap.clientLeft,
+      y: (r.top - box.top) / scale - wrap.clientTop,
+      w: r.width / scale,
+      h: r.height / scale,
+    };
+  });
+}
+
+/**
+ * A face (children) under a scratchable foil. Remount with a new `key` for a new card.
+ * Display layer: the foil canvas. Judgement layer: the face's `data-zone` elements — each pops
+ * open when scratched past the threshold, and the card opens when all of them are open.
+ */
 export function ScratchCard(props: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<ScratchSurface | null>(null);
   const cb = useRef(props);
-  cb.current = props;
+  useLayoutEffect(() => {
+    cb.current = props;
+  });
   const [scratching, setScratching] = useState(false);
   const [hint, setHint] = useState(!!props.showHint);
   // Only a card that is already revealed when it mounts skips the cover; one revealed while
@@ -43,6 +67,7 @@ export function ScratchCard(props: Props) {
     if (coverless || !canvas.current || !wrap.current) return;
     let travelled = 0;
     let lastFlake = 0;
+    const el = wrap.current;
     let s: ScratchSurface;
     try {
       s = new ScratchSurface(canvas.current, props.painter, {
@@ -73,6 +98,17 @@ export function ScratchCard(props: Props) {
           sfx.scratchStop();
           hapticStrokeEnd();
         },
+        onZoneOpen: (_i, z) => {
+          sfx.pop();
+          hapticTick();
+          const c = canvas.current?.getBoundingClientRect();
+          if (!c || !el.clientWidth) return;
+          const k = c.width / el.clientWidth;
+          const cx = c.left + (z.x + z.w / 2) * k;
+          const cy = c.top + (z.y + z.h / 2) * k;
+          fx.flakes(cx - (z.w * k) / 4, cy, 4, cb.current.gold);
+          fx.flakes(cx + (z.w * k) / 4, cy, 4, cb.current.gold);
+        },
         onComplete: () => {
           sfx.scratchStop();
           hapticStrokeEnd();
@@ -80,17 +116,19 @@ export function ScratchCard(props: Props) {
         },
       });
     } catch {
+      // the canvas could not be created (e.g. out of canvas memory): fall back to tap-to-reveal
+      // oxlint-disable-next-line react/set-state-in-effect
       setNoCanvas(true);
       return;
     }
     surface.current = s;
     // a card that can't be scratched must not swallow page scrolling
     if (props.disabled) canvas.current.style.touchAction = 'pan-y';
-    const el = wrap.current;
     // layout size (not the transformed on-screen box): unaffected by the card's entry animation
     const fit = () => {
       s.cfg.brush = Math.max(12, el.clientWidth * cb.current.brushFraction);
       s.resize(el.clientWidth, el.clientHeight);
+      s.setZones(measureZones(el));
     };
     const ro = new ResizeObserver(fit);
     ro.observe(el);

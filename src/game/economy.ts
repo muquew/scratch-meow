@@ -218,9 +218,9 @@ export function brushFraction(state: GameState): number {
   return 0.075 * (1 + 0.16 * state.upgrades.blade);
 }
 
-/** Share of the cover that must be scratched before the rest falls away. */
+/** Share of each key zone (a symbol, a number, an amount…) that must be scratched before it pops open. */
 export function revealThreshold(state: GameState): number {
-  return Math.max(0.35, 0.6 - 0.04 * state.upgrades.blade);
+  return Math.max(0.3, 0.5 - 0.03 * state.upgrades.blade);
 }
 
 export function goldenMult(state: GameState): number {

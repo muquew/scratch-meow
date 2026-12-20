@@ -30,7 +30,7 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
       return (
         <div className="face m3">
           {layout.cells.map((s, i) => (
-            <div key={i} className={`cell ${cls(i)}`}>
+            <div key={i} className={`cell ${cls(i)}`} data-zone>
               <span>{def.symbols[s]}</span>
             </div>
           ))}
@@ -42,7 +42,7 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
           <div className="row-label">幸运号码</div>
           <div className="lucky">
             {layout.winning.map((n) => (
-              <div key={n} className="ball">
+              <div key={n} className="ball" data-zone>
                 {n}
               </div>
             ))}
@@ -50,7 +50,7 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
           <div className="row-label">我的号码 · 对上即得下方奖金</div>
           <div className="mine">
             {layout.mine.map((m, i) => (
-              <div key={i} className={`slot ${cls(i)}`}>
+              <div key={i} className={`slot ${cls(i)}`} data-zone>
                 <b>{m.n}</b>
                 <small>{fmt(m.units * unit)}</small>
               </div>
@@ -62,7 +62,7 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
       return (
         <div className="face chest">
           {layout.boxes.map((b, i) => (
-            <div key={i} className={`cell ${cls(i)}`}>
+            <div key={i} className={`cell ${cls(i)}`} data-zone>
               <span>{b > 0 ? def.symbols[symbolFor(b)] : '🦴'}</span>
               <b>{b > 0 ? fmt(b * unit) : '空'}</b>
             </div>
@@ -73,12 +73,12 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
       return (
         <div className="face mult">
           {layout.amounts.map((a, i) => (
-            <div key={i} className={`amt ${cls(i)}`}>
+            <div key={i} className={`amt ${cls(i)}`} data-zone>
               <span style={{ fontSize: 26 }}>{a > 0 ? '💰' : '🥣'}</span>
               <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
             </div>
           ))}
-          <div className="x">
+          <div className="x" data-zone>
             <span>奖金合计 ×</span>
             <b>{layout.mult}</b>
           </div>
@@ -98,7 +98,7 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
         for (let c = 0; c < 3; c++) {
           const i = r * 3 + c;
           cells.push(
-            <div key={i} className={`cell ${cls(i)}`}>
+            <div key={i} className={`cell ${cls(i)}`} data-zone>
               {layout.paws[i] ? '🐾' : <span style={{ opacity: 0.25 }}>·</span>}
             </div>,
           );

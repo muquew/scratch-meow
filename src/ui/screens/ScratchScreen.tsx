@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TIERS } from '../../game/config';
 import { brushFraction, canEverUnlock, hasTalent, price, prizeMult, revealThreshold, tierDef, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
@@ -8,7 +8,7 @@ import { foilPainter } from '../../engine/foil';
 import { GameCard, Legend } from '../components/GameCard';
 import { ScratchCard } from '../components/ScratchCard';
 import { CoinIcon, Icon } from '../components/Icon';
-import { useFmt } from '../components/Num';
+import { useFmt, useGameNow } from '../components/Num';
 import { seeded } from '../../game/rng';
 
 function TierStrip() {
@@ -141,8 +141,7 @@ export function ScratchScreen() {
   const claimDaily = useStore((s) => s.claimDaily);
   const takeFreeCard = useStore((s) => s.takeFreeCard);
   const markHint = useStore((s) => s.markHint);
-  const [enterUid, setEnterUid] = useState<string | null>(null);
-  const now = Date.now();
+  const now = useGameNow();
 
   const card = game.current;
   const tier = card && !card.revealed ? card.tier : game.manualTier;
@@ -154,10 +153,6 @@ export function ScratchScreen() {
   const autoNext = hasTalent(game, 'autonext');
   // a finger still scratching when the card opens must not buy the next card by accident
   const justRevealed = !!card?.revealed && now - game.lastRevealAt < 500;
-
-  useEffect(() => {
-    if (card && !card.revealed) setEnterUid(card.uid);
-  }, [card?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // auto-buy the next card after a reveal (talent). Re-arms when a dialog closes or coins arrive.
   const modalOpen = useStore((s) => !!s.ui.modal);
@@ -199,6 +194,7 @@ export function ScratchScreen() {
       <div className="stage">
         {card ? (
           <GameCard
+            key={card.uid}
             card={card}
             result={lastReveal}
             brushFraction={brushFraction(game)}
@@ -206,7 +202,7 @@ export function ScratchScreen() {
             tapReveal={settings.tapReveal}
             showHint={!game.hints.firstReveal}
             onReveal={onReveal}
-            enter={enterUid === card.uid && !card.revealed}
+            enter={!card.revealed}
           />
         ) : (
           <CardBack tier={tier} />

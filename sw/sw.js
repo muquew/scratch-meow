@@ -2,7 +2,8 @@
    Navigations are network-first (so new versions arrive), assets are cache-first (they are content-hashed).
    Only successful responses for the app's own start page are cached, so an error page can never
    replace the offline copy of the game. */
-const CACHE = 'guaguamiao-v2';
+// stamped at build time (vite.config.ts): every deploy is a new worker, which is how open pages learn about it
+const CACHE = 'guaguamiao-__BUILD_ID__';
 const SCOPE = new URL('./', self.location).pathname;
 const isStartPage = (url) => {
   const p = new URL(url).pathname;

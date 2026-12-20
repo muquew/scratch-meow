@@ -7,7 +7,7 @@ import {
 import { useStore } from '../../game/store';
 import { CatFace } from '../components/CatFace';
 import { CoinIcon, Icon } from '../components/Icon';
-import { useFmt } from '../components/Num';
+import { useFmt, useGameNow } from '../components/Num';
 
 /** One counter. Memoised on plain values so the game tick doesn't redraw every cat. */
 const CounterRow = memo(function CounterRow({
@@ -75,7 +75,7 @@ export function CatsScreen() {
   const buyCats = useStore((s) => s.buyCats);
   const unlockTier = useStore((s) => s.unlockTier);
   const setTab = useStore((s) => s.setTab);
-  const now = Date.now();
+  const now = useGameNow();
   const income = totalIncome(game, now);
   const frenzy = game.frenzyUntil > now;
   const lastUnlocked = game.tiers.reduce((a, t, i) => (t.unlocked ? i + 1 : a), 1);

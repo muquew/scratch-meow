@@ -1,8 +1,15 @@
 /**
- * Framework-free scratch-off surface. A canvas painted with a foil cover sits over the card
- * face; pointer strokes erase it. Coverage is tracked on a coarse grid computed from the
- * stroke geometry (no getImageData read-backs), so it stays cheap on low-end phones.
+ * Framework-free scratch-off surface.
+ *
+ * Display layer: a canvas painted with a foil cover sits over the card face; strokes erase it.
+ * Judgement layer (coverage.ts): which key zones — the regions holding the card's information —
+ * have been uncovered. A zone that is scratched past the threshold pops open (the rest of its
+ * foil falls away) and the card counts as open only when every key zone is. Nothing is read back
+ * from the canvas, so it stays cheap on low-end phones.
  */
+import { CoverageGrid, type Zone } from './coverage';
+
+export type { Zone } from './coverage';
 
 export interface StrokeInfo {
   clientX: number;
@@ -14,32 +21,36 @@ export interface StrokeInfo {
 export interface ScratchConfig {
   /** brush radius in CSS px */
   brush: number;
-  /** fraction of the area (0..1) after which the rest of the cover falls away */
+  /** share (0..1) of a key zone that must be scratched before it pops open; with no zones, of the whole surface */
   threshold: number;
   disabled?: boolean;
   onFirstScratch?(): void;
   /** a finger/mouse went down on the cover */
   onStrokeStart?(): void;
+  /** 0..1: open zones / all zones (or scratched area when there are no zones) */
   onProgress?(fraction: number): void;
   onStroke?(info: StrokeInfo): void;
   onStrokeEnd?(): void;
+  /** a key zone just popped open; rect in CSS px, surface space */
+  onZoneOpen?(index: number, rect: Zone): void;
   onComplete?(): void;
 }
 
 export type CoverPainter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
-const CELL = 7; // CSS px per coverage cell
 const MAX_DPR = 2;
+/** Safety net only: a surface scratched almost entirely opens even if a zone was mis-measured. */
+const SAFETY_AREA = 0.97;
 
 export class ScratchSurface {
   private ctx: CanvasRenderingContext2D;
   private w = 0;
   private h = 0;
   private dpr = 1;
-  private grid = new Uint8Array(0);
-  private gw = 0;
-  private gh = 0;
-  private cleared = 0;
+  private cov: CoverageGrid | null = null;
+  /** key zones, normalised to 0..1 of the surface so they survive resizes */
+  private zonesN: Zone[] = [];
+  private zoneOpen: boolean[] = [];
   private pointers = new Map<number, { x: number; y: number; t: number }>();
   private segments: number[] = []; // normalised x0,y0,x1,y1 quads, replayed on resize
   private started = false;
@@ -66,11 +77,22 @@ export class ScratchSurface {
   }
 
   get progress(): number {
-    return this.grid.length ? this.cleared / this.grid.length : 0;
+    const c = this.cov;
+    if (!c) return 0;
+    return c.hasZones ? c.openCount / c.zones.length : c.area;
   }
 
   get isDone(): boolean {
     return this.done;
+  }
+
+  /** Key zones in CSS px of the current surface size (see ScratchCard, which measures them). */
+  setZones(zones: Zone[]) {
+    if (!this.w || !this.h) return;
+    this.zonesN = zones.map((z) => ({ x: z.x / this.w, y: z.y / this.h, w: z.w / this.w, h: z.h / this.h }));
+    if (this.zoneOpen.length !== zones.length) this.zoneOpen = zones.map(() => false);
+    this.applyZones();
+    this.queueProgress();
   }
 
   resize(w: number, h: number) {
@@ -83,12 +105,10 @@ export class ScratchSurface {
     this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
-    this.gw = Math.max(1, Math.ceil(w / CELL));
-    this.gh = Math.max(1, Math.ceil(h / CELL));
     this.redraw();
   }
 
-  /** Paint a fresh cover and replay earlier strokes (used after a resize). */
+  /** Paint a fresh cover and replay earlier strokes and opened zones (used after a resize). */
   private redraw() {
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -96,26 +116,25 @@ export class ScratchSurface {
     ctx.clearRect(0, 0, this.w, this.h);
     if (this.done) return;
     this.paint(ctx, this.w, this.h);
-    this.grid = new Uint8Array(this.gw * this.gh);
-    this.cleared = 0;
+    this.cov = new CoverageGrid(this.w, this.h);
     const segs = this.segments;
     for (let i = 0; i < segs.length; i += 4) {
       this.erase(segs[i] * this.w, segs[i + 1] * this.h, segs[i + 2] * this.w, segs[i + 3] * this.h, false);
     }
+    this.applyZones();
   }
 
-  /** Start over with a brand-new cover. */
-  reset() {
-    this.segments = [];
-    this.started = false;
-    this.done = false;
-    this.pointers.clear();
-    this.canvas.classList.remove('scratch-done');
-    this.canvas.style.pointerEvents = '';
-    this.redraw();
+  private applyZones() {
+    const cov = this.cov;
+    if (!cov) return;
+    const zones = this.zonesN.map((z) => ({ x: z.x * this.w, y: z.y * this.h, w: z.w * this.w, h: z.h * this.h }));
+    cov.setZones(zones, this.zoneOpen);
+    zones.forEach((z, i) => {
+      if (this.zoneOpen[i]) this.clearRect(z);
+    });
   }
 
-  /** Remove the whole cover (used by tap-to-reveal and when the threshold is reached).
+  /** Remove the whole cover (tap-to-reveal, keyboard, or every key zone open).
    *  `silent` hides it without firing callbacks (the owner already knows). */
   complete(silent = false) {
     if (this.done) return;
@@ -215,36 +234,26 @@ export class ScratchSurface {
     ctx.stroke();
     ctx.restore();
     if (record) this.segments.push(x0 / this.w, y0 / this.h, x1 / this.w, y1 / this.h);
-    this.mark(x0, y0, x1, y1, r);
+    this.cov?.markCapsule(x0, y0, x1, y1, r);
     if (record) this.queueProgress();
   }
 
-  /** Mark coverage cells whose centre lies within the brush's swept capsule. */
-  private mark(x0: number, y0: number, x1: number, y1: number, r: number) {
-    const minX = Math.max(0, Math.floor((Math.min(x0, x1) - r) / CELL));
-    const maxX = Math.min(this.gw - 1, Math.floor((Math.max(x0, x1) + r) / CELL));
-    const minY = Math.max(0, Math.floor((Math.min(y0, y1) - r) / CELL));
-    const maxY = Math.min(this.gh - 1, Math.floor((Math.max(y0, y1) + r) / CELL));
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len2 = dx * dx + dy * dy || 1e-9;
-    const r2 = r * r;
-    for (let gy = minY; gy <= maxY; gy++) {
-      const cy = (gy + 0.5) * CELL;
-      for (let gx = minX; gx <= maxX; gx++) {
-        const idx = gy * this.gw + gx;
-        if (this.grid[idx]) continue;
-        const cx = (gx + 0.5) * CELL;
-        let t = ((cx - x0) * dx + (cy - y0) * dy) / len2;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const px = x0 + t * dx - cx;
-        const py = y0 + t * dy - cy;
-        if (px * px + py * py <= r2) {
-          this.grid[idx] = 1;
-          this.cleared++;
-        }
-      }
-    }
+  /** Wipe the foil off one rectangle (an opened zone), with slightly rounded corners. */
+  private clearRect(z: Zone) {
+    const { ctx } = this;
+    const pad = 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    const x = z.x - pad;
+    const y = z.y - pad;
+    const w = z.w + pad * 2;
+    const h = z.h + pad * 2;
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, 10);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+    ctx.restore();
   }
 
   private queueProgress() {
@@ -253,9 +262,21 @@ export class ScratchSurface {
     requestAnimationFrame(() => {
       this.progressQueued = false;
       if (this.done || this.destroyed) return;
-      const p = this.progress;
-      this.cfg.onProgress?.(p);
-      if (p >= this.cfg.threshold) this.complete();
+      const cov = this.cov;
+      if (!cov) return;
+      if (cov.hasZones) {
+        for (const i of cov.dueZones(this.cfg.threshold)) {
+          cov.openZone(i);
+          this.zoneOpen[i] = true;
+          this.clearRect(cov.zones[i]);
+          this.cfg.onZoneOpen?.(i, cov.zones[i]);
+        }
+        this.cfg.onProgress?.(this.progress);
+        if (cov.allOpen() || cov.area >= SAFETY_AREA) this.complete();
+      } else {
+        this.cfg.onProgress?.(cov.area);
+        if (cov.area >= this.cfg.threshold) this.complete();
+      }
     });
   }
 }

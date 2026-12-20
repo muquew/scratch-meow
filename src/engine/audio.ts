@@ -158,7 +158,18 @@ class Sfx {
       this.tone(1319, t, 0.5, 'triangle', 0.1);
       this.tone(1568, t, 0.5, 'triangle', 0.1);
     }
-    if (level >= 6) for (let i = 0; i < 8; i++) this.coin(i), this.burst(0.5 + i * 0.06, 0.08, 6000, 0.05);
+    if (level >= 6) {
+      for (let i = 0; i < 8; i++) {
+        this.coin(i);
+        this.burst(0.5 + i * 0.06, 0.08, 6000, 0.05);
+      }
+    }
+  }
+
+  /** A key zone of the card popped open. */
+  pop() {
+    this.tone(1568, 0, 0.06, 'sine', 0.09, 2093);
+    this.burst(0, 0.05, 5000, 0.06);
   }
 
   sparkle() {

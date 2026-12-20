@@ -41,6 +41,8 @@ export interface UiState {
   holdModals: boolean;
   /** another tab/window saved newer progress; this one stops saving */
   stale: boolean;
+  /** a newer version of the web app has been installed; reloading picks it up */
+  updateReady: boolean;
   lastReveal: RevealSummary | null;
   /** achievements the player has looked at (for the red dot) */
   seenAchievements: number;
@@ -76,6 +78,7 @@ export interface Store {
   closeModal(): void;
   setHoldModals(hold: boolean): void;
   setStale(): void;
+  setUpdateReady(): void;
   markHint(key: string): void;
   markAchievementsSeen(): void;
   addMadeGift(r: GiftRecord): void;
@@ -178,7 +181,7 @@ export const useStore = create<Store>()(
       game: initialState(Date.now()),
       settings: defaultSettings(),
       gifts: { made: [], received: [] },
-      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, lastReveal: null, seenAchievements: 0, ready: false },
+      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false },
 
       load(save, now) {
         set((s) => {
@@ -392,6 +395,12 @@ export const useStore = create<Store>()(
       setStale() {
         set((s) => {
           s.ui.stale = true;
+        });
+      },
+
+      setUpdateReady() {
+        set((s) => {
+          s.ui.updateReady = true;
         });
       },
 

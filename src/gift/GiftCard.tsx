@@ -1,8 +1,16 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { foilPainter } from '../engine/foil';
+import { seeded } from '../game/rng';
 import { ScratchCard } from '../ui/components/ScratchCard';
 import { templateById, themeById } from './templates';
 import type { GiftPayload } from './codec';
+
+const SESSION_SEED = Math.floor(Math.random() * 2 ** 31);
+
+/** Random-looking option index for a round, stable while the page is open. */
+function drawIndex(round: number, n: number): number {
+  return Math.floor(seeded(SESSION_SEED + round * 7919)() * n);
+}
 
 /** The scratchable surprise card used by the editor preview and the receiver page. */
 export function GiftCard({
@@ -30,13 +38,9 @@ export function GiftCard({
     setLastKey(coverKey);
     setRevealed(false);
   }
-  const choice = useMemo(() => {
-    if (!payload.o?.length) return null;
-    const i = pickIndex ?? Math.floor(Math.random() * payload.o.length);
-    return payload.o[i % payload.o.length];
-    // a new draw every round
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [round, payload.o?.join('|'), pickIndex]);
+  // a new draw every round: a per-page-load seed mixed with the round keeps render pure
+  const options = payload.o;
+  const choice = options?.length ? options[(pickIndex ?? drawIndex(round, options.length)) % options.length] : null;
   const painter = useMemo(
     () => foilPainter({ kind: payload.th === 'gold' ? 'gold' : payload.th === 'violet' || payload.th === 'night' ? 'holo' : 'silver', label: payload.c, seed: round + 3 }),
     [payload.c, payload.th, round],
@@ -65,9 +69,19 @@ export function GiftCard({
           }}
         >
           <div className="gc-face" data-testid="gift-face">
-            {payload.e && <div className="e">{payload.e}</div>}
-            <div className="h">{choice ?? payload.h}</div>
-            {payload.m && <div className="m">{payload.m}</div>}
+            {payload.e && (
+              <div className="e" data-zone>
+                {payload.e}
+              </div>
+            )}
+            <div className="h" data-zone>
+              {choice ?? payload.h}
+            </div>
+            {payload.m && (
+              <div className="m" data-zone>
+                {payload.m}
+              </div>
+            )}
           </div>
         </ScratchCard>
       </div>

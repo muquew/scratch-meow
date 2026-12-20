@@ -9,7 +9,7 @@ import { bus } from '../game/bus';
 import { sfx } from '../engine/audio';
 import { fx, shake } from '../engine/fx';
 import { copyText, hapticImpact, hapticSuccess, setHapticsEnabled } from '../platform/native';
-import { AnimatedNumber, useFmt } from './components/Num';
+import { AnimatedNumber, useFmt, useGameNow } from './components/Num';
 import { CatFace } from './components/CatFace';
 import { CoinIcon, FuIcon, Icon } from './components/Icon';
 
@@ -23,8 +23,9 @@ export function Hud() {
   const combo = useStore((s) => s.game.combo);
   const lastRevealAt = useStore((s) => s.game.lastRevealAt);
   const frenzyUntil = useStore((s) => s.game.frenzyUntil);
+  const updateReady = useStore((s) => s.ui.updateReady);
   const game = useStore((s) => s.game);
-  const now = Date.now();
+  const now = useGameNow();
   const income = totalIncome(game, now);
   const frenzyLeft = Math.max(0, frenzyUntil - now);
   const comboLeft = combo > 0 ? Math.max(0, 1 - (now - lastRevealAt) / ECON.COMBO_WINDOW_MS) : 0;
@@ -42,6 +43,11 @@ export function Hud() {
         </div>
       </div>
       <div className="hud-right">
+        {updateReady && (
+          <button className="pill gold" style={{ border: 0, cursor: 'pointer' }} onClick={() => location.reload()} data-testid="update-ready">
+            ↻ 有新版本
+          </button>
+        )}
         {combo > 1 && comboLeft > 0 && (
           <span className="pill gold combo-pill" title="连刮：12 秒内接着刮，奖金更高" data-testid="combo">
             🔥 连刮 {combo}
@@ -73,7 +79,7 @@ export function TabBar() {
   const setTab = useStore((s) => s.setTab);
   const g = useStore((s) => s.game);
   const seen = useStore((s) => s.ui.seenAchievements);
-  const now = Date.now();
+  const now = useGameNow();
   const dots: Partial<Record<Tab, boolean>> = {
     scratch: g.pending.length > 0 || dailyAvailable(g, now),
     cats:
@@ -134,8 +140,9 @@ export function Envelope() {
   const ev = useStore((s) => s.game.event);
   const catchEvent = useStore((s) => s.catchEvent);
   const first = useStore((s) => s.game.stats.eventsCaught === 0);
+  const now = useGameNow();
   if (!ev) return null;
-  const left = Math.max(0, ev.until - Date.now()) / 1000;
+  const left = Math.max(0, ev.until - now) / 1000;
   return (
     <button
       key={ev.id}
@@ -451,7 +458,7 @@ export function Modals() {
           <h2>怎么玩</h2>
           <ol style={{ paddingLeft: 20, margin: '6px 0', display: 'grid', gap: 6 }}>
             <li>
-              <b>买卡、刮卡：</b>用手指把银色涂层刮开，刮开一大半剩下的会自己掉。亲手刮的卡奖金翻倍。
+              <b>买卡、刮卡：</b>用手指刮开银色涂层。卡上每个图案、号码、金额都是一格，一格刮开一半就会自己掉；每一格都揭晓了，这张卡才算刮完。亲手刮的卡奖金翻倍。
             </li>
             <li>
               <b>连刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮下一张，连刮层数越高奖金越多（最高 {ECON.COMBO_MAX} 层）。

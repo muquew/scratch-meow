@@ -116,7 +116,19 @@ async function boot() {
 
   // offline support for the web build (the native shell already bundles everything)
   if (!isNative && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && import.meta.env.PROD) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // a new deploy takes over in the background; offer a one-tap reload instead of running stale code
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) useStore.getState().setUpdateReady();
+    });
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        onAppActiveChange((active) => {
+          if (active) void reg.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
   }
 }
 

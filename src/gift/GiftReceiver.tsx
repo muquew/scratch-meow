@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from '../game/store';
 import { fx } from '../engine/fx';
 import { sfx } from '../engine/audio';
@@ -18,11 +18,8 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   const [result, setResult] = useState<string | null | undefined>(undefined);
   // buttons that appear after a reveal ignore taps for a moment: the finger may still be scratching
   const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (result === undefined) return setArmed(false);
-    const t = setTimeout(() => setArmed(true), 700);
-    return () => clearTimeout(t);
-  }, [result]);
+  const armTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(armTimer.current), []);
 
   useEffect(() => {
     document.title = payload ? '你收到一张刮刮卡 · 刮刮喵' : '刮刮喵';
@@ -50,6 +47,9 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
 
   const onReveal = (choice: string | null) => {
     setResult(choice);
+    setArmed(false);
+    clearTimeout(armTimer.current);
+    armTimer.current = window.setTimeout(() => setArmed(true), 700);
     sfx.win(4);
     hapticSuccess(true);
     const el = document.querySelector('[data-testid="gift-card"]')?.getBoundingClientRect();
@@ -71,6 +71,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
             onClick={() => {
               setRound((r) => r + 1);
               setResult(undefined);
+              setArmed(false);
             }}
           >
             <Icon name="refresh" /> 不服，再刮一次

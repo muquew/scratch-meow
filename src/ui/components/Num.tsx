@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { formatNumber } from '../../game/format';
 import { useStore } from '../../game/store';
 
+/** "Now" for rendering: the game clock, advanced on every tick (keeps render pure; countdowns refresh with the tick). */
+export function useGameNow(): number {
+  return useStore((s) => s.game.lastSeen);
+}
+
 export function useFmt() {
   const style = useStore((s) => s.settings.numberFormat);
   return (n: number) => formatNumber(n, style);
