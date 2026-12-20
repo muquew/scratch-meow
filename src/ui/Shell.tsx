@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ECON, LEVEL_NAMES, PRIZE_MULTS, TALENTS, UPGRADES } from '../game/config';
-import { canEverUnlock, catCost, evFor, offlineEfficiency, price, prizeMult, probsFor, tierDef, totalIncome, unlockCost, upgradeCost, upgradeMax } from '../game/economy';
+import { catCost, comboMax, evFor, fuBonusPer, goldenMult, offlineEfficiency, price, prizeMult, probsFor, tierDef, totalIncome } from '../game/economy';
 import { chancesToWin, generateLayout } from '../game/layouts';
 import { seeded } from '../game/rng';
 import { ruleText } from './components/Faces';
@@ -88,11 +88,12 @@ export function TabBar() {
   const now = useGameNow();
   const dots: Partial<Record<Tab, boolean>> = {
     scratch: g.pending.length > 0 || dailyAvailable(g, now),
+    // dots only point at things the player can actually do (a challenge's rule may forbid some)
     cats:
-      g.tiers.some((t, i) => t.unlocked && g.coins >= catCost(i + 1, t.cats, 1)) ||
-      g.tiers.some((t, i) => !t.unlocked && i > 0 && g.tiers[i - 1].unlocked && canEverUnlock(g, i + 1) && g.coins >= unlockCost(i + 1)),
+      (g.challenge !== 'nocats' && g.tiers.some((t, i) => t.unlocked && g.coins >= catCost(i + 1, t.cats, 1))) ||
+      g.tiers.some((_, i) => L.canUnlockTier(g, i + 1)),
     upgrades:
-      UPGRADES.some((u) => g.upgrades[u.id] < upgradeMax(g, u.id) && g.coins >= upgradeCost(u.id, g.upgrades[u.id], g)) ||
+      UPGRADES.some((u) => L.canBuyUpgrade(g, u.id)) ||
       prestigeGain(g) >= Math.max(5, g.fuTotal) ||
       TALENTS.some((t) => canBuyTalent(g, t.id)),
     me: Object.keys(g.achievements).length > seen,
@@ -306,8 +307,11 @@ export function Modals() {
           </p>
           <p>
             转运后所有奖金 ×{fmt(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain))}
-            （现在 ×{fmt(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * game.fuTotal)}）
+            （现在 ×{fmt(1 + fuBonusPer(game) * game.fuTotal)}）
           </p>
+          {game.challenge && (
+            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>转运会结束正在进行的挑战「{L.challengeDef(game.challenge).name}」，之后随时可以再开。</p>
+          )}
           {pendingCount > 0 && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>注意：还有 {pendingCount} 张没刮的卡，转运后会作废。</p>}
           <div className="actions">
             <button
@@ -337,7 +341,7 @@ export function Modals() {
             <div className="hero">🌟</div>
             <h2>抢到一张金卡！</h2>
             <p style={{ textAlign: 'center' }}>
-              「{tierDef(r.card.tier).name}」金卡必中，奖金 ×{r.card.kind === 'golden' && game.talents.goldmaster ? 15 : ECON.GOLDEN_MULT}，还要亲手刮才算数。
+              「{tierDef(r.card.tier).name}」金卡必中，奖金 ×{goldenMult(game)}，还要亲手刮才算数。
             </p>
             <div className="actions">
               <button
@@ -510,6 +514,7 @@ export function Modals() {
     case 'challenge': {
       const c = L.challengeDef(modal.id);
       const gain = prestigeGain(game);
+      const unscratched = game.pending.length + (game.current && !game.current.revealed ? 1 : 0);
       body = (
         <>
           <div className="hero">{c.icon}</div>
@@ -527,8 +532,12 @@ export function Modals() {
             {c.reward}（永久）
           </p>
           <p className="muted">
-            开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${gain} 点福气照常领取` : ''}。挑战中随时可以放弃，放弃后限制解除、这一轮照常继续，不会损失任何东西。
+            开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${gain} 点福气照常领取` : ''}。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。
           </p>
+          {game.challenge && game.challenge !== c.id && (
+            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>正在进行的挑战「{L.challengeDef(game.challenge).name}」会结束。</p>
+          )}
+          {unscratched > 0 && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>注意：还有 {unscratched} 张没刮的卡，开始挑战后会作废。先刮完再开始也可以。</p>}
           <div className="actions">
             <button
               className="btn primary big"
@@ -602,7 +611,7 @@ export function Modals() {
               <b>买卡、刮卡：</b>用手指来回抹（点一下不算）。卡上的每个图案、号码、金额都要刮出来（露出一半就算），全都刮出来这张卡才算刮完，剩下的涂层会自己褪去；只刮空白处不算。亲手刮的卡奖金翻倍。
             </li>
             <li>
-              <b>连刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮下一张，连刮层数越高奖金越多（最高 {ECON.COMBO_MAX} 层）。
+              <b>连刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮下一张，连刮层数越高奖金越多（最高 {comboMax(game)} 层）。
             </li>
             <li>
               <b>雇猫：</b>猫咪会自动买卡、刮卡，奖金归你。你亲手刮卡时，猫咪还会额外助威 {ECON.CHEER_SECONDS.normal} 秒的收入。

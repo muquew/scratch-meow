@@ -218,8 +218,8 @@ export function earnedForFu(fu: number): number {
 /* ---------- offline / events / scratching ---------- */
 
 export function offlineCapSeconds(state: GameState): number {
-  const hours = ECON.OFFLINE_BASE_H + state.upgrades.pillow + (challengeDone(state, 'notalents') ? 2 : 0);
-  return hours * 3600 * (hasTalent(state, 'dream') ? 2 : 1);
+  const hours = (ECON.OFFLINE_BASE_H + state.upgrades.pillow) * (hasTalent(state, 'dream') ? 2 : 1);
+  return (hours + (challengeDone(state, 'notalents') ? 2 : 0)) * 3600;
 }
 
 export function offlineEfficiency(state: GameState): number {

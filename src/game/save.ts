@@ -221,6 +221,7 @@ export function normalizeGame(raw: unknown, now: number): GameState {
   out.stats.challenges = Object.keys(out.challengesDone).length;
   out.challenge = CHALLENGES.some((c) => c.id === g.challenge) && !out.challengesDone[g.challenge as ChallengeId] ? (g.challenge as ChallengeId) : null;
   out.challengeStartedAt = isNum(g.challengeStartedAt) ? g.challengeStartedAt : 0;
+  out.challengeElapsedMs = isNum(g.challengeElapsedMs) ? Math.max(0, g.challengeElapsedMs) : 0;
   out.challengeTarget = isNum(g.challengeTarget) ? Math.max(0, g.challengeTarget) : 0;
   out.feed = Array.isArray(g.feed) ? g.feed.filter(validFeed).slice(0, 30) : [];
   out.pending = Array.isArray(g.pending) ? g.pending.filter(validCard).slice(0, 50) : [];

@@ -225,9 +225,16 @@ export async function requestReminderPermission(): Promise<boolean> {
   }
 }
 
-/** Replace any scheduled reminders with these (an empty list just clears them). */
-export async function setReminders(list: Reminder[]): Promise<void> {
-  if (!isNative) return;
+/** Replace any scheduled reminders with these (an empty list just clears them). Calls run one after
+ *  another, so a quick background → foreground can't leave a schedule behind after the clear. */
+let reminderQueue: Promise<void> = Promise.resolve();
+export function setReminders(list: Reminder[]): Promise<void> {
+  if (!isNative) return Promise.resolve();
+  reminderQueue = reminderQueue.then(() => applyReminders(list));
+  return reminderQueue;
+}
+
+async function applyReminders(list: Reminder[]): Promise<void> {
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications');
     const pending = await LocalNotifications.getPending();

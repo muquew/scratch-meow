@@ -53,6 +53,8 @@ export function CardHead({ tier, price, kindLabel }: { tier: number; price: numb
 /** Memoised: only re-renders when the card itself (or its result) changes, not on every game tick. */
 export const GameCard = memo(function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter, winRate, showRule = true }: Props) {
   const def = tierDef(card.tier);
+  // decided once per card: revealing this card must not make its rule text vanish under the finger
+  const [ruleShown] = useState(showRule);
   // zones scratched open so far: the open part of the ticket (bingo board, word list) follows them
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const onZoneOpen = useCallback((key: string) => {
@@ -78,7 +80,7 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
     <div className={`gcard ${card.kind} ${enter ? 'enter' : ''}`} style={style} data-testid="game-card" data-tier={card.tier} data-level={card.level} ref={cardRef}>
       {kindLabel && <div className="gcard-kind">{kindLabel}</div>}
       <CardHead tier={card.tier} price={card.paid} kindLabel={kindLabel} />
-      <Legend layout={card.layout} tier={card.tier} unit={card.unit} showRule={showRule} />
+      <Legend layout={card.layout} tier={card.tier} unit={card.unit} showRule={ruleShown} />
       <div className="play">
         <FaceOpen layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} opened={opened} />
         <ScratchCard

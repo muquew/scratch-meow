@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useStore } from './game/store';
+import { noteUserInput, useStore } from './game/store';
 import { BACKUP_KEY, normalizeSave, parseSave, SAVE_KEY, serialize, type SaveFile } from './game/save';
 import { isNative, onAppActiveChange, onDeepLink, setReminders, storageGet, storageSet, type Reminder } from './platform/native';
 import { offlineCapSeconds, totalIncome } from './game/economy';
@@ -118,6 +118,10 @@ async function boot() {
     </ErrorBoundary>,
   );
   void nativeChrome();
+  // reminders were for while the app was away: a fresh start clears any left from last time
+  if (isNative) void setReminders([]);
+  // any touch or key marks the player as present (an untouched open app counts as a break)
+  for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => noteUserInput(Date.now()), { passive: true, capture: true });
 
   // game loop — paused while hidden; the gap is credited as offline time on return
   let timer: number | undefined;

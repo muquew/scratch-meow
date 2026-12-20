@@ -24,6 +24,9 @@ test('start 徒手开店, cats can’t be hired, then give up and carry on', asy
   await page.getByTestId('tab-cats').click();
   await expect(page.getByTestId('challenge-rule-cats')).toBeVisible();
   await expect(page.getByTestId('buy-cat-1')).toBeDisabled();
+  // the 猫咪 tab's dot doesn't point at hiring, which the rule forbids
+  await store(page, `(s) => s.setState((st) => ({ game: { ...st.game, coins: 400 } }))`);
+  await expect(page.getByTestId('tab-cats').locator('.dot')).toHaveCount(0);
 
   // giving up lifts the rule straight away; coins stay as they are
   await store(page, `(s) => s.setState((st) => ({ game: { ...st.game, coins: 1e6 } }))`);
@@ -39,13 +42,16 @@ test('the ending appears once every prize of every card has been collected', asy
   const save = fixture('lategame');
   save.game.hints = { ...save.game.hints, firstReveal: true };
   save.game.tiers = save.game.tiers.map((t: { found: number }) => ({ ...t, found: 0b11111110 }));
+  // (it never interrupts a card being scratched, so start with none in hand)
+  save.game.current = null;
+  save.game.pending = [];
   await boot(page, save);
   // the ending waits its turn behind any other dialog
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 12; i++) {
     if (await page.getByTestId('ending-ok').isVisible().catch(() => false)) break;
     const btn = page.locator('.modal .actions button').last();
     if (await btn.isVisible().catch(() => false)) await btn.click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
   }
   await expect(page.locator('.modal')).toContainText('大结局');
   await page.getByTestId('ending-ok').click();

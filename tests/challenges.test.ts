@@ -144,7 +144,9 @@ describe('challenges', () => {
 
     const late = veteran();
     L.startChallenge(late, 'speedrun', T0);
-    const ev = L.checkChallenge(late, T0 + 31 * 60_000);
+    const rng = seeded(3);
+    let ev: L.GameEvent[] = [];
+    for (let m = 1; m <= 31 && !ev.length; m++) ev = L.tick(late, 60_000, T0 + m * 60_000, rng).filter((e) => e.type === 'challenge');
     expect(ev).toEqual([{ type: 'challenge', id: 'speedrun', result: 'failed' }]);
     expect(late.challenge).toBeNull();
     expect(L.canStartChallenge(late, 'speedrun')).toBe(true); // try again any time
@@ -180,5 +182,19 @@ describe('challenges', () => {
   it('there are eight, each with a rule, a goal and a reward', () => {
     expect(CHALLENGES).toHaveLength(8);
     for (const c of CHALLENGES) expect(c.rule && c.reward && c.goal).toBeTruthy();
+  });
+
+  it('闪电转运 counts time actually spent: setting the clock back adds none, time away counts', () => {
+    const s = veteran();
+    L.startChallenge(s, 'speedrun', T0);
+    const rng = seeded(4);
+    L.tick(s, 60_000, T0 + 60_000, rng);
+    // the device clock jumps back a day: no time is given back
+    L.tick(s, -86_400_000, T0 - 86_400_000, rng);
+    expect(s.challengeElapsedMs).toBe(60_000);
+    // 40 minutes away: the challenge ran out meanwhile
+    s.lastSeen = T0 + 60_000;
+    L.applyOffline(s, T0 + 41 * 60_000, rng);
+    expect(L.checkChallenge(s, T0 + 41 * 60_000)).toEqual([{ type: 'challenge', id: 'speedrun', result: 'failed' }]);
   });
 });

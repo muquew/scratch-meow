@@ -87,6 +87,8 @@ export interface GameState {
   /** the challenge this run is playing (null = a normal run) */
   challenge: ChallengeId | null;
   challengeStartedAt: number;
+  /** time spent in the current challenge (ticks plus time away): a clock set back can't add time */
+  challengeElapsedMs: number;
   /** for 闪电转运: the 福 this run must be worth */
   challengeTarget: number;
   /** challenge id -> completion timestamp (permanent) */
@@ -138,6 +140,7 @@ export function initialState(now: number): GameState {
     hints: {},
     challenge: null,
     challengeStartedAt: 0,
+    challengeElapsedMs: 0,
     challengeTarget: 0,
     challengesDone: {},
   };

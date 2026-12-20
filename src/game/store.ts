@@ -110,6 +110,11 @@ export interface Store {
 
 let toastSeq = 0;
 let lastTick = 0;
+let lastInputAt = Date.now();
+/** Called on any touch/key: lets an untouched, open app count as a break. */
+export function noteUserInput(now: number) {
+  lastInputAt = now;
+}
 let lastCatToast = 0;
 /** Cats' wins only interrupt you when they matter: worth at least this many seconds of income… */
 const CAT_TOAST_MIN_SECONDS = 60;
@@ -249,6 +254,7 @@ export const useStore = create<Store>()(
           s.ui.session = { start: now, handCards: save.game.stats.handCards, earned: save.game.stats.lifetimeEarned, lastBreak: now };
         });
         lastTick = now;
+        lastInputAt = now;
       },
 
       setTab(tab) {
@@ -379,7 +385,9 @@ export const useStore = create<Store>()(
       },
 
       prestige() {
+        const ended = get().game.challenge;
         const gain = mutate((g) => L.prestige(g, Date.now()));
+        if (gain > 0 && ended) push({ icon: '🏁', title: `挑战「${L.challengeDef(ended).name}」已结束`, body: '转运会结束挑战；随时可以再开', tone: 'info' });
         if (gain > 0) {
           set((s) => {
             s.ui.lastReveal = null;
@@ -403,8 +411,15 @@ export const useStore = create<Store>()(
         lastTick = now;
         if (dt <= 0) return;
         if (dt >= BREAK_GAP_MS) {
+          // they were away: that was a break, and coming back starts a new sitting
+          const g = get().game;
           set((s) => {
-            s.ui.session.lastBreak = now; // they were away: that was a break
+            s.ui.session = { start: now, handCards: g.stats.handCards, earned: g.stats.lifetimeEarned, lastBreak: now };
+          });
+        } else if (now - lastInputAt >= BREAK_GAP_MS) {
+          // the app stayed open but nobody touched it: that counts as a break too
+          set((s) => {
+            s.ui.session.lastBreak = now;
           });
         }
         if (dt > 60_000) {
@@ -425,7 +440,7 @@ export const useStore = create<Store>()(
             }
           }
           // the ending: every prize of every card collected (shown once; the game goes on)
-          if (!g.hints.ending && TIERS.every((t) => collectionComplete(g, t.id))) {
+          if (!g.hints.ending && !(g.current && !g.current.revealed) && TIERS.every((t) => collectionComplete(g, t.id))) {
             get().markHint('ending');
             get().openModal({ kind: 'ending' });
           }
@@ -571,6 +586,7 @@ export const useStore = create<Store>()(
           s.ui.lastReveal = null;
           s.ui.tab = 'scratch';
           s.ui.seenAchievements = 0;
+          s.ui.session = { start: now, handCards: 0, earned: 0, lastBreak: now };
         });
         lastTick = now;
       },

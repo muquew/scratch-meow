@@ -96,11 +96,10 @@ function ChallengeBanner() {
   const fmt = useFmt();
   const game = useStore((s) => s.game);
   const abandon = useStore((s) => s.abandonChallenge);
-  const now = useGameNow();
   if (!game.challenge) return null;
   const c = challengeDef(game.challenge);
   const pct = Math.round(challengeProgress(game) * 100);
-  const left = c.goal.kind === 'fu' ? Math.max(0, c.goal.minutes * 60_000 - (now - game.challengeStartedAt)) : null;
+  const left = c.goal.kind === 'fu' ? Math.max(0, c.goal.minutes * 60_000 - game.challengeElapsedMs) : null;
   return (
     <div className="panel challenge-banner" data-testid="challenge-banner">
       <div className="row">

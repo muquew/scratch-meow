@@ -308,6 +308,7 @@ export function startChallenge(s: GameState, id: ChallengeId, now: number): numb
   if (gain >= 1) creditFu(s, gain);
   s.challenge = id;
   s.challengeStartedAt = now;
+  s.challengeElapsedMs = 0;
   s.challengeTarget = id === 'speedrun' ? speedrunTarget(s.fuTotal) : 0;
   resetRun(s, now);
   return gain;
@@ -334,7 +335,7 @@ export function checkChallenge(s: GameState, now: number): GameEvent[] {
   const id = s.challenge;
   if (!id) return [];
   const g = challengeDef(id).goal;
-  if (g.kind === 'fu' && now - s.challengeStartedAt > g.minutes * 60_000) {
+  if (g.kind === 'fu' && s.challengeElapsedMs > g.minutes * 60_000) {
     s.challenge = null;
     return [{ type: 'challenge', id, result: 'failed' }];
   }
@@ -402,6 +403,7 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
   const events: GameEvent[] = [];
   const dt = Math.min(Math.max(dtMs, 0), 60_000) / 1000;
   s.stats.timePlayedMs += dt * 1000;
+  if (s.challenge) s.challengeElapsedMs += dt * 1000;
   // never moves backwards: a clock set back and forth can't earn the same offline hours twice
   s.lastSeen = Math.max(s.lastSeen, now);
 
@@ -468,6 +470,7 @@ export function applyOffline(s: GameState, now: number, rng: Rng): OfflineReport
     tick(s, elapsedMs, now, rng);
     return null;
   }
+  if (s.challenge) s.challengeElapsedMs += elapsedMs; // a timed challenge keeps running while away
   const seconds = Math.min(elapsedMs / 1000, offlineCapSeconds(s));
   const income = totalIncome(s, now, false);
   const earned = income * seconds * offlineEfficiency(s);
