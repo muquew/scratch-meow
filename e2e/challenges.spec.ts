@@ -46,12 +46,13 @@ test('the ending appears once every prize of every card has been collected', asy
   save.game.current = null;
   save.game.pending = [];
   await boot(page, save);
-  // the ending waits its turn behind any other dialog
-  for (let i = 0; i < 12; i++) {
+  // the game opens the ending on its own (once)…
+  await expect.poll(() => store<boolean>(page, '(s) => !!s.getState().game.hints.ending'), { timeout: 15_000 }).toBe(true);
+  // …and it waits its turn behind any other dialog: close those until it shows
+  for (let i = 0; i < 20; i++) {
     if (await page.getByTestId('ending-ok').isVisible().catch(() => false)) break;
-    const btn = page.locator('.modal .actions button').last();
-    if (await btn.isVisible().catch(() => false)) await btn.click();
-    await page.waitForTimeout(400);
+    await store(page, `(s) => { const m = s.getState().ui.modal; if (m && m.kind !== 'ending') s.getState().closeModal(); }`);
+    await page.waitForTimeout(250);
   }
   await expect(page.locator('.modal')).toContainText('大结局');
   await page.getByTestId('ending-ok').click();
