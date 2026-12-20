@@ -1,11 +1,11 @@
 /**
  * Framework-free scratch-off surface.
  *
- * Display layer: a canvas painted with a foil cover sits over the card face; strokes erase it.
- * Judgement layer (coverage.ts): which key zones — the regions holding the card's information —
- * have been uncovered. A zone that is scratched past the threshold pops open (the rest of its
- * foil falls away) and the card counts as open only when every key zone is. Nothing is read back
- * from the canvas, so it stays cheap on low-end phones.
+ * Display layer: a canvas painted with a foil cover sits over the card face; strokes erase it, and
+ * only strokes do — nothing is wiped automatically while the player scratches.
+ * Judgement layer (coverage.ts): boxes fitted to the card's key information. When every box has
+ * been scratched past the threshold the card counts as scratched and the remaining foil fades out.
+ * Nothing is read back from the canvas, so it stays cheap on low-end phones.
  */
 import { CoverageGrid, type Zone } from './coverage';
 
@@ -21,7 +21,7 @@ export interface StrokeInfo {
 export interface ScratchConfig {
   /** brush radius in CSS px */
   brush: number;
-  /** share (0..1) of a key zone that must be scratched before it pops open; with no zones, of the whole surface */
+  /** share (0..1) of each key zone that must be scratched for it to count; with no zones, of the whole surface */
   threshold: number;
   disabled?: boolean;
   onFirstScratch?(): void;
@@ -31,7 +31,7 @@ export interface ScratchConfig {
   onProgress?(fraction: number): void;
   onStroke?(info: StrokeInfo): void;
   onStrokeEnd?(): void;
-  /** a key zone just popped open; rect in CSS px, surface space */
+  /** a key zone has just been uncovered enough to count; rect in CSS px, surface space */
   onZoneOpen?(index: number, rect: Zone): void;
   onComplete?(): void;
 }
@@ -58,21 +58,31 @@ export class ScratchSurface {
   private rect: DOMRect | null = null;
   private progressQueued = false;
   private destroyed = false;
+  /** where touches are caught: by default the canvas, ideally the card around it (see constructor) */
+  private target: HTMLElement;
 
+  /**
+   * `target`: the element that catches touches. A real finger often lands just outside the foil
+   * (on the card's edge) and slides in; listening on the surrounding card lets that stroke count.
+   */
   constructor(
     private canvas: HTMLCanvasElement,
     private paint: CoverPainter,
     public cfg: ScratchConfig,
+    target?: HTMLElement,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D not supported');
     this.ctx = ctx;
+    this.target = target ?? canvas;
     canvas.style.touchAction = 'none';
-    canvas.addEventListener('pointerdown', this.onDown);
-    canvas.addEventListener('pointermove', this.onMove);
-    canvas.addEventListener('pointerup', this.onUp);
-    canvas.addEventListener('pointercancel', this.onUp);
-    canvas.addEventListener('lostpointercapture', this.onUp);
+    this.target.style.touchAction = 'none';
+    const t = this.target;
+    t.addEventListener('pointerdown', this.onDown);
+    t.addEventListener('pointermove', this.onMove);
+    t.addEventListener('pointerup', this.onUp);
+    t.addEventListener('pointercancel', this.onUp);
+    t.addEventListener('lostpointercapture', this.onUp);
     canvas.addEventListener('contextmenu', this.prevent);
   }
 
@@ -129,9 +139,6 @@ export class ScratchSurface {
     if (!cov) return;
     const zones = this.zonesN.map((z) => ({ x: z.x * this.w, y: z.y * this.h, w: z.w * this.w, h: z.h * this.h }));
     cov.setZones(zones, this.zoneOpen);
-    zones.forEach((z, i) => {
-      if (this.zoneOpen[i]) this.clearRect(z);
-    });
   }
 
   /** Remove the whole cover (tap-to-reveal, keyboard, or every key zone open).
@@ -142,6 +149,7 @@ export class ScratchSurface {
     this.pointers.clear();
     this.canvas.style.pointerEvents = 'none';
     this.canvas.classList.add('scratch-done');
+    this.target.style.touchAction = ''; // the card scrolls normally again
     if (silent) return;
     this.cfg.onStrokeEnd?.();
     this.cfg.onProgress?.(1);
@@ -154,11 +162,13 @@ export class ScratchSurface {
     // release the bitmap right away (iOS caps total canvas memory)
     c.width = 0;
     c.height = 0;
-    c.removeEventListener('pointerdown', this.onDown);
-    c.removeEventListener('pointermove', this.onMove);
-    c.removeEventListener('pointerup', this.onUp);
-    c.removeEventListener('pointercancel', this.onUp);
-    c.removeEventListener('lostpointercapture', this.onUp);
+    const t = this.target;
+    t.removeEventListener('pointerdown', this.onDown);
+    t.removeEventListener('pointermove', this.onMove);
+    t.removeEventListener('pointerup', this.onUp);
+    t.removeEventListener('pointercancel', this.onUp);
+    t.removeEventListener('lostpointercapture', this.onUp);
+    t.style.touchAction = '';
     c.removeEventListener('contextmenu', this.prevent);
   }
 
@@ -176,7 +186,7 @@ export class ScratchSurface {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     try {
-      this.canvas.setPointerCapture(e.pointerId);
+      this.target.setPointerCapture(e.pointerId);
     } catch {
       /* synthetic events in tests may not be capturable */
     }
@@ -238,24 +248,6 @@ export class ScratchSurface {
     if (record) this.queueProgress();
   }
 
-  /** Wipe the foil off one rectangle (an opened zone), with slightly rounded corners. */
-  private clearRect(z: Zone) {
-    const { ctx } = this;
-    const pad = 2;
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = '#000';
-    ctx.beginPath();
-    const x = z.x - pad;
-    const y = z.y - pad;
-    const w = z.w + pad * 2;
-    const h = z.h + pad * 2;
-    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, 10);
-    else ctx.rect(x, y, w, h);
-    ctx.fill();
-    ctx.restore();
-  }
-
   private queueProgress() {
     if (this.progressQueued) return;
     this.progressQueued = true;
@@ -268,7 +260,6 @@ export class ScratchSurface {
         for (const i of cov.dueZones(this.cfg.threshold)) {
           cov.openZone(i);
           this.zoneOpen[i] = true;
-          this.clearRect(cov.zones[i]);
           this.cfg.onZoneOpen?.(i, cov.zones[i]);
         }
         this.cfg.onProgress?.(this.progress);

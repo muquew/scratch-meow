@@ -2,9 +2,10 @@
  * The judgement layer of a scratch card, kept apart from the display layer (the painted foil).
  *
  * Where the cover has been scratched is tracked on a coarse grid computed from stroke geometry.
- * On top of that grid sit "key zones": the regions that hold the card's information (each symbol,
- * number, amount…). A zone opens once enough of it has been scratched, and a card counts as
- * scratched open only when every key zone is open — scratching blank margins never opens a card.
+ * On top of that grid sit "key zones": boxes fitted to the card's information itself (each symbol
+ * glyph, number, amount…). A zone counts as uncovered once enough of it has been scratched, and the
+ * card counts as scratched only when every key zone is — scratching blank margins never opens a
+ * card. The judgement changes nothing on screen: what the player scratched is what shows.
  *
  * Pure: no DOM, no canvas, so it is unit-tested directly.
  */
@@ -71,7 +72,7 @@ export class CoverageGrid {
 
   /**
    * Define the key zones (CSS px in surface space). `open` carries over which zones were
-   * already open (e.g. after a resize). A zone owns the grid cells whose centres lie inside it.
+   * already uncovered (e.g. after a resize). A zone owns the grid cells whose centres lie inside it.
    */
   setZones(zones: Zone[], open: boolean[] = []) {
     this.zones = zones;
@@ -93,9 +94,6 @@ export class CoverageGrid {
           if (this.grid[idx]) this.zoneCleared[i]++;
         }
       }
-    });
-    this.zoneOpen.forEach((o, i) => {
-      if (o) this.fillZone(i);
     });
   }
 
@@ -138,15 +136,9 @@ export class CoverageGrid {
     return due;
   }
 
-  /** Open a zone: the rest of its cover counts as gone. */
+  /** Record that a zone has been uncovered (a judgement only: nothing is erased). */
   openZone(i: number) {
-    if (this.zoneOpen[i]) return;
     this.zoneOpen[i] = true;
-    this.fillZone(i);
-  }
-
-  private fillZone(i: number) {
-    for (let idx = 0; idx < this.zoneOf.length; idx++) if (this.zoneOf[idx] === i && !this.grid[idx]) this.clearCell(idx);
   }
 
   private clearCell(idx: number) {

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { foilPainter } from '../engine/foil';
 import { seeded } from '../game/rng';
 import { ScratchCard } from '../ui/components/ScratchCard';
@@ -46,9 +46,10 @@ export function GiftCard({
     [payload.c, payload.th, round],
   );
   const style = { '--gift-paper': theme.paper, '--gift-accent': theme.accent, '--gift-ink': theme.ink } as CSSProperties;
+  const cardRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className="giftcard" style={style} data-testid="gift-card">
+    <div className="giftcard" style={style} data-testid="gift-card" ref={cardRef}>
       <div className="gc-head">
         {payload.to ? `给 ${payload.to} 的` : '一张'}
         {tpl.mode === 'random' ? '随机签' : '刮刮卡'}
@@ -56,6 +57,7 @@ export function GiftCard({
       <div className="gc-area">
         <ScratchCard
           key={coverKey}
+          touchTarget={cardRef}
           painter={painter}
           brushFraction={0.09}
           threshold={0.5}

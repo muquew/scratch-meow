@@ -35,9 +35,10 @@ describe('judgement layer: key zones decide, not area', () => {
     expect(g.zoneProgress(4)).toBeGreaterThanOrEqual(0.5);
     expect(g.dueZones(0.5)).toEqual([4]);
     g.openZone(4);
-    expect(g.zoneProgress(4)).toBe(1);
+    expect(g.isOpen(4)).toBe(true);
     expect(g.dueZones(0.5)).toEqual([]);
-    // neighbours untouched by the pop
+    // a judgement only: nothing else counts as scratched
+    expect(g.zoneProgress(4)).toBeLessThan(1);
     expect(g.zoneProgress(3)).toBeLessThan(0.2);
     expect(g.zoneProgress(5)).toBeLessThan(0.2);
   });
@@ -48,7 +49,7 @@ describe('judgement layer: key zones decide, not area', () => {
       scratchZone(g, z, 0.8);
       g.openZone(i);
     });
-    expect(g.area).toBeGreaterThan(0.55); // more than the old area threshold
+    expect(g.area).toBeGreaterThan(0.45);
     expect(g.allOpen()).toBe(false);
     scratchZone(g, zones[8], 0.8);
     for (const i of g.dueZones(0.5)) g.openZone(i);
@@ -61,7 +62,6 @@ describe('judgement layer: key zones decide, not area', () => {
     const g2 = new CoverageGrid(300, 300);
     g2.setZones(zones, [true]);
     expect(g2.isOpen(0)).toBe(true);
-    expect(g2.zoneProgress(0)).toBe(1);
     expect(g2.isOpen(1)).toBe(false);
   });
 

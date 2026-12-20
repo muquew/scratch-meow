@@ -1,4 +1,4 @@
-import { memo, useMemo, type CSSProperties, type ReactElement } from 'react';
+import { memo, useMemo, useRef, type CSSProperties, type ReactElement } from 'react';
 import { PRIZE_MULTS, LEVEL_NAMES } from '../../game/config';
 import { tierDef } from '../../game/economy';
 import { winningCells, winningLines, type Layout } from '../../game/layouts';
@@ -18,6 +18,10 @@ function symbolFor(units: number): number {
   return idx;
 }
 
+/*
+ * Judgement zones (`data-zone`) sit on the information itself — the symbol glyph, the number, the
+ * amount — never on the cell's background. Cells are display; zones are the exact key content.
+ */
 function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; tier: number; revealed: boolean }) {
   const fmt = useFmt();
   const def = tierDef(tier);
@@ -30,8 +34,10 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
       return (
         <div className="face m3">
           {layout.cells.map((s, i) => (
-            <div key={i} className={`cell ${cls(i)}`} data-zone>
-              <span>{def.symbols[s]}</span>
+            <div key={i} className={`cell ${cls(i)}`}>
+              <span className="zi" data-zone>
+                {def.symbols[s]}
+              </span>
             </div>
           ))}
         </div>
@@ -42,17 +48,21 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
           <div className="row-label">幸运号码</div>
           <div className="lucky">
             {layout.winning.map((n) => (
-              <div key={n} className="ball" data-zone>
-                {n}
+              <div key={n} className="ball">
+                <span className="zi" data-zone>
+                  {n}
+                </span>
               </div>
             ))}
           </div>
           <div className="row-label">我的号码 · 对上即得下方奖金</div>
           <div className="mine">
             {layout.mine.map((m, i) => (
-              <div key={i} className={`slot ${cls(i)}`} data-zone>
-                <b>{m.n}</b>
-                <small>{fmt(m.units * unit)}</small>
+              <div key={i} className={`slot ${cls(i)}`}>
+                <span className="zi" data-zone>
+                  <b>{m.n}</b>
+                  <small>{fmt(m.units * unit)}</small>
+                </span>
               </div>
             ))}
           </div>
@@ -62,9 +72,11 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
       return (
         <div className="face chest">
           {layout.boxes.map((b, i) => (
-            <div key={i} className={`cell ${cls(i)}`} data-zone>
-              <span>{b > 0 ? def.symbols[symbolFor(b)] : '🦴'}</span>
-              <b>{b > 0 ? fmt(b * unit) : '空'}</b>
+            <div key={i} className={`cell ${cls(i)}`}>
+              <span className="zi" data-zone>
+                <span>{b > 0 ? def.symbols[symbolFor(b)] : '🦴'}</span>
+                <b>{b > 0 ? fmt(b * unit) : '空'}</b>
+              </span>
             </div>
           ))}
         </div>
@@ -73,14 +85,18 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
       return (
         <div className="face mult">
           {layout.amounts.map((a, i) => (
-            <div key={i} className={`amt ${cls(i)}`} data-zone>
-              <span style={{ fontSize: 26 }}>{a > 0 ? '💰' : '🥣'}</span>
-              <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
+            <div key={i} className={`amt ${cls(i)}`}>
+              <span className="zi" data-zone>
+                <span style={{ fontSize: 26 }}>{a > 0 ? '💰' : '🥣'}</span>
+                <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
+              </span>
             </div>
           ))}
-          <div className="x" data-zone>
+          <div className="x">
             <span>奖金合计 ×</span>
-            <b>{layout.mult}</b>
+            <b className="zi" data-zone>
+              {layout.mult}
+            </b>
           </div>
         </div>
       );
@@ -98,8 +114,11 @@ function Face({ layout, unit, tier, revealed }: { layout: Layout; unit: number; 
         for (let c = 0; c < 3; c++) {
           const i = r * 3 + c;
           cells.push(
-            <div key={i} className={`cell ${cls(i)}`} data-zone>
-              {layout.paws[i] ? '🐾' : <span style={{ opacity: 0.25 }}>·</span>}
+            <div key={i} className={`cell ${cls(i)}`}>
+              {/* a fixed 1em box either way: an empty cell must be scratched like a paw, or the zones would give the paws away */}
+              <span className="zi pawbox" data-zone>
+                {layout.paws[i] ? '🐾' : <span style={{ opacity: 0.25 }}>·</span>}
+              </span>
             </div>,
           );
         }
@@ -170,6 +189,7 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
   const [paper, accent, onAccent] = def.colors;
   const style = { '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties;
   const kindLabel = card.kind === 'golden' ? '金卡' : card.kind === 'daily' ? '福袋' : card.kind === 'free' ? '免费' : null;
+  const playRef = useRef<HTMLDivElement>(null);
 
   return (
     <div className={`gcard ${card.kind} ${enter ? 'enter' : ''}`} style={style} data-testid="game-card" data-tier={card.tier} data-level={card.level}>
@@ -188,9 +208,10 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
         )}
       </div>
       <Legend tier={card.tier} unit={card.unit} />
-      <div className="play">
+      <div className="play" ref={playRef}>
         <ScratchCard
           key={card.uid}
+          touchTarget={playRef}
           painter={painter}
           brushFraction={brushFraction}
           threshold={threshold}

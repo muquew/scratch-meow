@@ -194,7 +194,7 @@ export interface UpgradeDef {
 
 export const UPGRADES: UpgradeDef[] = [
   { id: 'paw', name: '肉垫按摩', icon: '🐾', desc: '亲手刮卡的奖金倍数 +1', max: 50, baseCost: 60, costGrowth: 12 },
-  { id: 'blade', name: '金刚刮片', icon: '🪒', desc: '刮头变大，每格刮开更少就能揭晓', max: 6, baseCost: 40, costGrowth: 6 },
+  { id: 'blade', name: '金刚刮片', icon: '🪒', desc: '刮头变大，每个信息露出更少就算刮出', max: 6, baseCost: 40, costGrowth: 6 },
   { id: 'luck', name: '好运铃铛', icon: '🔔', desc: '每级让所有中奖概率再提高 5%', max: 15, baseCost: 500, costGrowth: 10 },
   { id: 'catfood', name: '高级猫粮', icon: '🍗', desc: '所有猫咪刮卡速度 ×1.3', max: Infinity, baseCost: 1500, costGrowth: 30 },
   { id: 'gild', name: '镀金印刷', icon: '🪙', desc: '所有奖金 ×1.3', max: Infinity, baseCost: 5000, costGrowth: 45 },

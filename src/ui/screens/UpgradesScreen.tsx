@@ -20,7 +20,7 @@ function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [s
     case 'paw':
       return [`手刮奖金 ×${manualMult(g)}`, `×${manualMult(next)}`];
     case 'blade':
-      return [`刮头 ${Math.round(brushFraction(g) * 100)}% · 每格刮开 ${Math.round(revealThreshold(g) * 100)}% 即揭晓`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
+      return [`刮头 ${Math.round(brushFraction(g) * 100)}% · 每个信息露出 ${Math.round(revealThreshold(g) * 100)}% 即算`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
     case 'luck': {
       const w = (x: GameState) => Math.round((1 - probsFor(x)[0]) * 100);
       return [`中奖率 ${w(g)}% · 期望 ${evFor(g).toFixed(2)} 倍`, `${w(next)}% · ${evFor(next).toFixed(2)} 倍`];

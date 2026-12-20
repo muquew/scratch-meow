@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ScratchSurface, type CoverPainter, type Zone } from '../../engine/scratch';
 import { sfx } from '../../engine/audio';
 import { fx } from '../../engine/fx';
@@ -22,30 +22,38 @@ interface Props {
   className?: string;
   children: ReactNode;
   label?: string;
+  /** the element around the foil that catches touches (so strokes may start just outside it) */
+  touchTarget?: RefObject<HTMLElement | null>;
 }
 
 /**
  * Key zones = elements of the face marked `data-zone` (each symbol, number, amount…), measured in
  * the cover's own coordinates. Layout sizes are used, so the card's entry animation can't skew them.
  */
+/** Judgement boxes are a little smaller than what is drawn: fonts pad every glyph with blank space. */
+const ZONE_INSET = 0.06;
+
 function measureZones(wrap: HTMLElement): Zone[] {
   const box = wrap.getBoundingClientRect();
   const scale = wrap.offsetWidth ? box.width / wrap.offsetWidth : 1;
   return [...wrap.querySelectorAll<HTMLElement>('[data-zone]')].map((el) => {
     const r = el.getBoundingClientRect();
+    const w = r.width / scale;
+    const h = r.height / scale;
     return {
-      x: (r.left - box.left) / scale - wrap.clientLeft,
-      y: (r.top - box.top) / scale - wrap.clientTop,
-      w: r.width / scale,
-      h: r.height / scale,
+      x: (r.left - box.left) / scale - wrap.clientLeft + w * ZONE_INSET,
+      y: (r.top - box.top) / scale - wrap.clientTop + h * ZONE_INSET,
+      w: w * (1 - 2 * ZONE_INSET),
+      h: h * (1 - 2 * ZONE_INSET),
     };
   });
 }
 
 /**
  * A face (children) under a scratchable foil. Remount with a new `key` for a new card.
- * Display layer: the foil canvas. Judgement layer: the face's `data-zone` elements — each pops
- * open when scratched past the threshold, and the card opens when all of them are open.
+ * Display layer: the foil canvas — only the player's strokes erase it. Judgement layer: the face's
+ * `data-zone` boxes around the key information; once every one is scratched enough, the card
+ * counts as scratched and the rest of the foil fades out.
  */
 export function ScratchCard(props: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -73,12 +81,17 @@ export function ScratchCard(props: Props) {
       s = new ScratchSurface(canvas.current, props.painter, {
         brush: 20,
         threshold: props.threshold,
-        disabled: props.disabled,
+        // in tap-to-reveal mode strokes step aside so the tap reaches the card
+        disabled: props.disabled || props.tapReveal,
         onFirstScratch: () => {
           setHint(false);
           cb.current.onFirstScratch?.();
         },
-        onStrokeStart: hapticStrokeStart,
+        onStrokeStart: () => {
+          hapticStrokeStart();
+          // emoji fonts can finish loading after the first measure: refresh the boxes as a stroke begins
+          s.setZones(measureZones(el));
+        },
         onStroke: ({ clientX, clientY, speed }) => {
           setScratching(true);
           sfx.scratch(speed);
@@ -98,23 +111,12 @@ export function ScratchCard(props: Props) {
           sfx.scratchStop();
           hapticStrokeEnd();
         },
-        onZoneOpen: (_i, z) => {
-          sfx.pop();
-          hapticTick();
-          const c = canvas.current?.getBoundingClientRect();
-          if (!c || !el.clientWidth) return;
-          const k = c.width / el.clientWidth;
-          const cx = c.left + (z.x + z.w / 2) * k;
-          const cy = c.top + (z.y + z.h / 2) * k;
-          fx.flakes(cx - (z.w * k) / 4, cy, 4, cb.current.gold);
-          fx.flakes(cx + (z.w * k) / 4, cy, 4, cb.current.gold);
-        },
         onComplete: () => {
           sfx.scratchStop();
           hapticStrokeEnd();
           cb.current.onReveal();
         },
-      });
+      }, props.disabled ? undefined : props.touchTarget?.current ?? undefined);
     } catch {
       // the canvas could not be created (e.g. out of canvas memory): fall back to tap-to-reveal
       // oxlint-disable-next-line react/set-state-in-effect
@@ -133,7 +135,12 @@ export function ScratchCard(props: Props) {
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     fit();
+    let alive = true;
+    void document.fonts?.ready.then(() => {
+      if (alive) s.setZones(measureZones(el));
+    });
     return () => {
+      alive = false;
       ro.disconnect();
       s.destroy();
       surface.current = null;
@@ -153,9 +160,9 @@ export function ScratchCard(props: Props) {
     const s = surface.current;
     if (!s) return;
     s.cfg.threshold = props.threshold;
-    s.cfg.disabled = props.disabled;
+    s.cfg.disabled = props.disabled || props.tapReveal;
     if (wrap.current) s.cfg.brush = Math.max(12, wrap.current.clientWidth * props.brushFraction);
-  }, [props.threshold, props.disabled, props.brushFraction]);
+  }, [props.threshold, props.disabled, props.tapReveal, props.brushFraction]);
 
   const revealNow = () => {
     if (props.revealed || props.disabled) return;

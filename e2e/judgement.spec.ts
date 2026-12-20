@@ -17,11 +17,37 @@ async function zones(page: Page): Promise<Box[]> {
   return boxes;
 }
 
-/** Two horizontal strokes through a horizontal span at a zone row's height. */
+/** Two horizontal strokes through a horizontal span (used for the margin test). */
 async function stroke(page: Page, x0: number, x1: number, y: number) {
   await page.mouse.move(x0, y);
   await page.mouse.down();
   await page.mouse.move(x1, y, { steps: 10 });
+  await page.mouse.up();
+}
+
+/** Small deterministic PRNG so the "hand" jitters the same way every run. */
+function jitter(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a * 1664525 + 1013904223) >>> 0;
+    return a / 4294967296 - 0.5;
+  };
+}
+
+/**
+ * Scratch like a person: one finger down, a quick back-and-forth scribble over an area,
+ * drifting downwards, with a wobbly hand — not neat rows.
+ */
+async function scribble(page: Page, area: { x0: number; x1: number; y0: number; y1: number }, step: number, seed = 1) {
+  const r = jitter(seed);
+  await page.mouse.move(area.x0, area.y0);
+  await page.mouse.down();
+  let left = true;
+  for (let y = area.y0; y <= area.y1; y += step) {
+    const x = left ? area.x1 : area.x0;
+    await page.mouse.move(x + r() * 14, y + step / 2 + r() * 10, { steps: 6 });
+    left = !left;
+  }
   await page.mouse.up();
 }
 
@@ -38,39 +64,30 @@ function foilAlpha(page: Page, x: number, y: number) {
   );
 }
 
-test('skipping one key cell keeps the card closed, even with most of the area scratched', async ({ page }) => {
+test('the card counts as scratched only once every key box is uncovered — scribbling everything else is not enough', async ({ page }) => {
   await boot(page);
   await dismissTutorial(page);
-  await page.getByTestId('buy-card').click(); // 喵喵三连: nine symbol cells
+  await page.getByTestId('buy-card').click(); // 喵喵三连: nine symbols
   await expect(page.getByTestId('game-card')).toBeVisible();
   await page.waitForTimeout(500); // entry animation
   const z = await zones(page);
   expect(z).toHaveLength(9);
+  const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
   const brush = await page.locator('[data-testid=game-card] .scratch-wrap').evaluate((el) => el.clientWidth * 0.075);
-  const left = z[0].x - 6;
-  const right = z[2].x + z[2].width + 6;
+  const cellTop = (await page.locator('[data-testid=game-card] .cell').nth(6).boundingBox())!.y;
 
-  // rows 1–2 completely, row 3 only up to well before the last cell
-  for (const row of [0, 1, 2]) {
-    const c = z[row * 3];
-    const stop = row === 2 ? z[8].x - brush - 8 : right;
-    for (const dy of [0.3, 0.7]) await stroke(page, left, stop, c.y + c.height * dy);
-  }
+  // scribble over the top two thirds, then the bottom row — stopping short of the last symbol
+  await scribble(page, { x0: wrap.x + 4, x1: wrap.x + wrap.width - 4, y0: wrap.y + 4, y1: cellTop - brush }, brush * 1.1, 7);
+  await scribble(page, { x0: wrap.x + 4, x1: z[8].x - brush - 10, y0: cellTop, y1: wrap.y + wrap.height - 4 }, brush * 1.1, 11);
   await page.waitForTimeout(400);
 
   expect(await store<boolean>(page, '(s) => s.getState().game.current.revealed')).toBe(false);
   await expect(page.getByTestId('result')).toHaveCount(0);
-  // the eight scratched cells popped open completely — corners included
-  for (const i of [0, 4, 7]) {
-    const c = z[i];
-    expect(await foilAlpha(page, c.x + 4, c.y + 4)).toBe(0);
-    expect(await foilAlpha(page, c.x + c.width - 4, c.y + c.height - 4)).toBe(0);
-  }
-  // the skipped cell is still under foil
+  // nothing was wiped for the player: the untouched symbol is still under foil
   expect(await foilAlpha(page, z[8].x + z[8].width / 2, z[8].y + z[8].height / 2)).toBeGreaterThan(0);
 
-  // scratch the last cell: now the card opens and pays out
-  for (const dy of [0.3, 0.7]) await stroke(page, z[8].x, z[8].x + z[8].width, z[8].y + z[8].height * dy);
+  // a few rough strokes over the last symbol: now the card counts and pays out
+  await scribble(page, { x0: z[8].x - 6, x1: z[8].x + z[8].width + 6, y0: z[8].y - 4, y1: z[8].y + z[8].height + 4 }, brush * 0.9, 3);
   await expect(page.getByTestId('result')).toBeVisible();
   expect(await store<boolean>(page, '(s) => s.getState().game.current.revealed')).toBe(true);
 });

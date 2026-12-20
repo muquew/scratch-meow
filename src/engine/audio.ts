@@ -166,12 +166,6 @@ class Sfx {
     }
   }
 
-  /** A key zone of the card popped open. */
-  pop() {
-    this.tone(1568, 0, 0.06, 'sine', 0.09, 2093);
-    this.burst(0, 0.05, 5000, 0.06);
-  }
-
   sparkle() {
     [1568, 2093, 2637, 3136].forEach((f, i) => this.tone(f, i * 0.05, 0.25, 'sine', 0.07));
   }
