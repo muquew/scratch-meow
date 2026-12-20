@@ -23,7 +23,6 @@
     "@capacitor/preferences": "^9.0.2",
     "@capacitor/share": "^9.0.2",
     "@capacitor/splash-screen": "^9.0.2",
-    "@capacitor/status-bar": "^9.0.2",
     "immer": "^11.2.15",
     "lz-string": "^1.5.0",
     "qrcode": "^1.5.4",

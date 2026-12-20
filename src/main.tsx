@@ -36,12 +36,11 @@ async function persist() {
 async function nativeChrome() {
   if (!isNative) return;
   try {
-    const [{ StatusBar, Style }, { SplashScreen }] = await Promise.all([import('@capacitor/status-bar'), import('@capacitor/splash-screen')]);
-    await StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-    await StatusBar.setBackgroundColor({ color: '#b92f25' }).catch(() => {});
+    // status/navigation bar styling is configured natively (capacitor.config.ts › SystemBars)
+    const { SplashScreen } = await import('@capacitor/splash-screen');
     await SplashScreen.hide().catch(() => {});
   } catch {
-    /* plugins missing on this platform */
+    /* plugin missing on this platform */
   }
 }
 

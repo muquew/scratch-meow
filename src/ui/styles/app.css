@@ -19,8 +19,10 @@
   --radius: 18px;
   --tabbar-h: 64px;
   --font: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Capacitor's SystemBars (insetsHandling: css) injects --safe-area-inset-* on Android WebViews
+     too old to report env(); max() takes whichever is real */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
 @media (prefers-color-scheme: dark) {
