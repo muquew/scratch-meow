@@ -23,7 +23,13 @@ for attempt in 1 2 3; do
   [ "$ready" = yes ] && break
   echo "launch attempt $attempt: no ready signal after 60 s"
 done
-sleep 3 # let the first frame's animations settle
+# a slow emulator can paint the first screen well after the page has rendered: poll the screen
+for _ in $(seq 1 30); do
+  xcrun simctl io "$UDID" screenshot ios.png
+  python scripts/ci/check-screenshot.py ios.png ios --quiet && break
+  sleep 2
+done
+sleep 1 # let the dialog's entrance animation finish
 xcrun simctl io "$UDID" screenshot ios.png
 grep -a "guaguamiao" ios-console.log | tail -n 5 || true
 [ "$ready" = yes ] || echo "ios: the game never reported ready"

@@ -21,6 +21,11 @@ const SAVE_MS = 5000;
 
 const onGiftRoute = () => location.hash.startsWith('#/g/');
 
+/** One line for the native smoke tests in CI (logcat / simulator log): the UI is on screen. */
+function announceReady() {
+  console.info(`[guaguamiao] ready ${__APP_VERSION__} (${__BUILD_ID__})`);
+}
+
 /** Asks a service worker which build it belongs to (null if it does not answer). */
 function workerBuild(sw: ServiceWorker | null): Promise<string | null> {
   return new Promise((resolve) => {
@@ -90,15 +95,13 @@ async function boot() {
   if (broken) store.toast({ icon: '⚠️', title: '存档读取失败，已重新开始', body: '原数据已另存，可在「我的 › 设置」复制出来', tone: 'info' });
   if (isNewPlayer) store.openModal({ kind: 'tutorial' });
 
+  document.documentElement.dataset.build = __BUILD_ID__;
   createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
-      <App />
+      <App onShown={announceReady} />
     </ErrorBoundary>,
   );
   void nativeChrome();
-  // one line for the native smoke tests in CI (logcat / simulator log): the UI has rendered
-  document.documentElement.dataset.build = __BUILD_ID__;
-  requestAnimationFrame(() => console.info(`[guaguamiao] ready ${__APP_VERSION__} (${__BUILD_ID__})`));
 
   // game loop — paused while hidden; the gap is credited as offline time on return
   let timer: number | undefined;

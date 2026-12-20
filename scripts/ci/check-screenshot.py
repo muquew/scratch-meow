@@ -3,9 +3,9 @@ Smoke check for a native build: the screenshot taken a few seconds after launch 
 game's own UI, not a blank WebView or the splash screen. A fresh install opens on the tutorial,
 a cream dialog over the red shop front.
 
-Usage: python3 check-screenshot.py <screenshot.png> <label>
+Usage: python3 check-screenshot.py <screenshot.png> <label> [--quiet]
 Also prints a small JPEG of the screenshot (base64, between markers) so it can be looked at
-from the job log.
+from the job log; --quiet only sets the exit status (for polling until the UI appears).
 """
 import base64
 import io
@@ -14,6 +14,7 @@ import sys
 from PIL import Image
 
 path, label = sys.argv[1], sys.argv[2]
+quiet = "--quiet" in sys.argv[3:]
 img = Image.open(path).convert("RGB")
 w, h = img.size
 
@@ -27,6 +28,10 @@ def avg(box):
 dialog = avg((int(w * 0.25), int(h * 0.42), int(w * 0.75), int(h * 0.5)))
 # the header band at the very top (under the status bar too): red, dimmed by the dialog backdrop
 shop = avg((0, int(h * 0.02), w, int(h * 0.06)))
+cream = min(dialog) > 200
+red_shop = shop[0] > shop[1] + 25 and shop[0] > shop[2] + 25
+if quiet:
+    sys.exit(0 if cream and red_shop else 1)
 print(f"{label}: {w}x{h} dialog={dialog} shop={shop}")
 
 thumb = img.copy()
@@ -39,8 +44,6 @@ for i in range(0, len(data), 1000):
     print("SHOT " + data[i : i + 1000])
 print(f"SHOT-END {label}")
 
-cream = min(dialog) > 200
-red_shop = shop[0] > shop[1] + 25 and shop[0] > shop[2] + 25
 if not (cream and red_shop):
     sys.exit(f"{label}: the game UI is not on screen (dialog cream={cream}, red shop front={red_shop})")
 print(f"{label}: game UI is on screen")

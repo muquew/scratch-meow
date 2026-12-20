@@ -17,7 +17,13 @@ for attempt in 1 2 3; do
   [ "$ready" = yes ] && break
   echo "launch attempt $attempt: no ready signal after 60 s"
 done
-sleep 3 # let the first frame's animations settle
+# a slow emulator can paint the first screen well after the page has rendered: poll the screen
+for _ in $(seq 1 30); do
+  adb exec-out screencap -p > android.png
+  python scripts/ci/check-screenshot.py android.png android --quiet && break
+  sleep 2
+done
+sleep 1 # let the dialog's entrance animation finish
 adb exec-out screencap -p > android.png
 adb logcat -d -s Capacitor/Console:* | tail -n 20
 adb logcat -d | grep -E "AndroidRuntime|FATAL" | tail -n 20 || true

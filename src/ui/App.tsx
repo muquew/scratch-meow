@@ -14,12 +14,24 @@ function giftCodeFromHash(): string | null {
   return location.hash.startsWith('#/g/') ? extractGiftCode(location.hash) : null;
 }
 
-export function App() {
+/** `onShown`: called once the first screen has been committed and painted. */
+export function App({ onShown }: { onShown?: () => void } = {}) {
   const tab = useStore((s) => s.ui.tab);
   const setTab = useStore((s) => s.setTab);
   const rootRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLElement>(null);
   const [giftCode, setGiftCode] = useState<string | null>(giftCodeFromHash);
+
+  useEffect(() => {
+    if (!onShown) return;
+    // after the commit, two frames: the first screen has been painted
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => onShown());
+    });
+    return () => cancelAnimationFrame(id);
+    // once, for the first screen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onHash = () => setGiftCode(giftCodeFromHash());
