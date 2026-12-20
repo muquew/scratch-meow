@@ -5,6 +5,8 @@
   --red: #e8483a;
   --red-deep: #b92f25;
   --red-dark: #7d1d17;
+  --red-text: #c8352a;
+  --red-btn: #d1372b;
   --gold: #ffc83d;
   --gold-deep: #e09b00;
   --paper: #fffaf1;
@@ -30,6 +32,8 @@
     --red: #a8322a;
     --red-deep: #7a221c;
     --red-dark: #3d0f0c;
+    --red-text: #ff7a6b;
+    --red-btn: #a8322a;
     --paper: #2c201d;
     --paper-2: #3a2a25;
     --ink: #fff1e4;
@@ -50,7 +54,10 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  touch-action: manipulation; /* pinch-zoom stays available; double-tap zoom never fires on fast taps */
 }
+.scratch-content { display: contents; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
@@ -58,7 +65,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   outline-offset: 2px;
 }
 .num { font-variant-numeric: tabular-nums; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- app shell ---------- */
 .app {
@@ -134,7 +140,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   gap: 2px; font-size: 12px; font-weight: 800; color: var(--ink-2); position: relative; cursor: pointer;
 }
 .tab svg { width: 26px; height: 26px; }
-.tab[aria-selected='true'] { color: var(--red); }
+.tab[aria-selected='true'] { color: var(--red-text); }
 .tab[aria-selected='true'] svg { transform: translateY(-2px) scale(1.08); }
 .tab .dot {
   position: absolute; top: 9px; left: calc(50% + 10px); width: 10px; height: 10px; border-radius: 50%;
@@ -166,7 +172,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 var(--line); }
 .btn:disabled { opacity: 0.45; cursor: default; filter: grayscale(0.4); }
 .btn.primary { background: var(--gold); color: #3a2000; }
-.btn.red { background: var(--red); color: #fff; }
+.btn.red { background: var(--red-btn); color: #fff; }
 .btn.good { background: #3ccf8e; color: #08321f; }
 .btn.big { min-height: 56px; font-size: 18px; border-radius: 18px; padding: 10px 22px; }
 .btn.small { min-height: 36px; padding: 4px 10px; font-size: 13px; border-radius: 11px; }
@@ -187,7 +193,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .coin-ic { width: 1.05em; height: 1.05em; flex: none; vertical-align: -0.15em; }
 .row { display: flex; align-items: center; gap: 10px; }
 .grow { flex: 1; }
-.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--red); color: #fff; font-size: 12px; font-weight: 900; border: 2px solid var(--line); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--red-btn); color: #fff; font-size: 12px; font-weight: 900; border: 2px solid var(--line); }
 
 /* ---------- scratch screen ---------- */
 .tier-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -14px; padding-inline: 14px; scrollbar-width: none; }
@@ -212,8 +218,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   width: 100%; max-width: 400px; border: 3px solid var(--line); border-radius: 20px; background: var(--paper-c);
   box-shadow: 0 6px 0 var(--line); overflow: hidden; position: relative; color: #2b1a14;
 }
+/* no rotation: a finger that lands while the card slides in is mapped through its on-screen box, which only stays exact for moves and scales */
 .gcard.enter { animation: card-in 0.42s cubic-bezier(0.2, 1.4, 0.4, 1); }
-@keyframes card-in { from { transform: translateY(40px) rotate(-4deg) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes card-in { from { transform: translateY(40px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 .gcard-head {
   background: var(--accent); color: var(--on-accent); padding: 10px 14px 8px; display: flex; align-items: center; gap: 10px;
   border-bottom: 3px solid var(--line);
@@ -284,7 +291,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   box-shadow: var(--shadow-sm); animation: pop 0.38s cubic-bezier(0.2, 1.6, 0.4, 1); color: #2b1a14;
 }
 .result .big { font-size: 30px; font-weight: 900; line-height: 1.05; display: flex; align-items: center; justify-content: center; gap: 4px; }
-.result .lvl { font-size: 13px; font-weight: 900; color: var(--red); }
+.result .lvl { font-size: 13px; font-weight: 900; color: #c8352a; }
 .result.lose .big { font-size: 20px; color: #6b5248; }
 .result .why { font-size: 11px; font-weight: 800; color: #6b5248; margin-top: 2px; }
 @keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -299,6 +306,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 /* ---------- cats ---------- */
 .counter { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
 .counter .avatar { position: relative; width: 64px; height: 64px; border: 0; padding: 0; background: none; cursor: pointer; }
+.counter .avatar > span { display: block; width: 100%; height: 100%; }
 /* petting a cat: alternate two identical animations so every tap replays it */
 .counter .avatar.pet-a svg { animation: pet-a 0.5s ease-out; }
 .counter .avatar.pet-b svg { animation: pet-b 0.5s ease-out; }
@@ -322,7 +330,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .upg .ic { width: 48px; height: 48px; border-radius: 14px; border: 3px solid var(--line); background: var(--paper-2); display: grid; place-items: center; font-size: 24px; }
 .upg .t { font-weight: 900; }
 .upg .d { font-size: 12px; color: var(--ink-2); font-weight: 700; }
-.upg .lv { font-size: 12px; font-weight: 900; color: var(--red); }
+.upg .lv { font-size: 12px; font-weight: 900; color: var(--red-text); }
 .talents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .talent { border: 3px solid var(--line); border-radius: 16px; background: var(--paper); padding: 10px; display: grid; gap: 6px; box-shadow: var(--shadow-sm); text-align: left; cursor: pointer; color: var(--ink); }
 .talent .top { display: flex; gap: 8px; align-items: center; font-weight: 900; }
@@ -333,7 +341,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .talent.locked { opacity: 0.55; }
 .talent .cost { font-weight: 900; font-size: 13px; }
 .fu-hero { text-align: center; }
-.fu-hero .big { font-size: 44px; font-weight: 900; line-height: 1; color: var(--red); }
+.fu-hero .big { font-size: 44px; font-weight: 900; line-height: 1; color: var(--red-text); }
 
 /* ---------- me ---------- */
 .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
@@ -411,7 +419,7 @@ textarea.input { min-height: 84px; resize: vertical; }
 .receiver { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto; background: var(--gift-bg); padding: calc(var(--safe-top) + 20px) 16px calc(var(--safe-bottom) + 24px); display: flex; flex-direction: column; align-items: center; gap: 16px; color: #fff; z-index: 40; }
 /* top-aligned on purpose: content appearing after a reveal must never shift the card under a scratching finger */
 @media (min-height: 700px) { .receiver { padding-top: calc(var(--safe-top) + 7vh); } }
-.receiver .to { font-size: 22px; font-weight: 900; text-align: center; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); margin-top: 8px; }
+.receiver .to { font-size: 22px; font-weight: 900; text-align: center; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); margin: 8px 0 0; line-height: 1.45; }
 .receiver .sub { font-size: 14px; font-weight: 800; opacity: 0.92; text-align: center; margin-top: -10px; }
 .receiver .actions { display: grid; gap: 10px; width: 100%; max-width: 380px; }
 .receiver .brand { font-size: 12px; opacity: 0.8; font-weight: 700; text-align: center; }
@@ -453,7 +461,7 @@ textarea.input { min-height: 84px; resize: vertical; }
 /* the closing buttons stay in reach when a dialog scrolls on a short screen */
 .modal > .actions:last-child { position: sticky; bottom: -18px; margin: 14px -18px -18px; padding: 10px 18px 18px; background: linear-gradient(transparent, var(--paper) 10px); border-radius: 0 0 19px 19px; }
 .modal .hero { text-align: center; font-size: 56px; line-height: 1; margin: 4px 0 8px; }
-.modal .amount { text-align: center; font-size: 36px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--red); }
+.modal .amount { text-align: center; font-size: 36px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--red-text); }
 .modal .breakdown { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
 .modal .breakdown span { background: var(--paper-2); border: 2px solid var(--line); border-radius: 10px; padding: 2px 8px; font-size: 13px; font-weight: 800; }
 @keyframes modal-in { from { transform: translateY(30px) scale(0.95); opacity: 0; } }

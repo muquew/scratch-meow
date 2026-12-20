@@ -33,15 +33,17 @@ const CounterRow = memo(function CounterRow({
     <div className="panel counter" data-testid={`counter-${t}`}>
       <button
         className={`avatar ${petted % 2 ? 'pet-a' : petted ? 'pet-b' : ''}`}
-        aria-label={`摸摸${def.cat.breed}`}
+        aria-label={cats > 0 ? `${cats} 只${def.cat.breed}，摸一摸` : `摸一摸${def.cat.breed}`}
         onClick={() => {
           sfx.unlock();
           sfx.meow();
           setPetted((n) => n + 1);
         }}
       >
-        <CatFace look={def.cat} working={cats > 0} />
-        {cats > 0 && <span className="badge num">{cats}</span>}
+        <span aria-hidden>
+          <CatFace look={def.cat} working={cats > 0} />
+          {cats > 0 && <span className="badge num">{cats}</span>}
+        </span>
       </button>
       <div className="info">
         <div className="name">
@@ -55,7 +57,7 @@ const CounterRow = memo(function CounterRow({
         </div>
         {nm && (
           <div>
-            <div className="progress" aria-label={`再雇 ${nm - cats} 只速度翻倍`}>
+            <div className="progress" role="progressbar" aria-valuemin={pm} aria-valuemax={nm} aria-valuenow={cats} aria-label={`再雇 ${nm - cats} 只速度翻倍`}>
               <i style={{ width: `${((cats - pm) / (nm - pm)) * 100}%` }} />
             </div>
             <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>

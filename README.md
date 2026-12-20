@@ -80,6 +80,10 @@ npm run e2e          # 端到端（Playwright）：安卓手机 / iPhone / 桌�
 ```
 
 ```bash
+npm run test:offline # 离线与更新：构建两个真实版本，模拟“打开着页面时发布新版”、更新提示、断网重开
+```
+
+```bash
 npm run balance      # 平衡模拟器：用真实游戏逻辑模拟玩家，输出节奏表
 ```
 

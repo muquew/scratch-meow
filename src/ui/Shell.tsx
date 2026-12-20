@@ -32,6 +32,7 @@ export function Hud() {
 
   return (
     <header className="hud">
+      <h1 className="sr-only">刮刮喵</h1>
       <div>
         <div className="hud-coins" id="hud-coins">
           <CoinIcon className="coin-ic" />

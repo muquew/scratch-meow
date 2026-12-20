@@ -22,7 +22,7 @@ export interface TierDef {
   id: number; // 1-based
   name: string;
   mechanic: Mechanic;
-  /** card face colours: [paper, accent, ink-on-accent] */
+  /** card face colours: [paper, accent, ink-on-accent]; ink on accent keeps ≥ 4.5:1 contrast */
   colors: [string, string, string];
   /** symbol for each prize level 1..7 (index 0 unused) — used by match3 and as the tier icon */
   symbols: string[];
@@ -45,13 +45,13 @@ export interface CatLook {
 
 export const TIERS: TierDef[] = [
   {
-    id: 1, name: '喵喵三连', mechanic: 'match3', colors: ['#FFF1DE', '#FF8A3D', '#FFFFFF'],
+    id: 1, name: '喵喵三连', mechanic: 'match3', colors: ['#FFF1DE', '#FF8A3D', '#2B2118'],
     symbols: ['', '🐟', '🧶', '🥛', '🐭', '🎀', '🐾', '👑'],
     cat: { breed: '橘猫', fur: '#F6A04D', patch: '#E07B24', pattern: 'tabby', eye: '#3B7D3A' },
     slogan: '三个一样就中奖',
   },
   {
-    id: 2, name: '幸运号码', mechanic: 'numbers', colors: ['#E9F8EF', '#2FB36B', '#FFFFFF'],
+    id: 2, name: '幸运号码', mechanic: 'numbers', colors: ['#E9F8EF', '#2FB36B', '#2B2118'],
     symbols: ['', '🍀', '🌱', '🌼', '🍄', '🌻', '🌈', '💚'],
     cat: { breed: '狸花猫', fur: '#B89A7A', patch: '#6E5640', pattern: 'tabby', eye: '#C7A12B' },
     slogan: '对上号码就中奖',
@@ -63,25 +63,25 @@ export const TIERS: TierDef[] = [
     slogan: '刮出的金额全归你',
   },
   {
-    id: 4, name: '翻倍喵', mechanic: 'multiplier', colors: ['#F3ECFF', '#8A5CF6', '#FFFFFF'],
+    id: 4, name: '翻倍喵', mechanic: 'multiplier', colors: ['#F3ECFF', '#7C4DEB', '#FFFFFF'],
     symbols: ['', '✨', '⚡', '🔥', '💫', '🌟', '🚀', '🎆'],
     cat: { breed: '三花猫', fur: '#FFFFFF', patch: '#F29B3C', patch2: '#3A302A', pattern: 'calico', eye: '#4C8C4A' },
     slogan: '奖金乘以倍数',
   },
   {
-    id: 5, name: '锦鲤三连', mechanic: 'match3', colors: ['#E6F6FF', '#1E9BE0', '#FFFFFF'],
+    id: 5, name: '锦鲤三连', mechanic: 'match3', colors: ['#E6F6FF', '#1E9BE0', '#2B2118'],
     symbols: ['', '💧', '🐚', '🪷', '🐠', '🦀', '🎏', '🐉'],
     cat: { breed: '暹罗猫', fur: '#F2E3CC', patch: '#5A4636', pattern: 'points', eye: '#3A8FD9' },
     slogan: '锦鲤附体，三连必得',
   },
   {
-    id: 6, name: '招财号码', mechanic: 'numbers', colors: ['#FFECEC', '#E8443A', '#FFFFFF'],
+    id: 6, name: '招财号码', mechanic: 'numbers', colors: ['#FFECEC', '#D63229', '#FFFFFF'],
     symbols: ['', '🧧', '🏮', '🍊', '🧨', '🎐', '🎋', '🐲'],
     cat: { breed: '布偶猫', fur: '#F7F3EE', patch: '#8C7B6B', pattern: 'points', eye: '#4F8FE8' },
     slogan: '招财进宝，对号领奖',
   },
   {
-    id: 7, name: '连线喵', mechanic: 'lines', colors: ['#EAFBF7', '#14A58C', '#FFFFFF'],
+    id: 7, name: '连线喵', mechanic: 'lines', colors: ['#EAFBF7', '#14A58C', '#2B2118'],
     symbols: ['', '🧦', '🪀', '🧸', '🎈', '🎁', '🏅', '🏆'],
     cat: { breed: '英短蓝猫', fur: '#8E9AA8', patch: '#6F7B89', pattern: 'plain', eye: '#E6A23C' },
     slogan: '爪印连成一线就中奖',
@@ -100,7 +100,7 @@ export const TIERS: TierDef[] = [
     talent: 'tier9',
   },
   {
-    id: 10, name: '九命三连', mechanic: 'match3', colors: ['#FFF0F6', '#E0458B', '#FFFFFF'],
+    id: 10, name: '九命三连', mechanic: 'match3', colors: ['#FFF0F6', '#D12E78', '#FFFFFF'],
     symbols: ['', '🍡', '🍙', '🍣', '🦐', '🍱', '🎎', '😺'],
     cat: { breed: '金吉拉', fur: '#F4ECDF', patch: '#D9C9AE', pattern: 'fluffy', eye: '#3FAF6E' },
     slogan: '猫有九命，奖有千重',

@@ -271,7 +271,7 @@ export function MeScreen() {
   ];
   return (
     <>
-      <div className="seg" role="tablist">
+      <div className="seg" role="group" aria-label="我的">
         {labels.map(([k, l]) => (
           <button key={k} aria-pressed={seg === k} onClick={() => setSeg(k)} data-testid={`me-${k}`}>
             {l}

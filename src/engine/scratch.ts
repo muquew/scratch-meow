@@ -205,30 +205,48 @@ export class ScratchSurface {
   private onMove = (e: PointerEvent) => {
     const last = this.pointers.get(e.pointerId);
     if (!last || this.done) return;
+    // a mouse with no button held is only hovering (its release was lost): never scratch on hover
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      this.onUp(e);
+      return;
+    }
     e.preventDefault();
+    // map from where the foil is now: a card still sliding in moves under a finger that holds still
+    this.rect = this.canvas.getBoundingClientRect();
     if (!last.rubbing) {
       const p = this.local(e);
       if (Math.hypot(p.x - last.x, p.y - last.y) < TAP_SLOP) return; // still just a touch
       last.rubbing = true;
-      if (!this.started) {
-        this.started = true;
-        this.cfg.onFirstScratch?.();
-      }
     }
     const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
     const list = events.length ? events : [e];
     let prev = last;
+    let onFoil = false;
     for (const ev of list) {
       const p = this.local(ev);
-      this.erase(prev.x, prev.y, p.x, p.y, true);
+      if (this.reachesFoil(prev.x, prev.y, p.x, p.y)) {
+        onFoil = true;
+        this.erase(prev.x, prev.y, p.x, p.y, true);
+      }
       prev = { x: p.x, y: p.y, t: ev.timeStamp, rubbing: true };
-      if (this.done) return;
     }
     const dt = Math.max(1, e.timeStamp - last.t);
     const dist = Math.hypot(prev.x - last.x, prev.y - last.y);
     this.pointers.set(e.pointerId, prev);
+    // rubbing the card's frame or legend scratches nothing, so it gets no scratch feedback either
+    if (!onFoil) return;
+    if (!this.started) {
+      this.started = true;
+      this.cfg.onFirstScratch?.();
+    }
     this.cfg.onStroke?.({ clientX: e.clientX, clientY: e.clientY, speed: dist / dt });
   };
+
+  /** Does a brush stroke from (x0,y0) to (x1,y1) touch the foil at all? */
+  private reachesFoil(x0: number, y0: number, x1: number, y1: number) {
+    const r = this.cfg.brush;
+    return Math.max(x0, x1) >= -r && Math.min(x0, x1) <= this.w + r && Math.max(y0, y1) >= -r && Math.min(y0, y1) <= this.h + r;
+  }
 
   private onUp = (e: PointerEvent) => {
     if (!this.pointers.delete(e.pointerId)) return;

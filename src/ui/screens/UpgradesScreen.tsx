@@ -68,7 +68,7 @@ function Upgrades() {
               className={`btn small ${game.coins >= cost && !maxed ? 'primary' : ''}`}
               disabled={maxed || game.coins < cost}
               onClick={() => buyUpgrade(u.id)}
-              aria-label={`升级${u.name}`}
+              aria-label={maxed ? `${u.name} 已满级` : `升级 ${u.name} ${fmt(cost)}`}
             >
               {maxed ? (
                 '已满级'
@@ -187,7 +187,7 @@ export function UpgradesScreen() {
   const canPrestige = prestigeGain(game) >= Math.max(5, game.fuTotal) || TALENTS.some((t) => canBuyTalent(game, t.id));
   return (
     <>
-      <div className="seg" role="tablist">
+      <div className="seg" role="group" aria-label="升级与转运">
         <button aria-pressed={seg === 'upg'} onClick={() => setSeg('upg')}>
           升级
         </button>

@@ -8,11 +8,32 @@ import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import './ui/styles/app.css';
 
+// The native shells behave like apps: no page zoom. Browsers keep pinch-zoom for accessibility.
+if (isNative) {
+  document
+    .querySelector('meta[name="viewport"]')
+    ?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+}
+
 /** Game ticks per second: 5 keeps numbers lively (the coin counter glides between ticks) and is light on old phones. */
 const TICK_MS = 200;
 const SAVE_MS = 5000;
 
 const onGiftRoute = () => location.hash.startsWith('#/g/');
+
+/** Asks a service worker which build it belongs to (null if it does not answer). */
+function workerBuild(sw: ServiceWorker | null): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (!sw) return resolve(null);
+    const channel = new MessageChannel();
+    const timer = window.setTimeout(() => resolve(null), 3000);
+    channel.port1.onmessage = (e) => {
+      window.clearTimeout(timer);
+      resolve(typeof e.data === 'string' ? e.data : null);
+    };
+    sw.postMessage({ type: 'build-id' }, [channel.port2]);
+  });
+}
 
 async function loadSave(now: number): Promise<{ save: SaveFile; broken: boolean }> {
   const raw = await storageGet(SAVE_KEY);
@@ -76,7 +97,8 @@ async function boot() {
   );
   void nativeChrome();
   // one line for the native smoke tests in CI (logcat / simulator log): the UI has rendered
-  requestAnimationFrame(() => console.info(`[guaguamiao] ready ${__APP_VERSION__}`));
+  document.documentElement.dataset.build = __BUILD_ID__;
+  requestAnimationFrame(() => console.info(`[guaguamiao] ready ${__APP_VERSION__} (${__BUILD_ID__})`));
 
   // game loop — paused while hidden; the gap is credited as offline time on return
   let timer: number | undefined;
@@ -118,10 +140,13 @@ async function boot() {
 
   // offline support for the web build (the native shell already bundles everything)
   if (!isNative && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && import.meta.env.PROD) {
-    // a new deploy takes over in the background; offer a one-tap reload instead of running stale code
-    const hadController = !!navigator.serviceWorker.controller;
+    // A new deploy takes over in the background: offer a one-tap reload, but only when the worker
+    // that took over really belongs to another build than the code running in this page (on the
+    // first load after a deploy the page already runs the new code while the old worker hands over).
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) useStore.getState().setUpdateReady();
+      void workerBuild(navigator.serviceWorker.controller).then((id) => {
+        if (id && id !== __BUILD_ID__) useStore.getState().setUpdateReady();
+      });
     });
     navigator.serviceWorker
       .register('./sw.js')

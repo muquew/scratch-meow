@@ -226,3 +226,78 @@ test('around the foil a vertical swipe scrolls the page; a sideways stroke scrat
   await page.waitForTimeout(200);
   expect(await foilPixels()).toBeGreaterThan(0);
 });
+
+test('a finger that lands while the card is still sliding in erases right under it, all stroke long', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  // Touch down in the very frame the new card appears (it is still 40px low and growing), then hold
+  // the hand still — rubbing ±8px sideways — while the card settles underneath. Done in the page
+  // so the timing is exact; the events bubble to the card like a real finger's.
+  const finger = await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    (document.querySelector('[data-testid=buy-card]') as HTMLElement).click();
+    let canvas: HTMLCanvasElement | null = null;
+    for (let i = 0; i < 30 && !canvas; i++) {
+      await frame();
+      canvas = document.querySelector('[data-testid=game-card] canvas.cover');
+    }
+    if (!canvas) throw new Error('no card');
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const send = (type: string, dx: number) =>
+      canvas!.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, buttons: 1, clientX: x + dx, clientY: y }),
+      );
+    send('pointerdown', 0);
+    const t0 = performance.now();
+    for (let i = 0; performance.now() - t0 < 700; i++) {
+      send('pointermove', i % 2 ? -8 : 8);
+      await frame();
+    }
+    send('pointerup', 0);
+    return { x, y };
+  });
+  await page.waitForTimeout(300);
+  // the card has settled: the foil under where the finger was is scratched off
+  expect(await foilAlpha(page, finger.x, finger.y)).toBeLessThan(40);
+});
+
+test('rubbing the card around the foil (header, frame) scratches nothing and plays no scratch feedback', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('buy-card').click();
+  await page.waitForTimeout(600);
+  await expect(page.locator('.hint-hand')).toHaveCount(1);
+  const head = (await page.locator('[data-testid=game-card] .gcard-head').boundingBox())!;
+  const y = head.y + head.height / 2;
+  await page.mouse.move(head.x + 12, y);
+  await page.mouse.down();
+  let feedback = false;
+  for (let i = 0; i < 10; i++) {
+    await page.mouse.move(i % 2 ? head.x + 12 : head.x + head.width - 12, y + (i % 3) - 1, { steps: 6 });
+    feedback ||= (await page.locator('.scratch-wrap.is-scratching').count()) > 0;
+  }
+  await page.mouse.up();
+  expect(feedback).toBe(false);
+  // the first-time hint is still there: nothing was scratched yet
+  await expect(page.locator('.hint-hand')).toHaveCount(1);
+  const erased = await page.locator('[data-testid=game-card] canvas.cover').evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
+    return n;
+  });
+  expect(erased).toBe(0);
+});
+
+test('in tap-to-reveal mode the foil does not block scrolling', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await store(page, `(s) => s.getState().setSetting('tapReveal', true)`);
+  await page.getByTestId('buy-card').click();
+  const canvas = page.locator('[data-testid=game-card] canvas.cover');
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  await page.locator('[data-testid=game-card] .scratch-wrap').click();
+  await expect(page.getByTestId('result')).toBeVisible();
+});

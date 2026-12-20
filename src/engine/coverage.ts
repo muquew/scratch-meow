@@ -30,6 +30,8 @@ export class CoverageGrid {
   private zoneTotal: number[] = [];
   private zoneCleared: number[] = [];
   private zoneOpen: boolean[] = [];
+  /** for a zone too small to own a cell: the cell under its centre (judged by that cell alone) */
+  private zoneCenter: number[] = [];
   zones: Zone[] = [];
 
   constructor(
@@ -64,10 +66,13 @@ export class CoverageGrid {
     return this.zones.length > 0 && this.zoneOpen.every(Boolean);
   }
 
-  /** Scratched share of one zone (1 for a zone too small to hold a grid cell). */
+  /** Scratched share of one zone. A zone too small to own a grid cell is judged by the cell under its
+   *  centre, so it is never counted as scratched before the player has actually scratched there. */
   zoneProgress(i: number): number {
     const total = this.zoneTotal[i];
-    return total ? this.zoneCleared[i] / total : 1;
+    if (total) return this.zoneCleared[i] / total;
+    const c = this.zoneCenter[i];
+    return c >= 0 && this.grid[c] ? 1 : 0;
   }
 
   /**
@@ -80,6 +85,7 @@ export class CoverageGrid {
     this.zoneTotal = zones.map(() => 0);
     this.zoneCleared = zones.map(() => 0);
     this.zoneOpen = zones.map((_, i) => !!open[i]);
+    this.zoneCenter = zones.map(() => -1);
     zones.forEach((z, i) => {
       const x0 = Math.max(0, Math.ceil(z.x / CELL - 0.5));
       const x1 = Math.min(this.gw - 1, Math.floor((z.x + z.w) / CELL - 0.5));
@@ -93,6 +99,11 @@ export class CoverageGrid {
           this.zoneTotal[i]++;
           if (this.grid[idx]) this.zoneCleared[i]++;
         }
+      }
+      if (this.zoneTotal[i] === 0) {
+        const gx = Math.min(this.gw - 1, Math.max(0, Math.floor((z.x + z.w / 2) / CELL)));
+        const gy = Math.min(this.gh - 1, Math.max(0, Math.floor((z.y + z.h / 2) / CELL)));
+        this.zoneCenter[i] = gy * this.gw + gx;
       }
     });
   }

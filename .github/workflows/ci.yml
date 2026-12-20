@@ -30,6 +30,8 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+      # offline copy and update prompt across a real deploy (two builds)
+      - run: npm run test:offline
 
   web:
     needs: test

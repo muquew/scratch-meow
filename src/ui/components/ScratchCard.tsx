@@ -54,7 +54,9 @@ function layoutBox(el: HTMLElement, wrap: HTMLElement): { x: number; y: number; 
   return node === wrap ? { x, y, w: el.offsetWidth, h: el.offsetHeight } : null;
 }
 
-function measureZones(wrap: HTMLElement): Zone[] {
+/** null while the face can't be measured (e.g. hidden, zero-sized): keep the boxes measured before. */
+function measureZones(wrap: HTMLElement): Zone[] | null {
+  if (!wrap.clientWidth || !wrap.clientHeight) return null;
   const zones: Zone[] = [];
   for (const el of wrap.querySelectorAll<HTMLElement>('[data-zone]')) {
     let b = layoutBox(el, wrap);
@@ -65,6 +67,7 @@ function measureZones(wrap: HTMLElement): Zone[] {
       const scale = wrap.offsetWidth ? box.width / wrap.offsetWidth : 1;
       b = { x: (r.left - box.left) / scale - wrap.clientLeft, y: (r.top - box.top) / scale - wrap.clientTop, w: r.width / scale, h: r.height / scale };
     }
+    if (b.w < 1 || b.h < 1) return null;
     zones.push({ x: b.x + b.w * ZONE_INSET, y: b.y + b.h * ZONE_INSET, w: b.w * (1 - 2 * ZONE_INSET), h: b.h * (1 - 2 * ZONE_INSET) });
   }
   return zones;
@@ -111,7 +114,8 @@ export function ScratchCard(props: Props) {
         onStrokeStart: () => {
           hapticStrokeStart();
           // emoji fonts can finish loading after the first measure: refresh the boxes as a stroke begins
-          s.setZones(measureZones(el));
+          const zones = measureZones(el);
+          if (zones) s.setZones(zones);
         },
         onStroke: ({ clientX, clientY, speed }) => {
           setScratching(true);
@@ -145,20 +149,22 @@ export function ScratchCard(props: Props) {
       return;
     }
     surface.current = s;
-    // a card that can't be scratched must not swallow page scrolling
-    if (props.disabled) canvas.current.style.touchAction = 'pan-y';
     // layout size (not the transformed on-screen box): unaffected by the card's entry animation
     const fit = () => {
+      // hidden or collapsed: nothing to fit (and nothing must be judged against a zero-sized face)
+      if (!el.clientWidth || !el.clientHeight) return;
       s.cfg.brush = Math.max(12, el.clientWidth * cb.current.brushFraction);
       s.resize(el.clientWidth, el.clientHeight);
-      s.setZones(measureZones(el));
+      const zones = measureZones(el);
+      if (zones) s.setZones(zones);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     fit();
     let alive = true;
     void document.fonts?.ready.then(() => {
-      if (alive) s.setZones(measureZones(el));
+      const zones = alive ? measureZones(el) : null;
+      if (zones) s.setZones(zones);
     });
     return () => {
       alive = false;
@@ -182,6 +188,8 @@ export function ScratchCard(props: Props) {
     if (!s) return;
     s.cfg.threshold = props.threshold;
     s.cfg.disabled = props.disabled || props.tapReveal;
+    // a foil that takes no strokes (locked, or tap-to-reveal mode) must not swallow page scrolling
+    if (canvas.current && !s.isDone) canvas.current.style.touchAction = s.cfg.disabled ? 'pan-y' : 'none';
     if (wrap.current) s.cfg.brush = Math.max(12, wrap.current.clientWidth * props.brushFraction);
   }, [props.threshold, props.disabled, props.tapReveal, props.brushFraction]);
 
@@ -213,10 +221,13 @@ export function ScratchCard(props: Props) {
         }
       }}
     >
-      {props.children}
+      {/* what's under the foil stays out of screen readers until it is revealed — no spoilers */}
+      <div className="scratch-content" aria-hidden={props.revealed ? undefined : true}>
+        {props.children}
+      </div>
       {!coverless && !noCanvas && <canvas ref={canvas} className="cover" data-testid="scratch-cover" />}
       {noCanvas && !props.revealed && <div className="cover veil">轻点揭晓</div>}
-      {!props.revealed && hint && !props.disabled && <div className="hint-hand">{props.hintText ?? (props.tapReveal ? '轻点揭晓 👆' : '👆 用手指来回刮')}</div>}
+      {!props.revealed && hint && !props.disabled && <div className="hint-hand" aria-hidden>{props.hintText ?? (props.tapReveal ? '轻点揭晓 👆' : '👆 用手指来回刮')}</div>}
     </div>
   );
 }

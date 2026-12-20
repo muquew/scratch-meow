@@ -14,7 +14,8 @@
     "cap:sync": "npm run build && cap sync",
     "android": "npm run build && cap sync android && cap open android",
     "ios": "npm run build && cap sync ios && cap open ios",
-    "lint": "oxlint -c .oxlintrc.json src tests e2e scripts"
+    "lint": "oxlint -c .oxlintrc.json src tests e2e scripts",
+    "test:offline": "node scripts/ci/sw-offline.cjs"
   },
   "dependencies": {
     "@capacitor/app": "^9.0.2",

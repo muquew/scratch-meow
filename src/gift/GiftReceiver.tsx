@@ -30,15 +30,15 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
 
   if (!payload) {
     return (
-      <div className="receiver" style={{ '--gift-bg': themeById('sunset').bg } as CSSProperties}>
-        <div className="to">这张卡好像坏掉了</div>
+      <main className="receiver" style={{ '--gift-bg': themeById('sunset').bg } as CSSProperties}>
+        <h1 className="to">这张卡好像坏掉了</h1>
         <div className="sub">链接可能没复制完整。请让对方重新发一次。</div>
         <div className="actions">
           <button className="btn big primary block" onClick={() => onExit('scratch')}>
             去玩刮刮喵
           </button>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -59,8 +59,8 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   };
 
   return (
-    <div className="receiver" style={{ '--gift-bg': theme.bg } as CSSProperties} data-testid="receiver">
-      <div className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</div>
+    <main className="receiver" style={{ '--gift-bg': theme.bg } as CSSProperties} data-testid="receiver">
+      <h1 className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</h1>
       <div className="sub">{tpl.mode === 'random' ? '刮开看看老天怎么说' : '用手指把银色涂层刮开'}</div>
       <GiftCard payload={payload} round={round} onReveal={onReveal} tapReveal={tapReveal} />
       <div className="actions">
@@ -87,6 +87,6 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
         </button>
       </div>
       <div className="brand">刮刮喵 · 卡片内容只存在链接里</div>
-    </div>
+    </main>
   );
 }

@@ -65,10 +65,12 @@ describe('judgement layer: key zones decide, not area', () => {
     expect(g2.isOpen(1)).toBe(false);
   });
 
-  it('a zone too small to hold a grid cell counts as uncovered (never blocks a card)', () => {
+  it('a zone too small to hold a grid cell is judged by the cell under its centre (never free, never stuck)', () => {
     const g = new CoverageGrid(100, 100);
     // cell centres sit at 3.5, 10.5, 17.5…: this zone falls between them
     g.setZones([{ x: 11, y: 11, w: CELL / 3, h: CELL / 3 }]);
+    expect(g.dueZones(0.5)).toEqual([]);
+    g.markCapsule(8, 12, 16, 12, 4);
     expect(g.dueZones(0.5)).toEqual([0]);
   });
 
@@ -78,5 +80,21 @@ describe('judgement layer: key zones decide, not area', () => {
     expect(g.area).toBeGreaterThan(0.9);
     expect(g.allOpen()).toBe(false);
     expect(g.hasZones).toBe(false);
+  });
+
+  it('a zone too small to own a grid cell is never counted as scratched before it is (hidden or collapsed face)', () => {
+    const g = new CoverageGrid(300, 300);
+    const zones: Zone[] = [
+      { x: 100, y: 100, w: 2, h: 2 }, // smaller than a cell: owns none
+      { x: 10, y: 10, w: 80, h: 80 },
+    ];
+    g.setZones(zones);
+    expect(g.zoneProgress(0)).toBe(0);
+    scratchZone(g, zones[1], 1);
+    expect(g.dueZones(0.5)).toEqual([1]);
+    // scratching right over it counts
+    g.markCapsule(90, 101, 112, 101, 6);
+    expect(g.zoneProgress(0)).toBe(1);
+    expect(g.dueZones(0.5)).toEqual([0, 1]);
   });
 });
