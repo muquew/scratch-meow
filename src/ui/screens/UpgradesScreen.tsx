@@ -1,0 +1,202 @@
+import { useState } from 'react';
+import { ECON, TALENTS, UPGRADES, type UpgradeId } from '../../game/config';
+import {
+  brushFraction, catSpeedMult, earnedForFu, expectedMult, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
+  revealThreshold, upgradeCost, upgradeMax, GILD_STEP, levelProbs,
+} from '../../game/economy';
+import { canBuyTalent, prestigeGain } from '../../game/logic';
+import type { GameState } from '../../game/state';
+import { useStore } from '../../game/store';
+import { formatDuration } from '../../game/format';
+import { CoinIcon, FuIcon } from '../components/Icon';
+import { UpgradeIcon } from '../components/UpgradeIcon';
+import { useFmt } from '../components/Num';
+
+/** Human-readable "now → next" for each upgrade. */
+function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [string, string] {
+  const lv = g.upgrades[id];
+  const next = { ...g, upgrades: { ...g.upgrades, [id]: lv + 1 } } as GameState;
+  switch (id) {
+    case 'paw':
+      return [`手刮奖金 ×${manualMult(g)}`, `×${manualMult(next)}`];
+    case 'blade':
+      return [`刮头 ${Math.round(brushFraction(g) * 100)}% · ${Math.round(revealThreshold(g) * 100)}% 即开`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
+    case 'luck': {
+      const w = (x: GameState) => Math.round((1 - levelProbs(x.upgrades.luck)[0]) * 100);
+      return [`中奖率 ${w(g)}% · 期望 ${expectedMult(g.upgrades.luck).toFixed(2)} 倍`, `${w(next)}% · ${expectedMult(next.upgrades.luck).toFixed(2)} 倍`];
+    }
+    case 'catfood':
+      return [`猫速 ×${fmt(catSpeedMult(g, 0, false))}`, `×${fmt(catSpeedMult(next, 0, false))}`];
+    case 'gild':
+      return [`奖金 ×${fmt(GILD_STEP ** lv)}`, `×${fmt(GILD_STEP ** (lv + 1))}`];
+    case 'radar':
+      return [`间隔 ×${(0.88 ** lv).toFixed(2)}`, `×${(0.88 ** (lv + 1)).toFixed(2)}`];
+    case 'pillow':
+      return [`离线上限 ${formatDuration(offlineCapSeconds(g))}`, formatDuration(offlineCapSeconds(next))];
+  }
+  return ['', ''];
+}
+
+function Upgrades() {
+  const fmt = useFmt();
+  const game = useStore((s) => s.game);
+  const buyUpgrade = useStore((s) => s.buyUpgrade);
+  return (
+    <>
+      {UPGRADES.map((u) => {
+        const lv = game.upgrades[u.id];
+        const max = upgradeMax(game, u.id);
+        const maxed = lv >= max;
+        const cost = upgradeCost(u.id, lv);
+        const [now, next] = effectText(game, u.id, fmt);
+        return (
+          <div key={u.id} className="panel upg" data-testid={`upg-${u.id}`}>
+            <div className="ic" aria-hidden>
+              <UpgradeIcon id={u.id} />
+            </div>
+            <div>
+              <div className="t">
+                {u.name} <span className="lv">Lv.{lv}{Number.isFinite(max) ? `/${max}` : ''}</span>
+              </div>
+              <div className="d">{u.desc}</div>
+              <div className="d" style={{ color: 'var(--ink)' }}>
+                {now}
+                {!maxed && <> → <b>{next}</b></>}
+              </div>
+            </div>
+            <button
+              className={`btn small ${game.coins >= cost && !maxed ? 'primary' : ''}`}
+              disabled={maxed || game.coins < cost}
+              onClick={() => buyUpgrade(u.id)}
+              aria-label={`升级${u.name}`}
+            >
+              {maxed ? (
+                '已满级'
+              ) : (
+                <span className="cost">
+                  <CoinIcon />
+                  {fmt(cost)}
+                </span>
+              )}
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function Prestige() {
+  const fmt = useFmt();
+  const game = useStore((s) => s.game);
+  const openModal = useStore((s) => s.openModal);
+  const buyTalent = useStore((s) => s.buyTalent);
+  const gain = prestigeGain(game);
+  const have = fuForEarned(game.runEarned);
+  const nextAt = earnedForFu(have + 1);
+  const prevAt = earnedForFu(have);
+  const pct = Math.min(100, ((game.runEarned - prevAt) / Math.max(1, nextAt - prevAt)) * 100);
+  const per = Math.round(fuBonusPer(game) * 100);
+  const recommended = gain >= Math.max(5, game.fuTotal);
+
+  return (
+    <>
+      <div className="panel fu-hero">
+        <div className="muted">现有福气（可用于天赋）</div>
+        <div className="big num">
+          <FuIcon /> {game.fu}
+        </div>
+        <div className="muted">
+          累计获得 {game.fuTotal} 点 · 每点让所有奖金永久 +{per}%（当前 ×{fmt(1 + fuBonusPer(game) * game.fuTotal)}）
+        </div>
+      </div>
+
+      <div className="panel">
+        <h2>转运</h2>
+        <p className="muted" style={{ marginTop: 0 }}>
+          关店重开：金币、猫咪、升级和卡种清零，换来福气。成就、图鉴、天赋和福气永久保留。本轮赚得越多，福气越多。
+        </p>
+        <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900 }}>
+          <span>本轮已赚</span>
+          <span className="num">{fmt(game.runEarned)}</span>
+        </div>
+        <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, marginTop: 4 }}>
+          <span>现在转运可得</span>
+          <span className="num" style={{ color: 'var(--red)' }}>
+            <FuIcon /> {gain}
+          </span>
+        </div>
+        <div style={{ margin: '8px 0 4px' }} className="progress">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <div className="muted">再赚 {fmt(Math.max(0, nextAt - game.runEarned))} 金币多得 1 点福气</div>
+        <button
+          className={`btn big block ${recommended ? 'red' : ''}`}
+          style={{ marginTop: 12 }}
+          disabled={gain < 1}
+          onClick={() => openModal({ kind: 'prestige' })}
+          data-testid="prestige"
+        >
+          {gain < 1 ? `本轮赚到 ${fmt(earnedForFu(1))} 才能转运` : recommended ? `转运！获得 ${gain} 点福气` : `转运（可得 ${gain} 点福气）`}
+        </button>
+        {gain >= 1 && !recommended && <div className="muted" style={{ marginTop: 6 }}>小提示：福气能翻倍时再转运最划算（至少 {Math.max(5, game.fuTotal)} 点）。</div>}
+      </div>
+
+      <div className="section-title">
+        天赋 <span className="muted">用福气点亮，永久生效</span>
+      </div>
+      <div className="talents">
+        {TALENTS.map((t) => {
+          const owned = !!game.talents[t.id];
+          const locked = !!t.requires && !game.talents[t.requires];
+          const can = canBuyTalent(game, t.id);
+          return (
+            <button
+              key={t.id}
+              className={`talent ${owned ? 'owned' : ''} ${locked ? 'locked' : ''}`}
+              disabled={owned || !can}
+              onClick={() => buyTalent(t.id)}
+              data-testid={`talent-${t.id}`}
+            >
+              <div className="top">
+                <span className="ic">{t.icon}</span>
+                {t.name}
+              </div>
+              <p>{t.desc}</p>
+              <div className="cost">
+                {owned ? '✔ 已点亮' : locked ? `需先点亮「${TALENTS.find((x) => x.id === t.requires)?.name}」` : (
+                  <>
+                    <FuIcon /> {t.cost}
+                  </>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      <div className="muted" style={{ color: '#fff3e3', margin: '12px 4px' }}>
+        福气 = ⌊(本轮赚的金币 ÷ {fmt(ECON.PRESTIGE_DIVISOR)})^(1/3)⌋。转运后前面的卡会飞快重来，新的卡种需要天赋解锁。
+      </div>
+    </>
+  );
+}
+
+export function UpgradesScreen() {
+  const [seg, setSeg] = useState<'upg' | 'fu'>('upg');
+  const game = useStore((s) => s.game);
+  const canPrestige = prestigeGain(game) >= Math.max(5, game.fuTotal) || TALENTS.some((t) => canBuyTalent(game, t.id));
+  return (
+    <>
+      <div className="seg" role="tablist">
+        <button aria-pressed={seg === 'upg'} onClick={() => setSeg('upg')}>
+          升级
+        </button>
+        <button aria-pressed={seg === 'fu'} onClick={() => setSeg('fu')} data-testid="seg-prestige">
+          转运 · 天赋
+          {canPrestige && seg !== 'fu' && <span className="dot" />}
+        </button>
+      </div>
+      {seg === 'upg' ? <Upgrades /> : <Prestige />}
+    </>
+  );
+}

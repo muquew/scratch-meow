@@ -1,0 +1,17 @@
+{
+  "name": "刮刮喵",
+  "short_name": "刮刮喵",
+  "description": "亲手刮卡、雇猫咪自动刮的放置小游戏，还能做惊喜刮刮卡送给朋友。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#b92f25",
+  "theme_color": "#b92f25",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

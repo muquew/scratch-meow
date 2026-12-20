@@ -1,0 +1,153 @@
+import { TALENTS, TIERS } from '../../game/config';
+import {
+  canEverUnlock, catCost, catSpeedBase, catSpeedMult, maxAffordableCats, nextMilestone, prevMilestone, price, tierCardsPerSec,
+  tierIncome, totalIncome, unlockCost,
+} from '../../game/economy';
+import { useStore } from '../../game/store';
+import { CatFace } from '../components/CatFace';
+import { CoinIcon, Icon } from '../components/Icon';
+import { useFmt } from '../components/Num';
+
+export function CatsScreen() {
+  const fmt = useFmt();
+  const game = useStore((s) => s.game);
+  const mode = useStore((s) => s.settings.buyMode);
+  const setSetting = useStore((s) => s.setSetting);
+  const buyCats = useStore((s) => s.buyCats);
+  const unlockTier = useStore((s) => s.unlockTier);
+  const setTab = useStore((s) => s.setTab);
+  const now = Date.now();
+  const income = totalIncome(game, now);
+  const frenzy = game.frenzyUntil > now;
+  const lastUnlocked = game.tiers.reduce((a, t, i) => (t.unlocked ? i + 1 : a), 1);
+
+  return (
+    <>
+      <div className="panel" style={{ display: 'grid', gap: 8 }}>
+        <div className="row">
+          <div className="grow">
+            <h2 style={{ margin: 0 }}>猫咪刮卡铺</h2>
+            <div className="muted">
+              猫咪会自动买卡、自动刮，奖金全归你 · 你亲手刮卡时它们还会给你助威
+            </div>
+          </div>
+        </div>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div>
+            <div className="muted">全店每秒收入</div>
+            <div style={{ fontSize: 24, fontWeight: 900 }} className="num">
+              <CoinIcon /> {fmt(income)}
+              {frenzy && <span style={{ color: 'var(--red)', fontSize: 14 }}> 加班中 ×6</span>}
+            </div>
+          </div>
+          <div className="seg" style={{ margin: 0, background: 'rgba(0,0,0,.08)' }} role="group" aria-label="购买数量">
+            {([1, 10, 'max'] as const).map((m) => (
+              <button
+                key={String(m)}
+                aria-pressed={mode === m}
+                onClick={() => setSetting('buyMode', m)}
+                style={{ color: mode === m ? undefined : 'var(--ink)', minWidth: 48 }}
+              >
+                {m === 'max' ? '最多' : `×${m}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {TIERS.map((def, i) => {
+        const t = def.id;
+        const ts = game.tiers[i];
+        if (!ts.unlocked) {
+          if (t !== lastUnlocked + 1) return null;
+          const ok = canEverUnlock(game, t);
+          const cost = unlockCost(t);
+          const talent = TALENTS.find((x) => x.id === def.talent);
+          return (
+            <div key={t} className="panel counter locked" data-testid={`counter-${t}`}>
+              <div className="avatar" style={{ filter: 'grayscale(1)', opacity: 0.6 }}>
+                <CatFace look={def.cat} sleeping />
+              </div>
+              <div className="info">
+                <div className="name">
+                  {def.name} <small>{def.cat.breed} · 每张 {fmt(price(t))}</small>
+                </div>
+                <div className="muted">{ok ? def.slogan : `需要先在「升级 › 转运」点亮天赋「${talent?.name ?? def.name}」`}</div>
+              </div>
+              <div className="actions">
+                {ok ? (
+                  <button className="btn primary" disabled={game.coins < cost} onClick={() => unlockTier(t)} data-testid={`unlock-${t}`}>
+                    <Icon name="lock" /> 解锁新卡
+                    <span className="cost">
+                      <CoinIcon />
+                      {fmt(cost)}
+                    </span>
+                  </button>
+                ) : (
+                  <button className="btn" onClick={() => setTab('upgrades')}>
+                    去看看天赋
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        }
+        const n = mode === 'max' ? Math.max(1, maxAffordableCats(t, ts.cats, game.coins)) : mode;
+        const cost = catCost(t, ts.cats, n);
+        const nm = nextMilestone(ts.cats);
+        const pm = prevMilestone(ts.cats);
+        const inc = tierIncome(game, t, now);
+        const cps = tierCardsPerSec(game, t, now);
+        return (
+          <div key={t} className="panel counter" data-testid={`counter-${t}`}>
+            <div className="avatar">
+              <CatFace look={def.cat} working={ts.cats > 0} />
+              {ts.cats > 0 && <span className="badge num">{ts.cats}</span>}
+            </div>
+            <div className="info">
+              <div className="name">
+                {def.name} <small>{def.cat.breed}</small>
+              </div>
+              <div className="stats">
+                <span>
+                  {ts.cats > 0 ? `每秒 ${cps >= 10 ? fmt(cps) : cps.toFixed(2)} 张` : `每只每秒刮 ${(catSpeedBase(t) * catSpeedMult(game, now)).toFixed(3)} 张`}
+                </span>
+                <span className="num">
+                  <CoinIcon /> {fmt(inc)}/秒
+                </span>
+              </div>
+              {nm && (
+                <div>
+                  <div className="progress" aria-label={`再雇 ${nm - ts.cats} 只速度翻倍`}>
+                    <i style={{ width: `${((ts.cats - pm) / (nm - pm)) * 100}%` }} />
+                  </div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                    满 {nm} 只速度 ×2（还差 {nm - ts.cats} 只）
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="actions">
+              <button
+                className={`btn ${game.coins >= cost ? 'primary' : ''}`}
+                disabled={game.coins < cost}
+                onClick={() => buyCats(t, n)}
+                data-testid={`buy-cat-${t}`}
+              >
+                雇 {n} 只
+                <span className="cost">
+                  <CoinIcon />
+                  {fmt(cost)}
+                </span>
+              </button>
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="muted" style={{ color: '#fff3e3', textAlign: 'center', padding: '4px 10px' }}>
+        越往后的卡越贵、刮得越慢，但奖金高得多。猫咪雇满 10、25、50、100… 只时整个柜台速度翻倍。
+      </div>
+    </>
+  );
+}

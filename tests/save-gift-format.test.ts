@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { exportCode, importCode, normalizeSave, parseSave, serialize } from '../src/game/save';
+import { initialState } from '../src/game/state';
+import { formatDuration, formatNumber } from '../src/game/format';
+import { decodeGift, encodeGift, extractGiftCode, giftLink, sanitizePayload, type GiftPayload } from '../src/gift/codec';
+import { GIFT_TEMPLATES } from '../src/gift/templates';
+import { buyCard } from '../src/game/logic';
+import { seeded } from '../src/game/rng';
+
+const T0 = 1_700_000_000_000;
+
+describe('save files', () => {
+  it('round-trips a game in progress', () => {
+    const save = normalizeSave(null, T0);
+    save.game.coins = 12345;
+    save.game.tiers[1].unlocked = true;
+    save.game.tiers[1].cats = 7;
+    buyCard(save.game, 1, seeded(1));
+    const back = parseSave(serialize(save), T0);
+    expect(back.game.coins).toBe(save.game.coins);
+    expect(back.game.tiers[1].cats).toBe(7);
+    expect(back.game.current?.uid).toBe(save.game.current?.uid);
+  });
+
+  it('repairs damaged or missing fields instead of crashing', () => {
+    const bad = {
+      game: { coins: 'lots', tiers: [{ unlocked: false, cats: -4 }, null], upgrades: { luck: NaN, gild: 2 }, current: { nope: true }, manualTier: 9 },
+      settings: { sound: false },
+    };
+    const s = normalizeSave(bad, T0);
+    expect(s.game.coins).toBe(initialState(T0).coins);
+    expect(s.game.tiers[0].unlocked).toBe(true);
+    expect(s.game.tiers[0].cats).toBe(0);
+    expect(s.game.upgrades.luck).toBe(0);
+    expect(s.game.upgrades.gild).toBe(2);
+    expect(s.game.current).toBeNull();
+    expect(s.game.manualTier).toBe(1);
+    expect(s.settings.sound).toBe(false);
+    expect(s.settings.numberFormat).toBe('cn');
+  });
+
+  it('export / import codes move progress between devices', () => {
+    const save = normalizeSave(null, T0);
+    save.game.fu = 42;
+    const code = exportCode(save);
+    expect(code.startsWith('GGM1:')).toBe(true);
+    expect(importCode(code, T0)?.game.fu).toBe(42);
+    expect(importCode('GGM1:garbage', T0)).toBeNull();
+    expect(importCode('hello', T0)).toBeNull();
+  });
+});
+
+describe('gift links', () => {
+  const sample: GiftPayload = { v: 1, t: 'birthday', th: 'rose', to: '小雨', fr: '阿杰', c: '寿星专属', h: '生日快乐！', m: '今晚火锅我请', e: '🎂' };
+
+  it('round-trips every template', () => {
+    for (const t of GIFT_TEMPLATES) {
+      const p: GiftPayload = { v: 1, t: t.id, th: t.theme, c: t.cover, h: t.headline ?? '惊喜', m: t.message, e: t.emoji, o: t.options };
+      const clean = sanitizePayload(p)!;
+      expect(clean).toBeTruthy();
+      expect(decodeGift(encodeGift(clean))).toEqual(clean);
+    }
+    expect(decodeGift(encodeGift(sample))).toEqual(sanitizePayload(sample));
+  });
+
+  it('rejects broken or hostile payloads and clips long text', () => {
+    expect(decodeGift('not-a-code')).toBeNull();
+    expect(sanitizePayload({ v: 2, t: 'birthday', h: 'x' })).toBeNull();
+    expect(sanitizePayload({ v: 1, t: 'nope', h: 'x' })).toBeNull();
+    expect(sanitizePayload({ v: 1, t: 'birthday', h: '' })).toBeNull();
+    expect(sanitizePayload({ v: 1, t: 'food', o: ['only one'] })).toBeNull();
+    const long = sanitizePayload({ ...sample, m: 'x'.repeat(5000), h: '<img src=x onerror=alert(1)>' })!;
+    expect(long.m!.length).toBe(120);
+    expect(long.h!.length).toBeLessThanOrEqual(24); // React renders text, never HTML; length is bounded too
+    const weird = sanitizePayload({ ...sample, th: 'neon' })!;
+    expect(weird.th).toBe('sunset');
+  });
+
+  it('finds the code in links, share messages and bare codes', () => {
+    const code = encodeGift(sample);
+    const link = giftLink('https://example.com/app/', code);
+    expect(link).toBe(`https://example.com/app/#/g/${code}`);
+    expect(extractGiftCode(link)).toBe(code);
+    expect(extractGiftCode(`小雨，我给你做了一张刮刮卡🎁 打开链接：\n${link}`)).toBe(code);
+    expect(extractGiftCode(`guaguamiao://g/${code}`)).toBe(code);
+    expect(extractGiftCode(code)).toBe(code);
+    expect(extractGiftCode('   ')).toBeNull();
+  });
+
+  it('keeps links short by leaving out template defaults', () => {
+    const tpl = GIFT_TEMPLATES[0];
+    const p: GiftPayload = { v: 1, t: tpl.id, th: tpl.theme, c: tpl.cover, h: '生日快乐！', e: tpl.emoji };
+    const withDefaults = encodeGift(p);
+    const json = JSON.stringify(p);
+    expect(withDefaults.length).toBeLessThan(json.length);
+    expect(decodeGift(withDefaults)).toEqual(sanitizePayload(p));
+  });
+});
+
+describe('number formatting', () => {
+  it('uses Chinese units by default', () => {
+    expect(formatNumber(0)).toBe('0');
+    expect(formatNumber(12.34)).toBe('12.3');
+    expect(formatNumber(9999)).toBe('9999');
+    expect(formatNumber(12345)).toBe('1.234万');
+    expect(formatNumber(1.5e8)).toBe('1.5亿');
+    expect(formatNumber(3e12)).toBe('3兆');
+    expect(formatNumber(-12345)).toBe('-1.234万');
+  });
+  it('supports K/M and scientific', () => {
+    expect(formatNumber(12345, 'en')).toBe('12.34K');
+    expect(formatNumber(2.5e9, 'en')).toBe('2.5B');
+    expect(formatNumber(123456, 'sci')).toBe('1.23e5');
+    expect(formatNumber(1e60)).toMatch(/e60$/);
+  });
+  it('formats durations', () => {
+    expect(formatDuration(42)).toBe('42 秒');
+    expect(formatDuration(125)).toBe('2 分 5 秒');
+    expect(formatDuration(3 * 3600 + 120)).toBe('3 小时 2 分');
+  });
+});

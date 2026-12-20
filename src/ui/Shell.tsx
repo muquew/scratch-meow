@@ -1,0 +1,580 @@
+import { useEffect, useRef, useState } from 'react';
+import { ECON, LEVEL_NAMES, PRIZE_MULTS, TALENTS, UPGRADES } from '../game/config';
+import { canEverUnlock, catCost, offlineEfficiency, tierDef, totalIncome, unlockCost, upgradeCost, upgradeMax } from '../game/economy';
+import { formatDuration } from '../game/format';
+import { canBuyTalent, dailyAvailable, prestigeGain } from '../game/logic';
+import { exportCode, importCode } from '../game/save';
+import { useStore, type Tab } from '../game/store';
+import { bus } from '../game/bus';
+import { sfx } from '../engine/audio';
+import { fx, shake } from '../engine/fx';
+import { copyText, hapticImpact, hapticSuccess, setHapticsEnabled } from '../platform/native';
+import { AnimatedNumber, useFmt } from './components/Num';
+import { CatFace } from './components/CatFace';
+import { CoinIcon, FuIcon, Icon } from './components/Icon';
+
+/* ---------------- HUD ---------------- */
+
+export function Hud() {
+  const fmt = useFmt();
+  const coins = useStore((s) => s.game.coins);
+  const fu = useStore((s) => s.game.fu);
+  const fuTotal = useStore((s) => s.game.fuTotal);
+  const combo = useStore((s) => s.game.combo);
+  const lastRevealAt = useStore((s) => s.game.lastRevealAt);
+  const frenzyUntil = useStore((s) => s.game.frenzyUntil);
+  const game = useStore((s) => s.game);
+  const now = Date.now();
+  const income = totalIncome(game, now);
+  const frenzyLeft = Math.max(0, frenzyUntil - now);
+  const comboLeft = combo > 0 ? Math.max(0, 1 - (now - lastRevealAt) / ECON.COMBO_WINDOW_MS) : 0;
+
+  return (
+    <header className="hud">
+      <div>
+        <div className="hud-coins" id="hud-coins">
+          <CoinIcon className="coin-ic" />
+          <AnimatedNumber value={coins} className="amount" />
+        </div>
+        <div className="hud-rate num">
+          +{fmt(income)}/秒
+          {frenzyLeft > 0 && <span className="frenzy"> · 猫咪加班 ×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s</span>}
+        </div>
+      </div>
+      <div className="hud-right">
+        {combo > 1 && comboLeft > 0 && (
+          <span className="pill gold combo-pill" title="连刮：12 秒内接着刮，奖金更高" data-testid="combo">
+            🔥 连刮 {combo}
+            <i className="bar" style={{ width: `${comboLeft * 100}%` }} />
+          </span>
+        )}
+        {(fu > 0 || fuTotal > 0) && (
+          <span className="pill" title="福气">
+            <FuIcon /> {fu}
+          </span>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/* ---------------- tab bar ---------------- */
+
+const TABS: [Tab, string, string][] = [
+  ['scratch', '刮卡', 'ticket'],
+  ['cats', '猫咪', 'cat'],
+  ['upgrades', '升级', 'up'],
+  ['gift', '送卡', 'gift'],
+  ['me', '我的', 'user'],
+];
+
+export function TabBar() {
+  const tab = useStore((s) => s.ui.tab);
+  const setTab = useStore((s) => s.setTab);
+  const g = useStore((s) => s.game);
+  const seen = useStore((s) => s.ui.seenAchievements);
+  const now = Date.now();
+  const dots: Partial<Record<Tab, boolean>> = {
+    scratch: g.pending.length > 0 || dailyAvailable(g, now),
+    cats:
+      g.tiers.some((t, i) => t.unlocked && g.coins >= catCost(i + 1, t.cats, 1)) ||
+      g.tiers.some((t, i) => !t.unlocked && i > 0 && g.tiers[i - 1].unlocked && canEverUnlock(g, i + 1) && g.coins >= unlockCost(i + 1)),
+    upgrades:
+      UPGRADES.some((u) => g.upgrades[u.id] < upgradeMax(g, u.id) && g.coins >= upgradeCost(u.id, g.upgrades[u.id])) ||
+      prestigeGain(g) >= Math.max(5, g.fuTotal) ||
+      TALENTS.some((t) => canBuyTalent(g, t.id)),
+    me: Object.keys(g.achievements).length > seen,
+  };
+  return (
+    <nav className="tabbar" role="tablist" aria-label="主菜单">
+      {TABS.map(([id, label, icon]) => (
+        <button
+          key={id}
+          className="tab"
+          role="tab"
+          aria-selected={tab === id}
+          onClick={() => {
+            sfx.unlock();
+            if (tab !== id) sfx.click();
+            setTab(id);
+          }}
+          data-testid={`tab-${id}`}
+        >
+          <Icon name={icon} />
+          {label}
+          {dots[id] && tab !== id && <span className="dot" aria-label="有新内容" />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/* ---------------- toasts ---------------- */
+
+export function Toasts() {
+  const toasts = useStore((s) => s.ui.toasts);
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.tone}`} role="status">
+          <span className="ic">{t.icon}</span>
+          <div>
+            <b>{t.title}</b>
+            {t.body && <small>{t.body}</small>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------- red envelope ---------------- */
+
+export function Envelope() {
+  const ev = useStore((s) => s.game.event);
+  const catchEvent = useStore((s) => s.catchEvent);
+  const first = useStore((s) => s.game.stats.eventsCaught === 0);
+  if (!ev) return null;
+  const left = Math.max(0, ev.until - Date.now()) / 1000;
+  return (
+    <button
+      key={ev.id}
+      className="envelope"
+      style={{ left: `${ev.x}%`, top: `${ev.y}%` }}
+      onClick={(e) => {
+        sfx.unlock();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, 18, '#FFD54A');
+        catchEvent();
+      }}
+      aria-label="抢红包"
+      data-testid="envelope"
+    >
+      {first && <span className="tag">点我抢红包！</span>}
+      <svg viewBox="0 0 66 84" width="66" height="84" aria-hidden>
+        <rect x="3" y="3" width="60" height="78" rx="9" fill="#E8302A" stroke="#2b1a14" strokeWidth="3" />
+        <path d="M3 26c10 12 50 12 60 0" fill="#C92019" stroke="#2b1a14" strokeWidth="3" />
+        <circle cx="33" cy="34" r="11" fill="#FFC83D" stroke="#2b1a14" strokeWidth="3" />
+        <text x="33" y="39" textAnchor="middle" fontSize="13" fontWeight="900" fill="#7a2a00">
+          福
+        </text>
+        <path d="M14 60h38 M18 68h30" stroke="#FFC83D" strokeWidth="3" strokeLinecap="round" opacity="0.7" />
+      </svg>
+      <span className="timer">
+        <i style={{ width: '100%', animation: `shrink ${left}s linear forwards` }} />
+      </span>
+      <style>{'@keyframes shrink{to{width:0}}'}</style>
+    </button>
+  );
+}
+
+/* ---------------- modals ---------------- */
+
+function ImportBox() {
+  const replaceAll = useStore((s) => s.replaceAll);
+  const close = useStore((s) => s.closeModal);
+  const toast = useStore((s) => s.toast);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState('');
+  return (
+    <>
+      <h2>导入存档码</h2>
+      <p className="muted">粘贴从其他设备导出的存档码。当前进度会被覆盖。</p>
+      <textarea className="input" id="import-code" value={text} onChange={(e) => setText(e.target.value)} placeholder="GGM1:..." />
+      {err && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>{err}</p>}
+      <div className="actions">
+        <button
+          className="btn primary big"
+          disabled={!text.trim()}
+          onClick={() => {
+            const save = importCode(text, Date.now());
+            if (!save) {
+              setErr('存档码无效，请确认复制完整（以 GGM1: 开头）');
+              return;
+            }
+            replaceAll(save);
+            toast({ icon: '📦', title: '存档已导入', tone: 'good' });
+          }}
+        >
+          导入
+        </button>
+        <button className="btn" onClick={close}>
+          取消
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function Modals() {
+  const fmt = useFmt();
+  const modal = useStore((s) => s.ui.modal);
+  const close = useStore((s) => s.closeModal);
+  const game = useStore((s) => s.game);
+  const prestige = useStore((s) => s.prestige);
+  const resetAll = useStore((s) => s.resetAll);
+  const selectPending = useStore((s) => s.selectPending);
+  const toast = useStore((s) => s.toast);
+  const snapshot = useStore((s) => s.snapshot);
+  if (!modal) return null;
+
+  let body: React.ReactNode = null;
+  switch (modal.kind) {
+    case 'offline': {
+      const r = modal.report;
+      body = (
+        <>
+          <div className="hero">
+            <CatFace look={tierDef(1).cat} size={96} sleeping />
+          </div>
+          <h2>欢迎回来！</h2>
+          <p style={{ textAlign: 'center' }}>
+            你离开了 {formatDuration(r.elapsed)}，猫咪们一直在刮卡
+            {r.elapsed > r.seconds + 1 && <>（离线最多记 {formatDuration(r.seconds)}）</>}
+          </p>
+          <div className="amount">
+            <CoinIcon /> +{fmt(r.earned)}
+          </div>
+          <p className="muted" style={{ textAlign: 'center' }}>
+            离线效率 {Math.round(offlineEfficiency(game) * 100)}% · 在「升级」里加长午睡软垫可以存更久
+          </p>
+          <div className="actions">
+            <button className="btn primary big" onClick={close} data-testid="offline-ok">
+              收下
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'prestige': {
+      const gain = prestigeGain(game);
+      const pendingCount = game.pending.length + (game.current && !game.current.revealed ? 1 : 0);
+      body = (
+        <>
+          <div className="hero">🔄</div>
+          <h2>确定转运吗？</h2>
+          <div className="amount">
+            <FuIcon /> +{gain}
+          </div>
+          <p>
+            <b>会清零：</b>金币、猫咪、升级、已解锁的卡
+          </p>
+          <p>
+            <b>会保留：</b>福气、天赋、成就、图鉴、统计、送出的卡
+          </p>
+          <p>
+            转运后所有奖金 ×{fmt(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain))}
+            （现在 ×{fmt(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * game.fuTotal)}）
+          </p>
+          {pendingCount > 0 && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>注意：还有 {pendingCount} 张没刮的卡，转运后会作废。</p>}
+          <div className="actions">
+            <button
+              className="btn red big"
+              data-testid="prestige-confirm"
+              onClick={() => {
+                close();
+                const g = prestige();
+                if (g > 0) toast({ icon: '🔄', title: `转运成功，获得 ${g} 点福气`, body: '去「转运 · 天赋」里点亮天赋吧', tone: 'gold' });
+              }}
+            >
+              转运
+            </button>
+            <button className="btn" onClick={close}>
+              再想想
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'reward': {
+      const r = modal.reward;
+      body =
+        r.kind === 'golden' ? (
+          <>
+            <div className="hero">🌟</div>
+            <h2>抢到一张金卡！</h2>
+            <p style={{ textAlign: 'center' }}>
+              「{tierDef(r.card.tier).name}」金卡必中，奖金 ×{r.card.kind === 'golden' && game.talents.goldmaster ? 15 : ECON.GOLDEN_MULT}，还要亲手刮才算数。
+            </p>
+            <div className="actions">
+              <button
+                className="btn primary big"
+                data-testid="golden-now"
+                onClick={() => {
+                  close();
+                  if (game.pending.some((c) => c.uid === r.card.uid)) selectPending(r.card.uid);
+                }}
+              >
+                马上刮
+              </button>
+              <button className="btn" onClick={close}>
+                放进待刮区
+              </button>
+            </div>
+          </>
+        ) : r.kind === 'frenzy' ? (
+          <>
+            <div className="hero">⚡</div>
+            <h2>猫咪集体加班！</h2>
+            <p style={{ textAlign: 'center' }}>
+              接下来 {r.seconds} 秒，所有猫咪刮卡速度 ×{ECON.FRENZY_MULT}
+            </p>
+            <div className="actions">
+              <button className="btn primary big" onClick={close}>
+                冲！
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="hero">🧧</div>
+            <h2>红包到账</h2>
+            <div className="amount">
+              <CoinIcon /> +{fmt(r.amount)}
+            </div>
+            <div className="actions">
+              <button className="btn primary big" onClick={close}>
+                收下
+              </button>
+            </div>
+          </>
+        );
+      break;
+    }
+    case 'bigwin': {
+      const s = modal.summary;
+      const title = s.prize > 0 ? (s.level >= 7 ? '头奖！！！' : s.level >= 6 ? '巨奖！' : s.level >= 5 ? '大奖！' : LEVEL_NAMES[s.level]) : '有助威收入';
+      body = (
+        <>
+          <div className="hero">{s.level >= 7 ? '👑' : s.level >= 5 ? '🎉' : s.kind === 'golden' ? '🌟' : '🎁'}</div>
+          <h2>{title}</h2>
+          <div className="amount">
+            <CoinIcon /> +{fmt(s.payout)}
+          </div>
+          <div className="breakdown">
+            {s.prize > 0 && <span>{PRIZE_MULTS[s.level]} 倍奖</span>}
+            {s.prize > 0 && s.manual > 1 && <span>手刮 ×{s.manual}</span>}
+            {s.kindMult > 1 && <span>{s.kind === 'golden' ? '金卡' : '福袋'} ×{s.kindMult}</span>}
+            {s.comboMult > 1 && <span>连刮 ×{s.comboMult.toFixed(2)}</span>}
+            {s.cheer > 0 && <span>猫咪助威 +{fmt(s.cheer)}</span>}
+          </div>
+          <div className="actions">
+            <button className="btn primary big" onClick={close} data-testid="bigwin-ok">
+              太棒了
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'export': {
+      const code = exportCode(snapshot());
+      body = (
+        <>
+          <h2>导出存档码</h2>
+          <p className="muted">复制下面整段文字，在新设备的「我的 › 设置 › 导入存档码」里粘贴。</p>
+          <textarea className="input" readOnly value={code} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 12, minHeight: 120 }} />
+          <div className="actions">
+            <button
+              className="btn primary big"
+              onClick={async () => {
+                const ok = await copyText(code);
+                toast(ok ? { icon: '📋', title: '存档码已复制', tone: 'good' } : { icon: '⚠️', title: '复制失败，请长按手动复制', tone: 'info' });
+              }}
+            >
+              <Icon name="copy" /> 复制
+            </button>
+            <button className="btn" onClick={close}>
+              关闭
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'import':
+      body = <ImportBox />;
+      break;
+    case 'reset':
+      body = (
+        <>
+          <div className="hero">⚠️</div>
+          <h2>清空全部进度？</h2>
+          <p>金币、猫咪、福气、天赋、成就、图鉴和做过的卡都会删除，无法恢复。建议先导出存档码。</p>
+          <div className="actions">
+            <button
+              className="btn red big"
+              onClick={() => {
+                resetAll();
+                toast({ icon: '🧹', title: '已重新开始', tone: 'info' });
+              }}
+            >
+              确认清空
+            </button>
+            <button className="btn" onClick={close}>
+              取消
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case 'about':
+      body = (
+        <>
+          <div className="hero">
+            <CatFace look={tierDef(12).cat} size={96} />
+          </div>
+          <h2>刮刮喵</h2>
+          <p>一家由猫咪经营的刮刮卡小铺：亲手刮卡、雇猫自动刮、升级、转运，再把惊喜刮刮卡送给朋友。</p>
+          <p className="muted">
+            纯娱乐小游戏。金币只是游戏里的数字：不能充值、不能购买、不能兑换任何东西。游戏里的中奖概率在「升级 › 好运铃铛」里写得清清楚楚，没有暗改。
+          </p>
+          <p className="muted">进度只保存在你的设备上，不上传任何服务器。版本 {__APP_VERSION__}</p>
+          <div className="actions">
+            <button className="btn primary" onClick={close}>
+              好的
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case 'tutorial':
+      body = (
+        <>
+          <h2>怎么玩</h2>
+          <ol style={{ paddingLeft: 20, margin: '6px 0', display: 'grid', gap: 6 }}>
+            <li>
+              <b>买卡、刮卡：</b>用手指把银色涂层刮开，刮开一大半剩下的会自己掉。亲手刮的卡奖金翻倍。
+            </li>
+            <li>
+              <b>连刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮下一张，连刮层数越高奖金越多（最高 {ECON.COMBO_MAX} 层）。
+            </li>
+            <li>
+              <b>雇猫：</b>猫咪会自动买卡、刮卡，奖金归你。你亲手刮卡时，猫咪还会额外助威 {ECON.CHEER_SECONDS.normal} 秒的收入。
+            </li>
+            <li>
+              <b>红包：</b>屏幕上时不时飘来红包，快点抢：金卡、猫咪加班或一笔金币。
+            </li>
+            <li>
+              <b>升级与新卡：</b>越贵的卡奖金越高。好运铃铛提高中奖率，镀金印刷提高奖金。
+            </li>
+            <li>
+              <b>转运：</b>赚够钱后关店重开，换福气。福气永久提高奖金，还能点亮天赋、解锁新卡种。
+            </li>
+            <li>
+              <b>送卡：</b>做一张写着你心里话的刮刮卡，发链接给朋友亲手刮开。
+            </li>
+          </ol>
+          <div className="actions">
+            <button className="btn primary big" onClick={close} data-testid="tutorial-ok">
+              开刮！
+            </button>
+          </div>
+        </>
+      );
+      break;
+  }
+
+  return (
+    <div className="modal-back" onClick={(e) => e.target === e.currentTarget && modal.kind !== 'prestige' && modal.kind !== 'reset' && close()}>
+      <div className="modal" role="dialog" aria-modal="true">
+        {body}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- presentation bridge: sounds, particles, haptics ---------------- */
+
+export function FxBridge({ rootRef }: { rootRef: React.RefObject<HTMLDivElement | null> }) {
+  const settings = useStore((s) => s.settings);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    sfx.setEnabled(settings.sound);
+    setHapticsEnabled(settings.haptics);
+    fx.reduced = settings.reduceMotion;
+    rootRef.current?.classList.toggle('reduce-motion', settings.reduceMotion);
+  }, [settings.sound, settings.haptics, settings.reduceMotion, rootRef]);
+
+  useEffect(() => {
+    if (canvasRef.current) fx.attach(canvasRef.current);
+    const hudPoint = () => {
+      const el = document.getElementById('hud-coins')?.getBoundingClientRect();
+      return el ? { x: el.left + 22, y: el.top + el.height / 2 } : { x: 40, y: 40 };
+    };
+    const cardPoint = () => {
+      const el = document.querySelector('[data-testid="game-card"]')?.getBoundingClientRect();
+      return el ? { x: el.left + el.width / 2, y: el.top + el.height * 0.55 } : { x: innerWidth / 2, y: innerHeight / 2 };
+    };
+    const off = bus.on((e) => {
+      switch (e.type) {
+        case 'reveal': {
+          const s = e.summary;
+          const c = cardPoint();
+          if (s.payout <= 0) {
+            sfx.lose();
+            hapticImpact('light');
+            break;
+          }
+          const lvl = s.prize > 0 ? s.level : 1;
+          sfx.win(lvl);
+          hapticSuccess(lvl >= 5);
+          const to = hudPoint();
+          fx.coins(c.x, c.y, to.x, to.y, Math.min(24, 4 + lvl * 3), () => sfx.coin());
+          if (lvl >= 3 || s.kind !== 'normal') fx.confetti(c.x, c.y, 30 + lvl * 15, 0.6 + lvl * 0.12);
+          if (lvl >= 5) {
+            shake(rootRef.current, lvl >= 6 ? 'big' : 'small');
+            fx.rain(lvl >= 7 ? 220 : 110);
+          }
+          break;
+        }
+        case 'achievement':
+        case 'collection':
+          sfx.sparkle();
+          hapticSuccess();
+          break;
+        case 'milestone': {
+          sfx.sparkle();
+          break;
+        }
+        case 'purchase':
+          sfx.buy();
+          hapticImpact('light');
+          if (e.what === 'cat' && Math.random() < 0.25) setTimeout(() => sfx.meow(), 120);
+          if (e.what === 'unlock' || e.what === 'talent') {
+            const p = hudPoint();
+            fx.confetti(innerWidth / 2, p.y + 120, 50, 1);
+          }
+          break;
+        case 'denied':
+          sfx.denied();
+          hapticImpact('medium');
+          break;
+        case 'event':
+          sfx.envelope();
+          hapticSuccess();
+          break;
+        case 'prestige':
+          sfx.prestige();
+          fx.rain(200);
+          hapticSuccess(true);
+          break;
+        case 'daily':
+          sfx.sparkle();
+          break;
+        case 'bigwin':
+          if (e.by === 'cat') sfx.coin(3);
+          break;
+      }
+    });
+    return () => {
+      off();
+      fx.detach();
+    };
+  }, [rootRef]);
+
+  return <canvas ref={canvasRef} className="fx-layer" aria-hidden />;
+}

@@ -1,0 +1,121 @@
+/** Procedural scratch-off foil. No image assets: everything is drawn, so it is crisp at any size. */
+import type { CoverPainter } from './scratch';
+
+export type FoilKind = 'silver' | 'gold' | 'holo';
+
+const PALETTES: Record<FoilKind, { stops: string[]; speck: [string, string]; paw: string; ink: string; hi: string }> = {
+  silver: { stops: ['#B9C0CA', '#E9EDF2', '#C4CAD3', '#F2F4F7', '#AEB5C0'], speck: ['rgba(255,255,255,.55)', 'rgba(60,66,80,.18)'], paw: 'rgba(70,78,96,.10)', ink: '#5A6273', hi: 'rgba(255,255,255,.85)' },
+  gold: { stops: ['#D9A520', '#FFE9A3', '#E8B940', '#FFF4CC', '#C8901A'], speck: ['rgba(255,255,240,.6)', 'rgba(120,70,0,.2)'], paw: 'rgba(130,80,0,.13)', ink: '#8A5A00', hi: 'rgba(255,250,220,.9)' },
+  holo: { stops: ['#C7B8FF', '#B9F0FF', '#FFD1EC', '#FFF2B8', '#BDE6FF'], speck: ['rgba(255,255,255,.6)', 'rgba(80,60,140,.16)'], paw: 'rgba(90,70,160,.11)', ink: '#5B4A9E', hi: 'rgba(255,255,255,.9)' },
+};
+
+/** Small deterministic PRNG so the same card keeps the same speckle pattern. */
+function lcg(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function paw(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, rot: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const s = size;
+  ctx.beginPath();
+  ctx.ellipse(0, s * 0.28, s * 0.36, s * 0.3, 0, 0, Math.PI * 2);
+  const toes: [number, number][] = [[-0.42, -0.12], [-0.15, -0.38], [0.15, -0.38], [0.42, -0.12]];
+  for (const [tx, ty] of toes) {
+    ctx.moveTo(tx * s + s * 0.13, ty * s);
+    ctx.ellipse(tx * s, ty * s, s * 0.13, s * 0.16, 0, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
+export interface FoilOptions {
+  kind?: FoilKind;
+  label?: string;
+  sub?: string;
+  seed?: number;
+}
+
+export function foilPainter(opts: FoilOptions = {}): CoverPainter {
+  const kind = opts.kind ?? 'silver';
+  const pal = PALETTES[kind];
+  return (ctx, w, h) => {
+    const rnd = lcg(opts.seed ?? 7);
+    // base metal gradient
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    pal.stops.forEach((c, i) => g.addColorStop(i / (pal.stops.length - 1), c));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // brushed-metal streaks
+    ctx.globalAlpha = 0.18;
+    for (let i = 0; i < h; i += 2) {
+      ctx.fillStyle = rnd() > 0.5 ? '#ffffff' : '#000000';
+      ctx.globalAlpha = 0.02 + rnd() * 0.05;
+      ctx.fillRect(0, i, w, 1);
+    }
+    ctx.globalAlpha = 1;
+
+    // speckles
+    const count = Math.floor((w * h) / 28);
+    for (let i = 0; i < count; i++) {
+      ctx.fillStyle = rnd() > 0.5 ? pal.speck[0] : pal.speck[1];
+      ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.2, 1 + rnd() * 1.2);
+    }
+
+    // paw-print pattern
+    ctx.fillStyle = pal.paw;
+    const step = Math.max(34, Math.min(w, h) / 5);
+    for (let y = step / 2, row = 0; y < h + step; y += step * 0.8, row++) {
+      for (let x = (row % 2 ? step / 2 : 0) + step / 4; x < w + step; x += step) {
+        paw(ctx, x, y, step * 0.34, (rnd() - 0.5) * 0.9);
+      }
+    }
+
+    // diagonal sheen
+    const sheen = ctx.createLinearGradient(0, 0, w, h * 0.6);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,.35)');
+    sheen.addColorStop(0.56, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+
+    // label
+    if (opts.label) {
+      const size = Math.max(16, Math.min(w / (opts.label.length * 1.15), h / 4.2, 34));
+      ctx.font = `900 ${size}px "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const cy = opts.sub ? h / 2 - size * 0.35 : h / 2;
+      ctx.fillStyle = pal.hi;
+      ctx.fillText(opts.label, w / 2 + 1, cy + 1.5);
+      ctx.fillStyle = pal.ink;
+      ctx.globalAlpha = 0.78;
+      ctx.fillText(opts.label, w / 2, cy);
+      ctx.globalAlpha = 1;
+      if (opts.sub) {
+        const s2 = Math.max(11, size * 0.42);
+        ctx.font = `700 ${s2}px "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif`;
+        ctx.fillStyle = pal.ink;
+        ctx.globalAlpha = 0.6;
+        ctx.fillText(opts.sub, w / 2, cy + size * 0.95);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // inner border
+    ctx.strokeStyle = 'rgba(255,255,255,.5)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.strokeStyle = 'rgba(0,0,0,.12)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(5.5, 5.5, w - 11, h - 11);
+  };
+}
