@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
+import { sfx } from '../../engine/audio';
 import { TALENTS, TIERS } from '../../game/config';
 import {
   canEverUnlock, catCost, catSpeedBase, catSpeedMult, maxAffordableCats, nextMilestone, prevMilestone, price, tierCardsPerSec,
@@ -27,12 +28,21 @@ const CounterRow = memo(function CounterRow({
   const def = TIERS[t - 1];
   const nm = nextMilestone(cats);
   const pm = prevMilestone(cats);
+  const [petted, setPetted] = useState(0);
   return (
     <div className="panel counter" data-testid={`counter-${t}`}>
-      <div className="avatar">
+      <button
+        className={`avatar ${petted % 2 ? 'pet-a' : petted ? 'pet-b' : ''}`}
+        aria-label={`摸摸${def.cat.breed}`}
+        onClick={() => {
+          sfx.unlock();
+          sfx.meow();
+          setPetted((n) => n + 1);
+        }}
+      >
         <CatFace look={def.cat} working={cats > 0} />
         {cats > 0 && <span className="badge num">{cats}</span>}
-      </div>
+      </button>
       <div className="info">
         <div className="name">
           {def.name} <small>{def.cat.breed}</small>

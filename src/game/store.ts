@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import { ACHIEVEMENTS, TIERS, type TalentId, type UpgradeId } from './config';
+import { ACHIEVEMENTS, TIERS, UPGRADES, type TalentId, type UpgradeId } from './config';
 import { bus, type RevealSummary } from './bus';
-import { maxAffordableCats, tierDef, totalIncome } from './economy';
+import { catCost, maxAffordableCats, tierDef, totalCats, totalIncome, unlockCost, upgradeCost, upgradeMax } from './economy';
 import { formatNumber } from './format';
 import * as L from './logic';
 import { defaultRng } from './rng';
@@ -143,6 +143,33 @@ function handleGameEvents(
     }
   }
 }
+
+/**
+ * One-time nudges toward the next thing to try. Each fires once, only for a player who hasn't
+ * done that thing yet, the first time it becomes possible.
+ */
+const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id'> }[] = [
+  {
+    key: 'nudgeCat',
+    when: (g) => totalCats(g) === 0 && g.prestiges === 0 && g.coins >= catCost(1, 0, 1),
+    toast: { icon: '🐱', title: '可以雇第一只猫了', body: '去「猫咪」页雇它，它会一直帮你刮卡', tone: 'good' },
+  },
+  {
+    key: 'nudgeUnlock',
+    when: (g) => !g.tiers[1].unlocked && g.prestiges === 0 && g.coins >= unlockCost(2),
+    toast: { icon: '🗂️', title: '新卡可以解锁了', body: '「猫咪」页最下面解锁「幸运号码」，每张奖金是现在的十倍', tone: 'good' },
+  },
+  {
+    key: 'nudgeUpgrade',
+    when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && UPGRADES.some((u) => upgradeMax(g, u.id) > 0 && g.coins >= upgradeCost(u.id, 0)),
+    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '去「升级」页看看，比如让亲手刮的奖金更高', tone: 'good' },
+  },
+  {
+    key: 'nudgePrestige',
+    when: (g) => g.prestiges === 0 && L.prestigeGain(g) >= 5,
+    toast: { icon: '🔄', title: '可以转运了', body: '「升级 › 转运」换福气：所有奖金永久提升，还能点亮天赋', tone: 'gold' },
+  },
+];
 
 function summarize(r: L.RevealResult): RevealSummary {
   return {
@@ -337,6 +364,16 @@ export const useStore = create<Store>()(
         }
         const events = mutate((g) => [...L.tick(g, dt, now, defaultRng), ...L.checkAchievements(g, now)]);
         if (events.length) handleGameEvents(events, push, fmt, () => totalIncome(get().game, now, false));
+        if (!get().ui.holdModals) {
+          const g = get().game;
+          for (const n of NUDGES) {
+            if (!g.hints[n.key] && n.when(g)) {
+              get().markHint(n.key);
+              push(n.toast);
+              break; // one at a time
+            }
+          }
+        }
       },
 
       applyOffline(now) {

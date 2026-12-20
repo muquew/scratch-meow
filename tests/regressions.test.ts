@@ -121,3 +121,29 @@ describe('dialogs take turns', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('one-time nudges', () => {
+  it('points a new player at their first cat once, and never nags a veteran', () => {
+    const st = useStore.getState();
+    const save = normalizeSave(null, T0);
+    save.game.coins = 10_000;
+    st.load(save, T0);
+    st.setHoldModals(false);
+    useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
+    useStore.getState().tick(T0 + 200);
+    const titles = () => useStore.getState().ui.toasts.map((t) => t.title);
+    expect(titles()).toContain('可以雇第一只猫了');
+    expect(useStore.getState().game.hints.nudgeCat).toBe(true);
+    useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
+    useStore.getState().tick(T0 + 400);
+    expect(titles()).not.toContain('可以雇第一只猫了');
+
+    const veteran = normalizeSave(null, T0);
+    veteran.game.coins = 1e9;
+    veteran.game.prestiges = 2;
+    st.load(veteran, T0);
+    useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
+    for (let i = 1; i <= 5; i++) useStore.getState().tick(T0 + i * 200);
+    expect(useStore.getState().ui.toasts).toEqual([]);
+  });
+});

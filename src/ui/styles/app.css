@@ -298,7 +298,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 /* ---------- cats ---------- */
 .counter { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
-.counter .avatar { position: relative; width: 64px; height: 64px; }
+.counter .avatar { position: relative; width: 64px; height: 64px; border: 0; padding: 0; background: none; cursor: pointer; }
+/* petting a cat: alternate two identical animations so every tap replays it */
+.counter .avatar.pet-a svg { animation: pet-a 0.5s ease-out; }
+.counter .avatar.pet-b svg { animation: pet-b 0.5s ease-out; }
+@keyframes pet-a { 30% { transform: scale(1.15, 0.85) translateY(4px); } 60% { transform: scale(0.95, 1.08) translateY(-6px); } }
+@keyframes pet-b { 30% { transform: scale(1.15, 0.85) translateY(4px); } 60% { transform: scale(0.95, 1.08) translateY(-6px); } }
 .counter .avatar .badge { position: absolute; right: -6px; bottom: -4px; }
 .counter .info { display: grid; gap: 4px; }
 .counter .name { font-weight: 900; font-size: 16px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
@@ -445,6 +450,8 @@ textarea.input { min-height: 84px; resize: vertical; }
 .modal h2 { margin: 0 0 8px; font-size: 22px; font-weight: 900; text-align: center; }
 .modal p { margin: 6px 0; }
 .modal .actions { display: grid; gap: 10px; margin-top: 14px; }
+/* the closing buttons stay in reach when a dialog scrolls on a short screen */
+.modal > .actions:last-child { position: sticky; bottom: -18px; margin: 14px -18px -18px; padding: 10px 18px 18px; background: linear-gradient(transparent, var(--paper) 10px); border-radius: 0 0 19px 19px; }
 .modal .hero { text-align: center; font-size: 56px; line-height: 1; margin: 4px 0 8px; }
 .modal .amount { text-align: center; font-size: 36px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--red); }
 .modal .breakdown { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
