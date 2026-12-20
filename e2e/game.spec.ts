@@ -13,11 +13,18 @@ test.describe('first session', () => {
     await expect(page.getByTestId('game-card')).toBeVisible();
     await expect(page.getByTestId('buy-card')).toBeDisabled();
 
-    const screenTop = await page.locator('main.screen').evaluate((el) => el.scrollTop);
+    // scratching must not scroll the page (the page only scrolls afterwards, on purpose, to bring
+    // "再来一张" into view once the card is revealed)
+    await page.locator('main.screen').evaluate((el) => {
+      const w = window as unknown as { scrolledWhileCovered: boolean };
+      w.scrolledWhileCovered = false;
+      el.addEventListener('scroll', () => {
+        if (!document.querySelector('[data-testid=result]')) w.scrolledWhileCovered = true;
+      });
+    });
     await scratch(page, '[data-testid=game-card] [data-testid=scratch-cover]');
     await expect(page.getByTestId('result')).toBeVisible();
-    // scratching must not scroll the page
-    expect(await page.locator('main.screen').evaluate((el) => el.scrollTop)).toBe(screenTop);
+    expect(await page.evaluate(() => (window as unknown as { scrolledWhileCovered: boolean }).scrolledWhileCovered)).toBe(false);
 
     const g = await store<{ coins: number; current: { revealed: boolean; payout: number; paid: number } }>(page, '(s) => s.getState().game');
     expect(g.current.revealed).toBe(true);

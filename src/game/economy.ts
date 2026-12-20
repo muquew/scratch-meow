@@ -107,6 +107,11 @@ export function achievementCount(state: GameState): number {
   return Object.keys(state.achievements).length;
 }
 
+/** Achievements that raise income (keepsake badges don't). */
+export function bonusAchievementCount(state: GameState): number {
+  return ACHIEVEMENTS.filter((a) => !a.badge && state.achievements[a.id]).length;
+}
+
 export const ALL_LEVELS_MASK = (1 << PRIZE_MULTS.length) - 2; // bits 1..7
 
 export function collectionComplete(state: GameState, t: number): boolean {
@@ -118,7 +123,7 @@ export function prizeMult(state: GameState, t: number): number {
   return (
     GILD_STEP ** state.upgrades.gild *
     (1 + fuBonusPer(state) * state.fuTotal) *
-    (1 + ECON.ACHIEVEMENT_BONUS * achievementCount(state)) *
+    (1 + ECON.ACHIEVEMENT_BONUS * bonusAchievementCount(state)) *
     (collectionComplete(state, t) ? 1 + ECON.COLLECTION_BONUS : 1)
   );
 }

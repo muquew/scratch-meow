@@ -3,7 +3,19 @@
  * (scripts/balance-sim.ts), which drives the real economy formulas.
  */
 
-export type Mechanic = 'match3' | 'numbers' | 'treasure' | 'multiplier' | 'lines';
+export type Mechanic =
+  | 'match3'
+  | 'numbers'
+  | 'treasure'
+  | 'multiplier'
+  | 'lines'
+  | 'beat'
+  | 'symbol'
+  | 'slots'
+  | 'blackjack'
+  | 'bingo'
+  | 'words'
+  | 'combo';
 
 /** Prize levels: index 0 is "no prize"; the rest are multiples of the card price. */
 export const PRIZE_MULTS = [0, 1, 2, 5, 10, 25, 100, 1000] as const;
@@ -69,16 +81,16 @@ export const TIERS: TierDef[] = [
     slogan: '奖金乘以倍数',
   },
   {
-    id: 5, name: '锦鲤三连', mechanic: 'match3', colors: ['#E6F6FF', '#1E9BE0', '#2B2118'],
+    id: 5, name: '锦鲤比大小', mechanic: 'beat', colors: ['#E6F6FF', '#1E9BE0', '#2B2118'],
     symbols: ['', '💧', '🐚', '🪷', '🐠', '🦀', '🎏', '🐉'],
     cat: { breed: '暹罗猫', fur: '#F2E3CC', patch: '#5A4636', pattern: 'points', eye: '#3A8FD9' },
-    slogan: '锦鲤附体，三连必得',
+    slogan: '我的点数比对方大就中奖',
   },
   {
-    id: 6, name: '招财号码', mechanic: 'numbers', colors: ['#FFECEC', '#D63229', '#FFFFFF'],
+    id: 6, name: '招财进宝', mechanic: 'symbol', colors: ['#FFECEC', '#D63229', '#FFFFFF'],
     symbols: ['', '🧧', '🏮', '🍊', '🧨', '🎐', '🎋', '🐲'],
     cat: { breed: '布偶猫', fur: '#F7F3EE', patch: '#8C7B6B', pattern: 'points', eye: '#4F8FE8' },
-    slogan: '招财进宝，对号领奖',
+    slogan: '刮出红包即中，灯笼五倍',
   },
   {
     id: 7, name: '连线喵', mechanic: 'lines', colors: ['#EAFBF7', '#14A58C', '#2B2118'],
@@ -87,37 +99,37 @@ export const TIERS: TierDef[] = [
     slogan: '爪印连成一线就中奖',
   },
   {
-    id: 8, name: '龙宫寻宝', mechanic: 'treasure', colors: ['#E8F0FF', '#3D63DD', '#FFFFFF'],
+    id: 8, name: '龙宫老虎机', mechanic: 'slots', colors: ['#E8F0FF', '#3D63DD', '#FFFFFF'],
     symbols: ['', '🐚', '🦪', '🔱', '🪸', '💠', '🧜', '🐲'],
     cat: { breed: '黑猫', fur: '#2A2A30', patch: '#1C1C20', pattern: 'plain', eye: '#F2C230' },
-    slogan: '龙宫宝藏，刮到就是你的',
+    slogan: '一排三个一样就中奖',
   },
   {
-    id: 9, name: '星河翻倍', mechanic: 'multiplier', colors: ['#EEF0FF', '#4B3FC4', '#FFFFFF'],
+    id: 9, name: '星河二十一点', mechanic: 'blackjack', colors: ['#EEF0FF', '#4B3FC4', '#FFFFFF'],
     symbols: ['', '🌙', '⭐', '🔮', '🪐', '☄️', '🌌', '💎'],
     cat: { breed: '缅因猫', fur: '#9C7A5B', patch: '#5E4632', pattern: 'fluffy', eye: '#D9A43A' },
-    slogan: '星河万里，倍数无限',
+    slogan: '点数胜过庄家就中奖',
     talent: 'tier9',
   },
   {
-    id: 10, name: '九命三连', mechanic: 'match3', colors: ['#FFF0F6', '#D12E78', '#FFFFFF'],
+    id: 10, name: '九命宾果', mechanic: 'bingo', colors: ['#FFF0F6', '#D12E78', '#FFFFFF'],
     symbols: ['', '🍡', '🍙', '🍣', '🦐', '🍱', '🎎', '😺'],
     cat: { breed: '金吉拉', fur: '#F4ECDF', patch: '#D9C9AE', pattern: 'fluffy', eye: '#3FAF6E' },
-    slogan: '猫有九命，奖有千重',
+    slogan: '标出图案就中奖',
     talent: 'tier10',
   },
   {
-    id: 11, name: '金喵连线', mechanic: 'lines', colors: ['#FFF6DA', '#D49A00', '#2B2118'],
+    id: 11, name: '金喵集字', mechanic: 'words', colors: ['#FFF6DA', '#D49A00', '#2B2118'],
     symbols: ['', '🥉', '🥈', '🥇', '🏅', '🎖️', '🏆', '👑'],
     cat: { breed: '狮子猫', fur: '#FFFFFF', patch: '#F0E4D0', pattern: 'fluffy', eye: '#E8B931' },
-    slogan: '金爪连线，一线千金',
+    slogan: '拼成的词越多奖越大',
     talent: 'tier11',
   },
   {
-    id: 12, name: '福满乾坤', mechanic: 'numbers', colors: ['#FFF0E0', '#C2410C', '#FFFFFF'],
+    id: 12, name: '福满乾坤', mechanic: 'combo', colors: ['#FFF0E0', '#C2410C', '#FFFFFF'],
     symbols: ['', '🥟', '🧧', '🏮', '🎊', '🐉', '🀄', '🪭'],
     cat: { breed: '招财猫', fur: '#FFFFFF', patch: '#E8443A', patch2: '#F2C230', pattern: 'calico', eye: '#2B2118' },
-    slogan: '福气满满，号码对上就发',
+    slogan: '两个游戏，兼中兼得',
     talent: 'tier12',
   },
 ];
@@ -221,17 +233,17 @@ export const TALENTS: TalentDef[] = [
   { id: 'starter', name: '开张大吉', icon: '🎉', desc: '每次转运后自带 2000 金币，并直接解锁「幸运号码」', cost: 1 },
   { id: 'autonext', name: '自动续卡', icon: '🔁', desc: '刮完一张自动买下一张同款卡', cost: 1 },
   { id: 'keeper', name: '老物件', icon: '🧰', desc: '转运时保留「金刚刮片」「红包雷达」「午睡软垫」等级', cost: 2 },
-  { id: 'tier9', name: '星河翻倍', icon: '🌌', desc: '解锁第 9 种卡「星河翻倍」', cost: 3 },
+  { id: 'tier9', name: '星河二十一点', icon: '🌌', desc: '解锁第 9 种卡「星河二十一点」', cost: 3 },
   { id: 'school1', name: '猫咪学堂', icon: '🎓', desc: '所有猫咪速度 ×2', cost: 3 },
   { id: 'veterans', name: '老员工', icon: '🐈', desc: '转运后前三个柜台各自带 10 只猫', cost: 4, requires: 'starter' },
   { id: 'rain', name: '红包雨', icon: '🧧', desc: '红包出现间隔 ×0.6', cost: 4 },
   { id: 'lucky', name: '招财体质', icon: '🍀', desc: '好运铃铛上限 +5 级，中奖率上限 80% → 90%', cost: 6 },
   { id: 'dream', name: '美梦成真', icon: '💤', desc: '离线收益效率 60% → 100%，上限 ×2', cost: 6 },
   { id: 'goldmaster', name: '金卡大师', icon: '🌟', desc: '金卡奖金 ×7 → ×15', cost: 8 },
-  { id: 'tier10', name: '九命三连', icon: '🍣', desc: '解锁第 10 种卡「九命三连」', cost: 10, requires: 'tier9' },
+  { id: 'tier10', name: '九命宾果', icon: '🍣', desc: '解锁第 10 种卡「九命宾果」', cost: 10, requires: 'tier9' },
   { id: 'handofgold', name: '点金爪', icon: '🫳', desc: '亲手刮卡的奖金和猫咪助威再 ×3', cost: 25 },
   { id: 'school2', name: '猫咪大学', icon: '🏛️', desc: '所有猫咪速度再 ×3', cost: 40, requires: 'school1' },
-  { id: 'tier11', name: '金喵连线', icon: '🐾', desc: '解锁第 11 种卡「金喵连线」', cost: 80, requires: 'tier10' },
+  { id: 'tier11', name: '金喵集字', icon: '🐾', desc: '解锁第 11 种卡「金喵集字」', cost: 80, requires: 'tier10' },
   { id: 'fortune', name: '福星高照', icon: '🌠', desc: '每点福气的加成 6% → 10%', cost: 150 },
   { id: 'tier12', name: '福满乾坤', icon: '🪭', desc: '解锁第 12 种卡「福满乾坤」', cost: 400, requires: 'tier11' },
 ];
@@ -250,6 +262,8 @@ export interface AchievementDef {
   stat: StatKey;
   goal: number;
   icon: string;
+  /** a keepsake only: adds no income (gift-card achievements must never reward sharing) */
+  badge?: boolean;
 }
 
 function ach(stat: StatKey, icon: string, list: [number, string, string][]): AchievementDef[] {
@@ -316,7 +330,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     [12, '图鉴大全', '集齐全部 12 种卡的奖级'],
   ]),
   ...ach('jackpots', '👑', [[1, '头奖！', '任意方式刮出 1 次头奖'], [10, '头奖专业户', '刮出 10 次头奖']]),
-  ...ach('giftsMade', '🎁', [[1, '心意送达', '做 1 张送人的刮刮卡'], [5, '惊喜制造机', '做 5 张送人的刮刮卡']]),
-  ...ach('giftsOpened', '💌', [[1, '收到惊喜', '刮开 1 张别人送你的卡']]),
+  // gift-card achievements are keepsakes: making or opening a gift never earns coins or bonuses
+  ...ach('giftsMade', '🎁', [[1, '心意送达', '做 1 张送人的刮刮卡'], [5, '惊喜制造机', '做 5 张送人的刮刮卡']]).map((a) => ({ ...a, badge: true })),
+  ...ach('giftsOpened', '💌', [[1, '收到惊喜', '刮开 1 张别人送你的卡']]).map((a) => ({ ...a, badge: true })),
   ...ach('dailyClaims', '📅', [[1, '每日福袋', '领取 1 次每日福袋'], [7, '常来坐坐', '领取 7 次每日福袋']]),
 ];

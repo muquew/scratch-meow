@@ -53,6 +53,11 @@ export function setHapticsEnabled(on: boolean) {
 }
 
 const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
+/** Browsers refuse (and log) vibration before the first tap; don't ask until the player has interacted. */
+function vibrate(pattern: number | number[]) {
+  const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  if (canVibrate && (activation?.hasBeenActive ?? true)) navigator.vibrate(pattern);
+}
 
 /** Selection ticks need a session on native (the plugin ignores ticks outside one). */
 export function hapticStrokeStart() {
@@ -66,7 +71,7 @@ export function hapticStrokeEnd() {
 export function hapticTick() {
   if (!hapticsEnabled) return;
   if (isNative) void Haptics.selectionChanged().catch(() => {});
-  else if (canVibrate) navigator.vibrate(4);
+  else if (canVibrate) vibrate(4);
 }
 
 export function hapticImpact(strength: 'light' | 'medium' | 'heavy' = 'light') {
@@ -74,13 +79,13 @@ export function hapticImpact(strength: 'light' | 'medium' | 'heavy' = 'light') {
   if (isNative) {
     const style = strength === 'heavy' ? ImpactStyle.Heavy : strength === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light;
     void Haptics.impact({ style }).catch(() => {});
-  } else if (canVibrate) navigator.vibrate(strength === 'heavy' ? 30 : strength === 'medium' ? 18 : 8);
+  } else if (canVibrate) vibrate(strength === 'heavy' ? 30 : strength === 'medium' ? 18 : 8);
 }
 
 export function hapticSuccess(big = false) {
   if (!hapticsEnabled) return;
   if (isNative) void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
-  else if (canVibrate) navigator.vibrate(big ? [20, 40, 20, 40, 60] : [12, 30, 12]);
+  else if (canVibrate) vibrate(big ? [20, 40, 20, 40, 60] : [12, 30, 12]);
 }
 
 /* ---------------- share & clipboard ---------------- */

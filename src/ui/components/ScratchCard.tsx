@@ -19,6 +19,8 @@ interface Props {
   hintText?: string;
   onReveal(): void;
   onFirstScratch?(): void;
+  /** a key zone has just been scratched open enough to count: its `data-zone` key ('' when unnamed) */
+  onZoneOpen?(key: string): void;
   className?: string;
   children: ReactNode;
   label?: string;
@@ -110,6 +112,11 @@ export function ScratchCard(props: Props) {
         onFirstScratch: () => {
           setHint(false);
           cb.current.onFirstScratch?.();
+        },
+        // zones are measured in DOM order, so index i is the i-th [data-zone] element of the face
+        onZoneOpen: (i) => {
+          const el = wrap.current?.querySelectorAll<HTMLElement>('[data-zone]')[i];
+          cb.current.onZoneOpen?.(el?.dataset.zone ?? '');
         },
         onStrokeStart: () => {
           hapticStrokeStart();

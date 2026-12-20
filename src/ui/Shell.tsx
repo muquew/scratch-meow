@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ECON, LEVEL_NAMES, PRIZE_MULTS, TALENTS, UPGRADES } from '../game/config';
-import { canEverUnlock, catCost, offlineEfficiency, tierDef, totalIncome, unlockCost, upgradeCost, upgradeMax } from '../game/economy';
+import { canEverUnlock, catCost, evFor, offlineEfficiency, price, prizeMult, probsFor, tierDef, totalIncome, unlockCost, upgradeCost, upgradeMax } from '../game/economy';
+import { chancesToWin, generateLayout } from '../game/layouts';
+import { seeded } from '../game/rng';
+import { ruleText } from './components/Faces';
 import { formatDuration } from '../game/format';
 import { canBuyTalent, dailyAvailable, prestigeGain } from '../game/logic';
 import { exportCode, importCode } from '../game/save';
@@ -453,6 +456,51 @@ export function Modals() {
         </>
       );
       break;
+    case 'rules': {
+      const def = tierDef(modal.tier);
+      const unit = price(modal.tier) * prizeMult(game, modal.tier);
+      const p = probsFor(game);
+      const winRate = 1 - p[0];
+      const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
+      body = (
+        <>
+          <h2>{def.name} · 玩法与奖级</h2>
+          <p>{ruleText(generateLayout(def.mechanic, 0, seeded(modal.tier)))}</p>
+          <p className="muted">
+            每张 {fmt(price(modal.tier))} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
+          </p>
+          <dl className="stats-list" data-testid="rules-table">
+            {PRIZE_MULTS.map((m, i) =>
+              i === 0 ? null : (
+                <div key={i} style={{ display: 'contents' }}>
+                  <dt>
+                    {LEVEL_NAMES[i]} · {fmt(m * unit)}
+                  </dt>
+                  <dd>{pct(p[i])}</dd>
+                </div>
+              ),
+            )}
+            <div style={{ display: 'contents' }}>
+              <dt>未中奖</dt>
+              <dd>{pct(p[0])}</dd>
+            </div>
+            <div style={{ display: 'contents' }}>
+              <dt>平均每张返还（按票价）</dt>
+              <dd>{Math.round(evFor(game) * 100)}%</dd>
+            </div>
+          </dl>
+          <p className="muted" style={{ fontSize: 13 }}>
+            和现实不一样：现实中的即开型彩票，每张平均只返还票价的六到七成（国内法定返奖率 65%），大约每三四张才中一次奖，买得越多平均亏得越多。这里为了好玩，奖金调得远比现实慷慨；金币也只是游戏里的数字，不能兑换任何东西。
+          </p>
+          <div className="actions">
+            <button className="btn primary" onClick={close}>
+              知道了
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
     case 'tutorial':
       body = (
         <>
@@ -527,12 +575,14 @@ export function FxBridge({ rootRef }: { rootRef: React.RefObject<HTMLDivElement 
         case 'reveal': {
           const s = e.summary;
           const c = cardPoint();
-          if (s.payout <= 0) {
+          // only a card that won a prize is celebrated: the cats' cheer on a losing card is income,
+          // not a win, and is never dressed up as one (no win sound, coins or success buzz)
+          if (s.prize <= 0) {
             sfx.lose();
             hapticImpact('light');
             break;
           }
-          const lvl = s.prize > 0 ? s.level : 1;
+          const lvl = s.level;
           sfx.win(lvl);
           hapticSuccess(lvl >= 5);
           const to = hudPoint();

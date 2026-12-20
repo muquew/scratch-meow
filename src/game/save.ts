@@ -2,7 +2,21 @@
 import LZString from 'lz-string';
 import { ACHIEVEMENTS, PRIZE_LEVELS, TALENTS, TIERS, UPGRADES } from './config';
 import { emptyStats, initialState, SAVE_VERSION, type CardInstance, type FeedItem, type GameState } from './state';
-import type { Layout } from './layouts';
+import {
+  BEAT_ROWS,
+  BINGO_CALLS,
+  BJ_HANDS,
+  BONUS_CELLS,
+  BONUS_CHARS,
+  COMBO_MINE,
+  COMBO_WINNING,
+  SLOT_ROWS,
+  SLOT_SYMBOLS,
+  SYMBOL_CELLS,
+  WORD_COUNT,
+  WORD_MINE,
+  type Layout,
+} from './layouts';
 import type { NumberFormat } from './format';
 import { sanitizePayload, type GiftRecord } from '../gift/codec';
 
@@ -54,21 +68,55 @@ function validLayout(l: unknown): l is Layout {
     case 'match3':
       return numArr(l.cells, 9, (c) => isInt(c, 1, 7));
     case 'numbers':
-      return (
-        numArr(l.winning, 2, (n) => isInt(n, 1, 99)) &&
-        Array.isArray(l.mine) &&
-        l.mine.length === 6 &&
-        l.mine.every((m) => isObj(m) && isInt(m.n, 1, 99) && isNum(m.units) && m.units >= 0)
-      );
+      return validNumbers(l, 2, 6);
     case 'treasure':
       return numArr(l.boxes, 6, (b) => isNum(b) && (b as number) >= 0);
     case 'multiplier':
       return numArr(l.amounts, 3, (b) => isNum(b) && (b as number) >= 0) && isNum(l.mult) && l.mult >= 1;
     case 'lines':
       return Array.isArray(l.paws) && l.paws.length === 9 && l.paws.every((p) => typeof p === 'boolean') && numArr(l.prizes, 8);
+    case 'beat':
+      return objArr(l.rows, BEAT_ROWS, (r) => isInt(r.them, 1, 99) && isInt(r.me, 1, 99) && amount(r.units));
+    case 'symbol':
+      return objArr(l.cells, SYMBOL_CELLS, (c) => isInt(c.s, 0, 7) && amount(c.units));
+    case 'slots':
+      return objArr(l.rows, SLOT_ROWS, (r) => numArr(r.reels, 3, (x) => isInt(x, 1, SLOT_SYMBOLS)) && amount(r.units));
+    case 'blackjack':
+      return (
+        isInt(l.dealer, 1, 21) &&
+        objArr(l.hands, BJ_HANDS, (h) => numArr(h.cards, 2, (c) => isInt(c, 1, 13)) && numArr(h.suits, 2, (x) => isInt(x, 0, 3)) && amount(h.units))
+      );
+    case 'bingo':
+      return numArr(l.board, 25, (n) => isInt(n, 0, 75)) && numArr(l.calls, BINGO_CALLS, (n) => isInt(n, 1, 75));
+    case 'words':
+      return strArr(l.words, WORD_COUNT, 2) && strArr(l.mine, WORD_MINE, 1);
+    case 'combo':
+      return (
+        isObj(l.main) &&
+        validNumbers(l.main, COMBO_WINNING, COMBO_MINE) &&
+        isObj(l.bonus) &&
+        objArr(l.bonus.cells, BONUS_CELLS, (c) => typeof c.win === 'boolean' && isInt(c.c, 0, BONUS_CHARS.length - 1) && amount(c.units))
+      );
     default:
       return false;
   }
+}
+
+const amount = (x: unknown) => isNum(x) && (x as number) >= 0;
+
+function objArr(a: unknown, len: number, f: (o: Record<string, unknown>) => boolean): boolean {
+  return Array.isArray(a) && a.length === len && a.every((o) => isObj(o) && f(o));
+}
+
+function strArr(a: unknown, len: number, chars: number): boolean {
+  return Array.isArray(a) && a.length === len && a.every((x) => typeof x === 'string' && [...x].length === chars);
+}
+
+function validNumbers(l: Record<string, unknown>, winCount: number, mineCount: number): boolean {
+  return (
+    numArr(l.winning, winCount, (n) => isInt(n, 1, 99)) &&
+    objArr(l.mine, mineCount, (m) => isInt(m.n, 0, 99) && amount(m.units) && (m.n !== 0 || isInt(m.x, 2, 100)))
+  );
 }
 
 const CARD_KINDS = ['normal', 'golden', 'daily', 'free'];

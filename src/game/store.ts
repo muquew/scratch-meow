@@ -29,6 +29,7 @@ export type Modal =
   | { kind: 'import' }
   | { kind: 'reset' }
   | { kind: 'about' }
+  | { kind: 'rules'; tier: number }
   | { kind: 'tutorial' };
 
 export interface UiState {
@@ -367,6 +368,8 @@ export const useStore = create<Store>()(
         if (!get().ui.holdModals) {
           const g = get().game;
           for (const n of NUDGES) {
+            // tips wait until the first card has been played, and never interrupt a card being scratched
+            if (!g.hints.firstReveal || (g.current && !g.current.revealed)) break;
             if (!g.hints[n.key] && n.when(g)) {
               get().markHint(n.key);
               push(n.toast);

@@ -4,9 +4,11 @@ import { normalizeSave } from '../src/game/save';
 import { initialState } from '../src/game/state';
 import * as L from '../src/game/logic';
 import { seeded } from '../src/game/rng';
-import { totalIncome } from '../src/game/economy';
+import { prizeMult, totalIncome } from '../src/game/economy';
 import { useStore } from '../src/game/store';
 import { encodeGift } from '../src/gift/codec';
+import { TIERS } from '../src/game/config';
+import { generateLayout } from '../src/game/layouts';
 
 const T0 = 1_700_000_000_000;
 const DAY = 24 * 3600_000;
@@ -16,6 +18,16 @@ describe('malformed saves never reach the UI', () => {
     const s = initialState(T0);
     return L.buyCard(s, 1, seeded(1))!;
   };
+
+  it('a card of every play style survives a save and reload; a damaged one is dropped', () => {
+    for (const def of TIERS) {
+      const layout = generateLayout(def.mechanic, 3, seeded(def.id));
+      const good = { ...card(), uid: `t${def.id}`, tier: def.id, layout };
+      const s = normalizeSave({ game: { current: good, pending: [{ ...good, uid: 'bad', layout: { ...layout, kind: def.mechanic === 'words' ? 'bingo' : 'words' } }] } }, T0);
+      expect(s.game.current?.layout).toEqual(layout);
+      expect(s.game.pending).toEqual([]);
+    }
+  });
 
   it('drops cards and feed entries with impossible tiers or broken faces', () => {
     const good = card();
@@ -130,8 +142,12 @@ describe('one-time nudges', () => {
     st.load(save, T0);
     st.setHoldModals(false);
     useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
-    useStore.getState().tick(T0 + 200);
     const titles = () => useStore.getState().ui.toasts.map((t) => t.title);
+    // nothing before the very first card has been played
+    useStore.getState().tick(T0 + 100);
+    expect(titles()).toEqual([]);
+    useStore.getState().markHint('firstReveal');
+    useStore.getState().tick(T0 + 200);
     expect(titles()).toContain('可以雇第一只猫了');
     expect(useStore.getState().game.hints.nudgeCat).toBe(true);
     useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
@@ -141,9 +157,22 @@ describe('one-time nudges', () => {
     const veteran = normalizeSave(null, T0);
     veteran.game.coins = 1e9;
     veteran.game.prestiges = 2;
+    veteran.game.hints.firstReveal = true;
     st.load(veteran, T0);
     useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
     for (let i = 1; i <= 5; i++) useStore.getState().tick(T0 + i * 200);
     expect(useStore.getState().ui.toasts).toEqual([]);
+  });
+});
+
+describe('gift cards never reward sharing', () => {
+  it('gift-card achievements are keepsakes: they add no income', () => {
+    const s = initialState(T0);
+    const before = prizeMult(s, 1);
+    s.stats.giftsMade = 5;
+    s.stats.giftsOpened = 1;
+    L.checkAchievements(s, T0);
+    expect(Object.keys(s.achievements).filter((k) => k.startsWith('gifts'))).toHaveLength(3);
+    expect(prizeMult(s, 1)).toBe(before);
   });
 });

@@ -170,7 +170,7 @@ describe('cats over time', () => {
     for (let t = 3; t <= 8; t++) L.unlockTier(s, t);
     expect(s.tiers[7].unlocked).toBe(true);
     L.unlockTier(s, 9);
-    expect(s.tiers[8].unlocked).toBe(false); // needs the 星河翻倍 talent
+    expect(s.tiers[8].unlocked).toBe(false); // needs the 星河二十一点 talent
     s.talents.tier9 = true;
     L.unlockTier(s, 9);
     expect(s.tiers[8].unlocked).toBe(true);

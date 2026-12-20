@@ -189,6 +189,8 @@ export class ScratchSurface {
   private onDown = (e: PointerEvent) => {
     if (this.done || this.cfg.disabled) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // buttons on the card (e.g. the rules button in its header) keep working as buttons
+    if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea')) return;
     e.preventDefault();
     try {
       this.target.setPointerCapture(e.pointerId);

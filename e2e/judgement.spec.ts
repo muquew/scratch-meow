@@ -130,9 +130,11 @@ test('scratching while the card is still sliding in counts too (boxes ignore the
   await page.getByTestId('buy-card').click();
   // no wait: one continuous back-and-forth stroke straight away, starting off the foil
   const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
-  // the card is still moving: the scribble overshoots above and below so it covers it wherever it lands
-  const top = wrap.y - 60;
-  const bottom = wrap.y + wrap.height + 60;
+  // the card is still moving: the scribble overshoots above and below so it covers it wherever it
+  // lands (but stays on screen, where a finger can be)
+  const view = (await page.locator('main.screen').boundingBox())!;
+  const top = Math.max(view.y + 4, wrap.y - 60);
+  const bottom = Math.min(view.y + view.height - 4, wrap.y + wrap.height + 60);
   await page.mouse.move(wrap.x - 5, top);
   await page.mouse.down();
   for (let i = 0; i <= 36; i++) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ACHIEVEMENTS, ECON, LEVEL_NAMES, PRIZE_MULTS, TIERS } from '../../game/config';
-import { achievementCount, collectionComplete, evFor, probsFor, totalCats } from '../../game/economy';
+import { achievementCount, bonusAchievementCount, collectionComplete, evFor, probsFor, totalCats } from '../../game/economy';
 import { formatDuration, type NumberFormat } from '../../game/format';
 import { statValue } from '../../game/logic';
 import { useStore } from '../../game/store';
@@ -91,6 +91,7 @@ function Achievements() {
     markSeen();
   }, [markSeen, game.achievements]);
   const n = achievementCount(game);
+  const bonus = bonusAchievementCount(game);
   return (
     <>
       <div className="panel">
@@ -98,7 +99,7 @@ function Achievements() {
           成就 {n}/{ACHIEVEMENTS.length}
         </h2>
         <p className="muted" style={{ margin: 0 }}>
-          每个成就让所有奖金永久 +{ECON.ACHIEVEMENT_BONUS * 100}%，当前合计 +{Math.round(n * ECON.ACHIEVEMENT_BONUS * 100)}%。
+          每个成就让所有奖金永久 +{ECON.ACHIEVEMENT_BONUS * 100}%，当前合计 +{Math.round(bonus * ECON.ACHIEVEMENT_BONUS * 100)}%。送卡相关的成就只是纪念徽章，不加奖金。
         </p>
       </div>
       <div className="ach-grid">
@@ -110,7 +111,10 @@ function Achievements() {
               <span className="ic">{a.icon}</span>
               <div>
                 <b>{a.name}</b>
-                <small>{a.desc}</small>
+                <small>
+                  {a.desc}
+                  {a.badge ? ' · 纪念徽章' : ''}
+                </small>
                 {!on && a.goal > 1 && (
                   <small className="num">
                     {fmt(Math.min(v, a.goal))}/{fmt(a.goal)}

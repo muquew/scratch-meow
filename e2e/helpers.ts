@@ -49,6 +49,8 @@ export async function scratch(page: Page, selector: string, rows = 9, touch = tr
       const finite = card.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity);
       return Promise.all(finite.map((a) => a.finished.catch(() => {})));
     });
+  // a tall card can put its foil below the fold: bring it on screen first, as a player would
+  await page.locator(selector).first().scrollIntoViewIfNeeded();
   const box = await page.locator(selector).first().boundingBox();
   if (!box) throw new Error('nothing to scratch');
   const isTouch = touch && (await page.evaluate(() => 'ontouchstart' in window));

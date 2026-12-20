@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TIERS } from '../../game/config';
-import { brushFraction, canEverUnlock, hasTalent, price, prizeMult, revealThreshold, tierDef, unlockCost } from '../../game/economy';
+import { brushFraction, canEverUnlock, hasTalent, price, prizeMult, probsFor, revealThreshold, tierDef, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
 import { dailyAvailable, freeCardAvailable } from '../../game/logic';
 import { useStore } from '../../game/store';
 import { foilPainter } from '../../engine/foil';
-import { GameCard, Legend } from '../components/GameCard';
+import { CardHead, GameCard } from '../components/GameCard';
+import { Face, FaceOpen, Legend, TicketFooter } from '../components/Faces';
 import { ScratchCard } from '../components/ScratchCard';
 import { CoinIcon, Icon } from '../components/Icon';
 import { useFmt, useGameNow } from '../components/Num';
@@ -68,64 +69,23 @@ function CardBack({ tier }: { tier: number }) {
   const def = tierDef(tier);
   const layout = useMemo(() => generateLayout(def.mechanic, 0, seeded(tier)), [def.mechanic, tier]);
   const painter = useMemo(() => foilPainter({ kind: 'silver', label: '刮开有奖', sub: def.name, seed: tier * 13 }), [def.name, tier]);
-  const fmt = useFmt();
   const unit = useStore((s) => price(tier) * prizeMult(s.game, tier));
+  const winRate = useStore((s) => 1 - probsFor(s.game)[0]);
   const [paper, accent, onAccent] = def.colors;
   return (
     <div className="gcard" style={{ '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties} data-testid="card-back">
-      <div className="gcard-head">
-        <span style={{ fontSize: 30, lineHeight: 1 }}>{def.symbols[7]}</span>
-        <div>
-          <div className="title">{def.name}</div>
-          <div className="slogan">{def.slogan}</div>
-        </div>
-        <div className="price">
-          每张
-          <b className="num">{fmt(price(tier))}</b>
-        </div>
-      </div>
-      <Legend tier={tier} unit={unit} />
+      <CardHead tier={tier} price={price(tier)} />
+      <Legend layout={layout} tier={tier} unit={unit} />
       <div className="play">
+        <FaceOpen layout={layout} unit={unit} tier={tier} revealed={false} />
         <ScratchCard key={`back-${tier}`} painter={painter} brushFraction={0.1} threshold={1} revealed={false} disabled onReveal={() => {}}>
+          {/* the real face, hidden: it only sizes the foil */}
           <div style={{ visibility: 'hidden' }}>
-            <FacePlaceholder kind={layout.kind} />
+            <Face layout={layout} unit={unit} tier={tier} revealed={false} />
           </div>
         </ScratchCard>
       </div>
-    </div>
-  );
-}
-
-function FacePlaceholder({ kind }: { kind: string }) {
-  const cls = kind === 'match3' ? 'm3' : kind === 'numbers' ? 'nums' : kind === 'treasure' ? 'chest' : kind === 'multiplier' ? 'mult' : 'lines';
-  const n = kind === 'numbers' ? 0 : kind === 'multiplier' ? 4 : kind === 'lines' ? 16 : kind === 'treasure' ? 6 : 9;
-  if (kind === 'numbers')
-    return (
-      <div className="face nums">
-        <div className="row-label">.</div>
-        <div className="lucky">
-          <div className="ball" />
-          <div className="ball" />
-        </div>
-        <div className="row-label">.</div>
-        <div className="mine">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="slot">
-              <b>0</b>
-              <small>0</small>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  return (
-    <div className={`face ${cls}`}>
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className={kind === 'multiplier' && i === 3 ? 'x' : kind === 'multiplier' ? 'amt' : 'cell'}>
-          <b>0</b>
-          <span>·</span>
-        </div>
-      ))}
+      <TicketFooter tier={tier} uid={`back${tier}`} winRate={winRate} />
     </div>
   );
 }
@@ -135,6 +95,7 @@ export function ScratchScreen() {
   const game = useStore((s) => s.game);
   const settings = useStore((s) => s.settings);
   const lastReveal = useStore((s) => s.ui.lastReveal);
+  const winRate = 1 - probsFor(game)[0];
   const buyCard = useStore((s) => s.buyCard);
   const reveal = useStore((s) => s.reveal);
   const selectPending = useStore((s) => s.selectPending);
@@ -184,14 +145,36 @@ export function ScratchScreen() {
   }, []);
 
   const onReveal = useCallback(() => {
+    const t = useStore.getState().game.current?.tier;
     reveal();
     markHint('firstReveal');
+    // the full rule text stays on this tier's cards until the player has played one; then it lives behind "?"
+    if (t) markHint(`rules${t}`);
   }, [reveal, markHint]);
+
+  // keep the flow on screen on a phone: a new card brings its whole foil into view, and once it is
+  // revealed the result and "再来一张" come into view (no hunting for the buy button below the fold)
+  const stageRef = useRef<HTMLDivElement>(null);
+  const buyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!card || card.revealed) return;
+    stageRef.current?.querySelector('[data-testid=game-card] .scratch-wrap')?.scrollIntoView({ block: 'nearest' });
+    // the effect is for a new card only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.uid]);
+  const revealedUid = card?.revealed ? card.uid : null;
+  useEffect(() => {
+    if (!revealedUid) return;
+    const t = window.setTimeout(() => buyRef.current?.scrollIntoView({ block: 'nearest', behavior: settings.reduceMotion ? 'auto' : 'smooth' }), 350);
+    return () => window.clearTimeout(t);
+    // when a card has just been revealed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealedUid]);
 
   return (
     <>
       <TierStrip />
-      <div className="stage">
+      <div className="stage" ref={stageRef}>
         {card ? (
           <GameCard
             key={card.uid}
@@ -203,12 +186,14 @@ export function ScratchScreen() {
             showHint={!game.hints.firstReveal}
             onReveal={onReveal}
             enter={!card.revealed}
+            winRate={winRate}
+            showRule={!game.hints[`rules${card.tier}`]}
           />
         ) : (
           <CardBack tier={tier} />
         )}
 
-        <div className="buybar">
+        <div className="buybar" ref={buyRef}>
           {free ? (
             <button className="btn big primary block" onClick={takeFreeCard} data-testid="free-card">
               <Icon name="gift" /> 金币不够了？领一张免费卡
