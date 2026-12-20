@@ -113,14 +113,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -W -n com.guaguamiao.app/.MainActivity
-            sleep 25
-            adb exec-out screencap -p > android.png
-            adb logcat -d -s Capacitor/Console:* | tail -n 20
-            adb logcat -d | grep -E "AndroidRuntime|FATAL" | tail -n 20 || true
-            python scripts/ci/check-screenshot.py android.png android
+          script: bash scripts/ci/android-smoke.sh
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -155,21 +148,7 @@ jobs:
       - run: python -m pip install --quiet pillow
       # smoke test: install in a simulator, launch and check the game's UI is on screen
       - name: Launch in the iOS simulator
-        run: |
-          UDID=$(xcrun simctl list devices available --json | python -c '
-          import json, sys
-          d = json.load(sys.stdin)["devices"]
-          print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
-          echo "simulator $UDID"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
-          APP=$(find build/ios/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)
-          xcrun simctl install "$UDID" "$APP"
-          xcrun simctl launch --console-pty "$UDID" com.guaguamiao.app > ios-console.log 2>&1 &
-          sleep 25
-          xcrun simctl io "$UDID" screenshot ios.png
-          grep -a "guaguamiao" ios-console.log | tail -n 5 || true
-          python scripts/ci/check-screenshot.py ios.png ios
+        run: bash scripts/ci/ios-smoke.sh
       - if: always()
         uses: actions/upload-artifact@v7
         with:
