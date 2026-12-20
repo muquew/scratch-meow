@@ -39,6 +39,8 @@ export interface GiftTemplate {
   messageHint?: string;
   /** the prefilled message is only a prompt: the card can't be sent until it says more */
   messageRequired?: string;
+  /** the headline must be chosen by the sender (no preset answer that could be sent by mistake) */
+  headlineRequired?: string;
   /** random cards: may the receiver scratch again for another answer? (not for 谁洗碗) */
   redraw?: boolean;
 }
@@ -56,8 +58,8 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
   },
   {
     id: 'gender', name: '性别揭晓', icon: '👶', desc: '让亲友亲手刮出答案', theme: 'violet', mode: 'fixed',
-    cover: '是男孩还是女孩？', headline: '是个女孩！', message: '欢迎我们的小公主 🎀', emoji: '👧',
-    headlineHint: '是个男孩！/ 是个女孩！', messageHint: '一句欢迎词',
+    cover: '是男孩还是女孩？', headline: '', message: '', emoji: '🍼',
+    headlineHint: '先点上面的 男孩 / 女孩', messageHint: '一句欢迎词', headlineRequired: '先选是男孩还是女孩',
   },
   {
     id: 'redpacket', name: '红包口令', icon: '🧧', desc: '把红包口令藏起来', theme: 'gold', mode: 'fixed',

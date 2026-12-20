@@ -55,7 +55,7 @@ describe('gift links', () => {
 
   it('round-trips every template', () => {
     for (const t of GIFT_TEMPLATES) {
-      const p: GiftPayload = { v: 1, t: t.id, th: t.theme, c: t.cover, h: t.headline ?? '惊喜', m: t.message, e: t.emoji, o: t.options };
+      const p: GiftPayload = { v: 1, t: t.id, th: t.theme, c: t.cover, h: t.headline || '惊喜', m: t.message, e: t.emoji, o: t.options };
       const clean = sanitizePayload(p)!;
       expect(clean).toBeTruthy();
       expect(decodeGift(encodeGift(clean))).toEqual(clean);
@@ -149,5 +149,15 @@ describe('number formatting', () => {
     expect(formatDuration(42)).toBe('42 秒');
     expect(formatDuration(125)).toBe('2 分 5 秒');
     expect(formatDuration(3 * 3600 + 120)).toBe('3 小时 2 分');
+  });
+});
+
+describe('a sent card draws the same answer for everyone', () => {
+  it('the draw is fixed by the link: reopening never rerolls it', async () => {
+    const { seedFromCode } = await import('../src/gift/GiftCard');
+    const a = encodeGift({ v: 1, t: 'lottery', th: 'sky', c: '谁洗碗？', o: ['我洗碗', '你洗碗', '一起洗', '明天再说'] } as GiftPayload);
+    expect(seedFromCode(a)).toBe(seedFromCode(a));
+    const other = encodeGift({ v: 1, t: 'lottery', th: 'sky', c: '谁洗碗？', o: ['我洗碗', '你洗碗', '一起洗', '明天洗'] } as GiftPayload);
+    expect(seedFromCode(other)).not.toBe(seedFromCode(a));
   });
 });

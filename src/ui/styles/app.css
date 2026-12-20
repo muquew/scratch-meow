@@ -117,6 +117,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .combo-pill .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--gold); }
 
 .screen {
+  position: relative; /* the offset parent for scrolling a card into view by its layout position */
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
@@ -511,16 +512,19 @@ textarea.input { min-height: 84px; resize: vertical; }
 
 /* ---------- overlays ---------- */
 .fx-layer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 90; }
-.toasts { position: absolute; left: 10px; right: 10px; top: calc(var(--safe-top) + 64px); z-index: 60; display: grid; gap: 6px; pointer-events: none; }
+.toasts { position: absolute; left: 8px; right: 8px; top: calc(var(--safe-top) + 4px); z-index: 60; display: grid; gap: 4px; pointer-events: none; }
+/* one line each, over the header band: news never sits on top of a card or its result */
 .toast {
-  pointer-events: none; display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; background: var(--paper); color: var(--ink);
-  border: 3px solid var(--line); border-radius: 14px; padding: 8px 10px; box-shadow: var(--shadow-sm); animation: toast-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1);
+  pointer-events: none; display: flex; align-items: center; gap: 6px; min-height: 30px; background: var(--paper); color: var(--ink);
+  border: 2px solid var(--line); border-radius: 10px; padding: 3px 10px; box-shadow: var(--shadow-sm); animation: toast-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1);
+  white-space: nowrap; overflow: hidden;
 }
 .toast.gold { background: #fff4c4; color: #3a2000; }
 .toast.good { background: #dcfcea; color: #0c3a24; }
-.toast .ic { font-size: 24px; text-align: center; }
-.toast b { display: block; font-size: 14px; }
-.toast small { display: block; font-size: 12px; font-weight: 700; opacity: 0.85; }
+.toast .ic { font-size: 18px; flex: none; }
+.toast > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.toast b { font-size: 13px; flex: none; }
+.toast small { font-size: 12px; font-weight: 700; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; }
 @keyframes toast-in { from { transform: translateY(-16px); opacity: 0; } }
 
 .envelope {

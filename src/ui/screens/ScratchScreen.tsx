@@ -92,6 +92,35 @@ function CardBack({ tier }: { tier: number }) {
   );
 }
 
+/**
+ * Bring an element fully into the visible part of the scroll area, by its LAYOUT position: a new card
+ * is still sliding in (transformed), so its on-screen box would put it ~40 px off where it settles.
+ */
+function scrollIntoScreen(el: HTMLElement) {
+  const sc = el.closest<HTMLElement>('.screen');
+  if (!sc) return;
+  let top = 0;
+  let node: HTMLElement | null = el;
+  while (node && node !== sc) {
+    top += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  if (node !== sc) {
+    el.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
+    return;
+  }
+  const cs = getComputedStyle(sc);
+  const padTop = parseFloat(cs.scrollPaddingTop) || 0;
+  const padBottom = parseFloat(cs.scrollPaddingBottom) || 0;
+  const viewTop = sc.scrollTop + padTop;
+  const viewBottom = sc.scrollTop + sc.clientHeight - padBottom;
+  const bottom = top + el.offsetHeight;
+  let target = sc.scrollTop;
+  if (top < viewTop) target = top - padTop;
+  else if (bottom > viewBottom) target = Math.min(top - padTop, bottom - (sc.clientHeight - padBottom));
+  if (target !== sc.scrollTop) sc.scrollTo({ top: target, behavior: 'instant' as ScrollBehavior });
+}
+
 /** While a challenge runs: its rule, goal and progress, and a way out. */
 function ChallengeBanner() {
   const fmt = useFmt();
@@ -192,7 +221,8 @@ export function ScratchScreen() {
   useLayoutEffect(() => {
     if (!card || card.revealed) return;
     // instantly, before the card is painted: nothing moves under a finger that is about to scratch
-    stageRef.current?.querySelector('[data-testid=game-card] .scratch-wrap')?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
+    const foil = stageRef.current?.querySelector<HTMLElement>('[data-testid=game-card] .scratch-wrap');
+    if (foil) scrollIntoScreen(foil);
     // the effect is for a new card only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.uid]);

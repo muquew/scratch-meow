@@ -100,10 +100,30 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
         </ScratchCard>
       </div>
       <TicketFooter tier={card.tier} uid={card.uid} winRate={winRate} />
-      {card.revealed && result && result.uid === card.uid && <ResultBadge r={result} />}
+      {card.revealed && (result && result.uid === card.uid ? <ResultBadge r={result} /> : <PlainResult card={card} />)}
     </div>
   );
 });
+
+/** After a reload the breakdown is gone, but what the card paid is still shown. */
+function PlainResult({ card }: { card: CardInstance }) {
+  const fmt = useFmt();
+  if (!card.payout) {
+    return (
+      <div className="result lose" data-testid="result">
+        <div className="big">这张没中</div>
+      </div>
+    );
+  }
+  return (
+    <div className="result" data-testid="result">
+      <div className="lvl">{LEVEL_NAMES[card.level]}</div>
+      <div className="big">
+        <CoinIcon />+{fmt(card.payout)}
+      </div>
+    </div>
+  );
+}
 
 function ResultBadge({ r }: { r: RevealSummary }) {
   const fmt = useFmt();

@@ -4,7 +4,7 @@ import { fx } from '../engine/fx';
 import { sfx } from '../engine/audio';
 import { hapticSuccess } from '../platform/native';
 import { Icon } from '../ui/components/Icon';
-import { GiftCard } from './GiftCard';
+import { GiftCard, seedFromCode } from './GiftCard';
 import { decodeGift } from './codec';
 import { templateById, themeById } from './templates';
 
@@ -62,7 +62,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
     <main className="receiver" style={{ '--gift-bg': theme.bg } as CSSProperties} data-testid="receiver">
       <h1 className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</h1>
       <div className="sub">{tpl.mode === 'random' ? '刮开看看老天怎么说' : '用手指把银色涂层刮开'}</div>
-      <GiftCard payload={payload} round={round} onReveal={onReveal} tapReveal={tapReveal} />
+      <GiftCard payload={payload} round={round} onReveal={onReveal} tapReveal={tapReveal} seed={seedFromCode(code)} />
       <div className="actions">
         {result !== undefined && tpl.mode === 'random' && tpl.redraw && (
           <button

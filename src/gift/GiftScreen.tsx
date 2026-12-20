@@ -13,6 +13,41 @@ function fromTemplate(id: GiftTemplateId): GiftPayload {
   return { v: 1, t: id, th: t.theme, c: t.cover, h: t.headline, m: t.message, e: t.emoji, o: t.options ? [...t.options] : undefined };
 }
 
+/* An unsent card being written is kept on this device: switching tabs, catching a red envelope or
+   reloading the page never throws it away. It is cleared once the card is made or abandoned. */
+const DRAFT_KEY = 'guaguamiao.giftDraft';
+
+function loadDraft(): GiftPayload | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<GiftPayload> | null;
+    if (!d || typeof d !== 'object' || !GIFT_TEMPLATES.some((t) => t.id === d.t)) return null;
+    const base = fromTemplate(d.t as GiftTemplateId);
+    const str = (x: unknown, fallback?: string) => (typeof x === 'string' ? x : fallback);
+    return {
+      ...base,
+      th: GIFT_THEMES.some((t) => t.id === d.th) ? d.th! : base.th,
+      c: str(d.c, base.c) ?? base.c,
+      h: str(d.h, base.h),
+      m: str(d.m, base.m),
+      e: str(d.e, base.e),
+      to: str(d.to),
+      fr: str(d.fr),
+      o: Array.isArray(d.o) ? d.o.filter((x): x is string => typeof x === 'string') : base.o,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft(p: GiftPayload | null) {
+  try {
+    if (p) localStorage.setItem(DRAFT_KEY, JSON.stringify(p));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* storage unavailable: the draft just lives in memory */
+  }
+}
+
 export function openGiftRoute(code: string) {
   location.hash = `#/g/${code}`;
 }
@@ -35,6 +70,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
   const [error, setError] = useState('');
   const tpl = templateById(p.t);
   const set = (patch: Partial<GiftPayload>) => setP((x) => ({ ...x, ...patch }));
+  useEffect(() => saveDraft(p), [p]);
   const valid = sanitizePayload(p);
 
   const addOption = () => {
@@ -46,6 +82,10 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
 
   const create = () => {
     const clean = sanitizePayload(p);
+    if (tpl.headlineRequired && !(p.h ?? '').trim()) {
+      setError(tpl.headlineRequired);
+      return;
+    }
     // a prefilled prompt like "口令：" alone isn't a message yet
     if (clean && tpl.messageRequired && (clean.m ?? '').replace(/^\s*口令[:：]?\s*/, '').trim() === '') {
       setError(tpl.messageRequired);
@@ -256,7 +296,10 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
 }
 
 export function GiftScreen({ retap = 0 }: { retap?: number }) {
-  const [view, setView] = useState<{ kind: 'home' } | { kind: 'edit'; p: GiftPayload } | { kind: 'share'; r: GiftRecord }>({ kind: 'home' });
+  const [view, setView] = useState<{ kind: 'home' } | { kind: 'edit'; p: GiftPayload } | { kind: 'share'; r: GiftRecord }>(() => {
+    const draft = loadDraft();
+    return draft ? { kind: 'edit', p: draft } : { kind: 'home' };
+  });
   // tapping 送卡 again leaves a finished card's share panel for the template list; an unsent
   // card being written is kept as it is
   const [seenRetap, setSeenRetap] = useState(retap);
@@ -285,8 +328,12 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
     return (
       <Editor
         initial={view.p}
-        onCancel={() => setView({ kind: 'home' })}
+        onCancel={() => {
+          saveDraft(null);
+          setView({ kind: 'home' });
+        }}
         onDone={(r) => {
+          saveDraft(null);
           addMadeGift(r);
           sfx.sparkle();
           setView({ kind: 'share', r });

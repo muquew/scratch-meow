@@ -64,9 +64,10 @@ class Fx {
     this.raf = requestAnimationFrame(this.frame);
   }
 
+  /** With reduced motion nothing flies or falls: no confetti, rain, sparkles or arcing coins. */
   private budget(n: number) {
-    const scaled = this.reduced ? Math.ceil(n / 5) : n;
-    return Math.max(0, Math.min(scaled, 600 - this.ps.length));
+    if (this.reduced) return 0;
+    return Math.max(0, Math.min(n, 600 - this.ps.length));
   }
 
   confetti(x: number, y: number, count = 60, spread = 1) {
@@ -120,6 +121,10 @@ class Fx {
 
   /** Coins arcing from a point to a target (e.g. the coin counter). */
   coins(fromX: number, fromY: number, toX: number, toY: number, count = 10, onArrive?: () => void) {
+    if (this.reduced) {
+      onArrive?.(); // nothing flies; the coin sound still plays once
+      return;
+    }
     const n = Math.max(1, this.budget(count));
     for (let i = 0; i < n; i++) {
       const sx = fromX + (Math.random() - 0.5) * 60;

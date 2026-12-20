@@ -7,9 +7,16 @@ import type { GiftPayload } from './codec';
 
 const SESSION_SEED = Math.floor(Math.random() * 2 ** 31);
 
-/** Random-looking option index for a round, stable while the page is open. */
-function drawIndex(round: number, n: number): number {
-  return Math.floor(seeded(SESSION_SEED + round * 7919)() * n);
+/** Seed for a sent card: fixed by its link, so everyone who opens it (sender too) gets the same draw. */
+export function seedFromCode(code: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Random-looking option index for a round: fixed by the link's seed (the editor preview uses a per-page one). */
+function drawIndex(round: number, n: number, seed: number): number {
+  return Math.floor(seeded(seed + round * 7919)() * n);
 }
 
 /** The scratchable surprise card used by the editor preview and the receiver page. */
@@ -19,6 +26,7 @@ export function GiftCard({
   round = 0,
   tapReveal = false,
   pickIndex,
+  seed = SESSION_SEED,
 }: {
   payload: GiftPayload;
   onReveal?(choice: string | null): void;
@@ -27,6 +35,8 @@ export function GiftCard({
   tapReveal?: boolean;
   /** force a particular option (tests / preview); otherwise random per round */
   pickIndex?: number;
+  /** a sent card's seed (from its link): the same link always draws the same answers */
+  seed?: number;
 }) {
   const theme = themeById(payload.th);
   const tpl = templateById(payload.t);
@@ -38,9 +48,10 @@ export function GiftCard({
     setLastKey(coverKey);
     setRevealed(false);
   }
-  // a new draw every round: a per-page-load seed mixed with the round keeps render pure
+  // the draw is a pure function of the link (or the editor's page seed) and the round: reopening a
+  // link can't reroll it, and 再刮一次 (where a template allows it) is the only way to a new answer
   const options = payload.o;
-  const choice = options?.length ? options[(pickIndex ?? drawIndex(round, options.length)) % options.length] : null;
+  const choice = options?.length ? options[(pickIndex ?? drawIndex(round, options.length, seed)) % options.length] : null;
   const painter = useMemo(
     () => foilPainter({ kind: payload.th === 'gold' ? 'gold' : payload.th === 'violet' || payload.th === 'night' ? 'holo' : 'silver', label: payload.c, seed: round + 3 }),
     [payload.c, payload.th, round],

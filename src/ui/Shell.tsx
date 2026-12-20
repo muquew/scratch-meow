@@ -312,8 +312,8 @@ export function Modals() {
             <b>会保留：</b>福气、天赋、成就、图鉴、统计、送出的卡
           </p>
           <p>
-            转运后所有奖金 ×{fmt(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain))}
-            （现在 ×{fmt(1 + fuBonusPer(game) * game.fuTotal)}）
+            转运后所有奖金 ×{(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain)).toFixed(2)}
+            （现在 ×{(1 + fuBonusPer(game) * game.fuTotal).toFixed(2)}）
           </p>
           {game.challenge && (
             <p style={{ color: 'var(--bad)', fontWeight: 800 }}>转运会结束正在进行的挑战「{L.challengeDef(game.challenge).name}」，之后随时可以再开。</p>
@@ -405,7 +405,7 @@ export function Modals() {
             <CoinIcon /> +{fmt(s.payout)}
           </div>
           <div className="breakdown">
-            {s.prize > 0 && <span>{PRIZE_MULTS[s.level]} 倍奖</span>}
+            {s.prize > 0 && <span>票面 {fmt(s.base)}</span>}
             {s.prize > 0 && s.bonus > 1 && <span>加成 ×{s.bonus.toFixed(2)}</span>}
             {s.prize > 0 && s.manual > 1 && <span>手刮 ×{s.manual}</span>}
             {s.kindMult > 1 && <span>{s.kind === 'golden' ? '金卡' : '福袋'} ×{s.kindMult}</span>}

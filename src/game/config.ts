@@ -22,7 +22,8 @@ export const PRIZE_MULTS = [0, 1, 2, 5, 10, 25, 100, 1000] as const;
 export const PRIZE_LEVELS = PRIZE_MULTS.length; // 8
 /** Base chance of each winning level at luck 0. Level 0 takes the remainder. */
 export const BASE_WIN_PROBS = [0, 0.22, 0.12, 0.06, 0.025, 0.008, 0.0015, 0.00008];
-export const LEVEL_NAMES = ['未中奖', '回本', '小奖', '中奖', '好运', '大奖', '巨奖', '头奖'];
+/** Prize level names (the lowest prize is 幸运奖, not '回本': with the player's bonuses it pays far more than the price). */
+export const LEVEL_NAMES = ['未中奖', '幸运奖', '小奖', '中奖', '好运', '大奖', '巨奖', '头奖'];
 
 /** How a card type spreads its prizes (same average return for all three). */
 export type RiskProfile = 'steady' | 'balanced' | 'volatile';
