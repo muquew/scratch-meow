@@ -123,3 +123,19 @@ test('the number card: every number and amount is its own key zone', async ({ pa
   await page.waitForTimeout(500);
   expect(await zones(page)).toHaveLength(8); // 2 lucky numbers + 6 of mine
 });
+
+test('scratching while the card is still sliding in counts too (boxes ignore the entry animation)', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('buy-card').click();
+  // no wait: one continuous back-and-forth stroke straight away, starting off the foil
+  const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
+  await page.mouse.move(wrap.x - 5, wrap.y + 10);
+  await page.mouse.down();
+  for (let i = 0; i <= 24; i++) {
+    const y = wrap.y + 10 + (i * (wrap.height - 20)) / 24;
+    await page.mouse.move(i % 2 ? wrap.x - 4 : wrap.x + wrap.width + 4, y, { steps: 3 });
+  }
+  await page.mouse.up();
+  await expect(page.getByTestId('result')).toBeVisible();
+});

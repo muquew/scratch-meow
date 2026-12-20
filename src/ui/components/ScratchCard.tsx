@@ -33,20 +33,41 @@ interface Props {
 /** Judgement boxes are a little smaller than what is drawn: fonts pad every glyph with blank space. */
 const ZONE_INSET = 0.06;
 
+/**
+ * Layout position of `el` inside `wrap`'s padding box, from offsetLeft/offsetTop — immune to CSS
+ * transforms, so a card still sliding/tilting in (entry animation) is measured exactly.
+ */
+function layoutBox(el: HTMLElement, wrap: HTMLElement): { x: number; y: number; w: number; h: number } | null {
+  let x = 0;
+  let y = 0;
+  let node: HTMLElement | null = el;
+  while (node && node !== wrap) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+    const parent = node.offsetParent as HTMLElement | null;
+    if (parent && parent !== wrap) {
+      x += parent.clientLeft;
+      y += parent.clientTop;
+    }
+    node = parent;
+  }
+  return node === wrap ? { x, y, w: el.offsetWidth, h: el.offsetHeight } : null;
+}
+
 function measureZones(wrap: HTMLElement): Zone[] {
-  const box = wrap.getBoundingClientRect();
-  const scale = wrap.offsetWidth ? box.width / wrap.offsetWidth : 1;
-  return [...wrap.querySelectorAll<HTMLElement>('[data-zone]')].map((el) => {
-    const r = el.getBoundingClientRect();
-    const w = r.width / scale;
-    const h = r.height / scale;
-    return {
-      x: (r.left - box.left) / scale - wrap.clientLeft + w * ZONE_INSET,
-      y: (r.top - box.top) / scale - wrap.clientTop + h * ZONE_INSET,
-      w: w * (1 - 2 * ZONE_INSET),
-      h: h * (1 - 2 * ZONE_INSET),
-    };
-  });
+  const zones: Zone[] = [];
+  for (const el of wrap.querySelectorAll<HTMLElement>('[data-zone]')) {
+    let b = layoutBox(el, wrap);
+    if (!b) {
+      // unusual nesting: fall back to on-screen boxes, scaled back to layout size
+      const box = wrap.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const scale = wrap.offsetWidth ? box.width / wrap.offsetWidth : 1;
+      b = { x: (r.left - box.left) / scale - wrap.clientLeft, y: (r.top - box.top) / scale - wrap.clientTop, w: r.width / scale, h: r.height / scale };
+    }
+    zones.push({ x: b.x + b.w * ZONE_INSET, y: b.y + b.h * ZONE_INSET, w: b.w * (1 - 2 * ZONE_INSET), h: b.h * (1 - 2 * ZONE_INSET) });
+  }
+  return zones;
 }
 
 /**
