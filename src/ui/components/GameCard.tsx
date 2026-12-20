@@ -189,10 +189,11 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
   const [paper, accent, onAccent] = def.colors;
   const style = { '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties;
   const kindLabel = card.kind === 'golden' ? '金卡' : card.kind === 'daily' ? '福袋' : card.kind === 'free' ? '免费' : null;
-  const playRef = useRef<HTMLDivElement>(null);
+  // the whole card catches strokes: a finger may land on the frame or legend and slide onto the foil
+  const cardRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className={`gcard ${card.kind} ${enter ? 'enter' : ''}`} style={style} data-testid="game-card" data-tier={card.tier} data-level={card.level}>
+    <div className={`gcard ${card.kind} ${enter ? 'enter' : ''}`} style={style} data-testid="game-card" data-tier={card.tier} data-level={card.level} ref={cardRef}>
       {kindLabel && <div className="gcard-kind">{kindLabel}</div>}
       <div className="gcard-head">
         <span style={{ fontSize: 30, lineHeight: 1 }}>{def.symbols[7]}</span>
@@ -208,10 +209,10 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
         )}
       </div>
       <Legend tier={card.tier} unit={card.unit} />
-      <div className="play" ref={playRef}>
+      <div className="play">
         <ScratchCard
           key={card.uid}
-          touchTarget={playRef}
+          touchTarget={cardRef}
           painter={painter}
           brushFraction={brushFraction}
           threshold={threshold}

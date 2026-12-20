@@ -39,6 +39,8 @@ export interface ScratchConfig {
 export type CoverPainter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const MAX_DPR = 2;
+/** A finger must travel this far (CSS px) before it scratches: a tap, or a trembling still finger, erases nothing. */
+const TAP_SLOP = 6;
 /** Safety net only: a surface scratched almost entirely opens even if a zone was mis-measured. */
 const SAFETY_AREA = 0.97;
 
@@ -51,7 +53,8 @@ export class ScratchSurface {
   /** key zones, normalised to 0..1 of the surface so they survive resizes */
   private zonesN: Zone[] = [];
   private zoneOpen: boolean[] = [];
-  private pointers = new Map<number, { x: number; y: number; t: number }>();
+  /** active pointers; `rubbing` turns true once the pointer has moved beyond TAP_SLOP */
+  private pointers = new Map<number, { x: number; y: number; t: number; rubbing: boolean }>();
   private segments: number[] = []; // normalised x0,y0,x1,y1 quads, replayed on resize
   private started = false;
   private done = false;
@@ -193,26 +196,30 @@ export class ScratchSurface {
     this.rect = this.canvas.getBoundingClientRect();
     const p = this.local(e);
     if (this.pointers.size === 0) this.cfg.onStrokeStart?.();
-    this.pointers.set(e.pointerId, { x: p.x, y: p.y, t: e.timeStamp });
-    if (!this.started) {
-      this.started = true;
-      this.cfg.onFirstScratch?.();
-    }
-    this.erase(p.x, p.y, p.x + 0.01, p.y, true);
-    this.cfg.onStroke?.({ clientX: e.clientX, clientY: e.clientY, speed: 0 });
+    // touching alone scratches nothing: erasing starts once the finger actually rubs (see onMove)
+    this.pointers.set(e.pointerId, { x: p.x, y: p.y, t: e.timeStamp, rubbing: false });
   };
 
   private onMove = (e: PointerEvent) => {
     const last = this.pointers.get(e.pointerId);
     if (!last || this.done) return;
     e.preventDefault();
+    if (!last.rubbing) {
+      const p = this.local(e);
+      if (Math.hypot(p.x - last.x, p.y - last.y) < TAP_SLOP) return; // still just a touch
+      last.rubbing = true;
+      if (!this.started) {
+        this.started = true;
+        this.cfg.onFirstScratch?.();
+      }
+    }
     const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
     const list = events.length ? events : [e];
     let prev = last;
     for (const ev of list) {
       const p = this.local(ev);
       this.erase(prev.x, prev.y, p.x, p.y, true);
-      prev = { x: p.x, y: p.y, t: ev.timeStamp };
+      prev = { x: p.x, y: p.y, t: ev.timeStamp, rubbing: true };
       if (this.done) return;
     }
     const dt = Math.max(1, e.timeStamp - last.t);

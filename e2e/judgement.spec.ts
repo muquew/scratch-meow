@@ -130,12 +130,56 @@ test('scratching while the card is still sliding in counts too (boxes ignore the
   await page.getByTestId('buy-card').click();
   // no wait: one continuous back-and-forth stroke straight away, starting off the foil
   const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
-  await page.mouse.move(wrap.x - 5, wrap.y + 10);
+  // the card is still moving: the scribble overshoots above and below so it covers it wherever it lands
+  const top = wrap.y - 60;
+  const bottom = wrap.y + wrap.height + 60;
+  await page.mouse.move(wrap.x - 5, top);
   await page.mouse.down();
-  for (let i = 0; i <= 24; i++) {
-    const y = wrap.y + 10 + (i * (wrap.height - 20)) / 24;
+  for (let i = 0; i <= 36; i++) {
+    const y = top + (i * (bottom - top)) / 36;
     await page.mouse.move(i % 2 ? wrap.x - 4 : wrap.x + wrap.width + 4, y, { steps: 3 });
   }
   await page.mouse.up();
   await expect(page.getByTestId('result')).toBeVisible();
+});
+
+test('tapping never scratches — only rubbing does', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('buy-card').click();
+  await page.waitForTimeout(600);
+  const canvas = page.locator('[data-testid=game-card] canvas.cover');
+  const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
+  const cleared = () =>
+    canvas.evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
+      return n;
+    });
+  const before = await cleared();
+  // sixty taps all over the card, plus press-and-hold with a trembling finger
+  for (let i = 0; i < 60; i++) {
+    const x = wrap.x + 10 + ((i * 37) % 100) / 100 * (wrap.width - 20);
+    const y = wrap.y + 10 + ((i * 53) % 100) / 100 * (wrap.height - 20);
+    await page.mouse.click(x, y);
+  }
+  for (const [x, y] of [[wrap.x + 60, wrap.y + 60], [wrap.x + wrap.width / 2, wrap.y + wrap.height / 2]]) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 3, y + 2, { steps: 4 });
+    await page.mouse.move(x - 2, y - 3, { steps: 4 });
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+  }
+  await page.waitForTimeout(300);
+  expect(await cleared()).toBe(before); // not a single pixel of foil gone
+  expect(await store<boolean>(page, '(s) => s.getState().game.current.revealed')).toBe(false);
+
+  // one rub across the card does erase
+  await page.mouse.move(wrap.x + 20, wrap.y + wrap.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(wrap.x + wrap.width - 20, wrap.y + wrap.height / 2, { steps: 8 });
+  await page.mouse.up();
+  expect(await cleared()).toBeGreaterThan(before);
 });

@@ -39,6 +39,16 @@ export async function dismissTutorial(page: Page) {
  * events through CDP (so touch-action / scrolling behaviour is exercised); otherwise the mouse.
  */
 export async function scratch(page: Page, selector: string, rows = 9, touch = true) {
+  // aim like a person would: at the card where it ends up, not mid slide-in
+  await page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      // only the card's own, finite animations (its slide-in) — never looping ones like the hint
+      const card = el.closest('.gcard, .giftcard') ?? el;
+      const finite = card.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity);
+      return Promise.all(finite.map((a) => a.finished.catch(() => {})));
+    });
   const box = await page.locator(selector).first().boundingBox();
   if (!box) throw new Error('nothing to scratch');
   const isTouch = touch && (await page.evaluate(() => 'ontouchstart' in window));
