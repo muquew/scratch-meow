@@ -109,6 +109,12 @@ assets/        图标与启动图源文件（icon.svg）
 
 ## 发布到各平台
 
+### 自动化（GitHub Actions）
+
+推送到 `main` 后，`.github/workflows/ci.yml` 会依次：类型检查 → 单元测试 → 端到端测试 → 构建网页并发布到 **GitHub Pages** → 编译安卓调试包（在 Actions 页面该次运行的 Artifacts 里下载 `guaguamiao-debug-apk`）。Pages 的地址会自动写进构建配置，所以网页和安卓包发出的送卡链接都能直接打开。
+
+首次使用需在仓库 Settings › Pages 把 Source 设为 **GitHub Actions**。免费账号只有公开仓库能开 Pages。
+
 ### 网页 / PWA
 
 `npm run build` 后把 `dist/` 放到任意静态托管（GitHub Pages、Cloudflare Pages、Vercel、Nginx…），子路径也可以。HTTPS 下会注册 Service Worker，第二次打开起可离线玩，手机浏览器可「添加到主屏幕」。
