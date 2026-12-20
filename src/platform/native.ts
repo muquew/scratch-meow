@@ -1,0 +1,200 @@
+/**
+ * Thin platform layer: one API for web, Android and iOS. Capacitor plugins are used when
+ * running inside the native shell; browsers get the closest web equivalent.
+ */
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Share } from '@capacitor/share';
+import { Clipboard } from '@capacitor/clipboard';
+import { App } from '@capacitor/app';
+
+export const isNative = Capacitor.isNativePlatform();
+export const platform = Capacitor.getPlatform(); // 'web' | 'android' | 'ios'
+
+/* ---------------- storage ---------------- */
+
+export async function storageGet(key: string): Promise<string | null> {
+  if (isNative) return (await Preferences.get({ key })).value;
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export async function storageSet(key: string, value: string): Promise<void> {
+  if (isNative) {
+    await Preferences.set({ key, value });
+    return;
+  }
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* storage full or blocked (private mode) — the game keeps running in memory */
+  }
+}
+
+export async function storageRemove(key: string): Promise<void> {
+  if (isNative) await Preferences.remove({ key });
+  else
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+}
+
+/* ---------------- haptics ---------------- */
+
+let hapticsEnabled = true;
+export function setHapticsEnabled(on: boolean) {
+  hapticsEnabled = on;
+}
+
+const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
+
+/** Selection ticks need a session on native (the plugin ignores ticks outside one). */
+export function hapticStrokeStart() {
+  if (hapticsEnabled && isNative) void Haptics.selectionStart().catch(() => {});
+}
+
+export function hapticStrokeEnd() {
+  if (isNative) void Haptics.selectionEnd().catch(() => {});
+}
+
+export function hapticTick() {
+  if (!hapticsEnabled) return;
+  if (isNative) void Haptics.selectionChanged().catch(() => {});
+  else if (canVibrate) navigator.vibrate(4);
+}
+
+export function hapticImpact(strength: 'light' | 'medium' | 'heavy' = 'light') {
+  if (!hapticsEnabled) return;
+  if (isNative) {
+    const style = strength === 'heavy' ? ImpactStyle.Heavy : strength === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light;
+    void Haptics.impact({ style }).catch(() => {});
+  } else if (canVibrate) navigator.vibrate(strength === 'heavy' ? 30 : strength === 'medium' ? 18 : 8);
+}
+
+export function hapticSuccess(big = false) {
+  if (!hapticsEnabled) return;
+  if (isNative) void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+  else if (canVibrate) navigator.vibrate(big ? [20, 40, 20, 40, 60] : [12, 30, 12]);
+}
+
+/* ---------------- share & clipboard ---------------- */
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (isNative) {
+      await Clipboard.write({ string: text });
+      return true;
+    }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through to the legacy path */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function readClipboard(): Promise<string> {
+  try {
+    if (isNative) return (await Clipboard.read()).value ?? '';
+    return (await navigator.clipboard?.readText?.()) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
+
+/** System share sheet when available, otherwise copy to clipboard. */
+export async function shareText(opts: { title: string; text: string; url?: string }): Promise<ShareOutcome> {
+  const full = opts.url ? `${opts.text}\n${opts.url}` : opts.text;
+  try {
+    if (isNative) {
+      await Share.share({ title: opts.title, text: opts.text, url: opts.url, dialogTitle: opts.title });
+      return 'shared';
+    }
+    if (typeof navigator.share === 'function') {
+      await navigator.share({ title: opts.title, text: opts.text, url: opts.url });
+      return 'shared';
+    }
+  } catch (e) {
+    if (e instanceof Error && /abort|cancel/i.test(e.name + e.message)) return 'cancelled';
+  }
+  return (await copyText(full)) ? 'copied' : 'failed';
+}
+
+/* ---------------- app lifecycle & deep links ---------------- */
+
+/** Calls `cb(false)` when the app goes to the background and `cb(true)` when it returns. */
+export function onAppActiveChange(cb: (active: boolean) => void): () => void {
+  const onVis = () => cb(document.visibilityState === 'visible');
+  document.addEventListener('visibilitychange', onVis);
+  const onHide = () => cb(false);
+  window.addEventListener('pagehide', onHide);
+  let remove: (() => void) | undefined;
+  if (isNative) {
+    void App.addListener('appStateChange', ({ isActive }) => cb(isActive)).then((h) => (remove = () => void h.remove()));
+  }
+  return () => {
+    document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('pagehide', onHide);
+    remove?.();
+  };
+}
+
+/** Native deep links: guaguamiao://g/<code> opens a gift card. */
+export function onDeepLink(cb: (url: string) => void): void {
+  if (!isNative) return;
+  const LAST = 'guaguamiao.launchUrl';
+  void App.addListener('appUrlOpen', ({ url }) => {
+    void storageSet(LAST, url);
+    cb(url);
+  });
+  // Android can hand back the original launch intent when the activity is recreated;
+  // only act on a launch link we haven't handled before.
+  void App.getLaunchUrl().then(async (r) => {
+    if (!r?.url || (await storageGet(LAST)) === r.url) return;
+    await storageSet(LAST, r.url);
+    cb(r.url);
+  });
+}
+
+/** All stored keys that start with a prefix. */
+export async function storageKeys(prefix: string): Promise<string[]> {
+  if (isNative) return (await Preferences.keys()).keys.filter((k) => k.startsWith(prefix));
+  try {
+    return Object.keys(localStorage).filter((k) => k.startsWith(prefix));
+  } catch {
+    return [];
+  }
+}
+
+/** Android hardware back button. Return true from the handler if it consumed the press. */
+export function onBackButton(handler: () => boolean): void {
+  if (!isNative) return;
+  void App.addListener('backButton', () => {
+    if (!handler()) void App.minimizeApp();
+  });
+}
+
+export const APP_SCHEME = 'guaguamiao';

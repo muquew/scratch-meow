@@ -1,0 +1,91 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { useStore } from '../game/store';
+import { fx } from '../engine/fx';
+import { sfx } from '../engine/audio';
+import { hapticSuccess } from '../platform/native';
+import { Icon } from '../ui/components/Icon';
+import { GiftCard } from './GiftCard';
+import { decodeGift } from './codec';
+import { templateById, themeById } from './templates';
+
+/** Full-screen page a recipient sees when opening a gift link. Works without any game progress. */
+export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift' | 'scratch'): void }) {
+  const payload = decodeGift(code);
+  const addReceived = useStore((s) => s.addReceivedGift);
+  const tapReveal = useStore((s) => s.settings.tapReveal);
+  const made = useStore((s) => s.gifts.made.some((g) => g.code === code));
+  const [round, setRound] = useState(0);
+  const [result, setResult] = useState<string | null | undefined>(undefined);
+  // buttons that appear after a reveal ignore taps for a moment: the finger may still be scratching
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (result === undefined) return setArmed(false);
+    const t = setTimeout(() => setArmed(true), 700);
+    return () => clearTimeout(t);
+  }, [result]);
+
+  useEffect(() => {
+    document.title = payload ? '你收到一张刮刮卡 · 刮刮喵' : '刮刮喵';
+    return () => {
+      document.title = '刮刮喵';
+    };
+  }, [payload]);
+
+  if (!payload) {
+    return (
+      <div className="receiver" style={{ '--gift-bg': themeById('sunset').bg } as CSSProperties}>
+        <div className="to">这张卡好像坏掉了</div>
+        <div className="sub">链接可能没复制完整。请让对方重新发一次。</div>
+        <div className="actions">
+          <button className="btn big primary block" onClick={() => onExit('scratch')}>
+            去玩刮刮喵
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const theme = themeById(payload.th);
+  const tpl = templateById(payload.t);
+
+  const onReveal = (choice: string | null) => {
+    setResult(choice);
+    sfx.win(4);
+    hapticSuccess(true);
+    const el = document.querySelector('[data-testid="gift-card"]')?.getBoundingClientRect();
+    if (el) fx.confetti(el.left + el.width / 2, el.top + el.height / 2, 90, 1.3);
+    fx.rain(80);
+    if (!made) addReceived({ id: code, createdAt: Date.now(), code, payload, openedAt: Date.now() });
+  };
+
+  return (
+    <div className="receiver" style={{ '--gift-bg': theme.bg } as CSSProperties} data-testid="receiver">
+      <div className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</div>
+      <div className="sub">{tpl.mode === 'random' ? '刮开看看老天怎么说' : '用手指把银色涂层刮开'}</div>
+      <GiftCard payload={payload} round={round} onReveal={onReveal} tapReveal={tapReveal} />
+      <div className="actions">
+        {result !== undefined && tpl.mode === 'random' && (
+          <button
+            className="btn big primary block"
+            disabled={!armed}
+            onClick={() => {
+              setRound((r) => r + 1);
+              setResult(undefined);
+            }}
+          >
+            <Icon name="refresh" /> 不服，再刮一次
+          </button>
+        )}
+        {result !== undefined && (
+          <button className="btn big block" disabled={!armed} onClick={() => onExit('gift')} data-testid="make-own">
+            <Icon name="gift" /> 我也做一张送人
+          </button>
+        )}
+        <button className="btn block" onClick={() => onExit('scratch')} style={{ background: 'rgba(255,255,255,.85)' }}>
+          <Icon name="cat" /> 玩「刮刮喵」刮卡小游戏
+        </button>
+      </div>
+      <div className="brand">刮刮喵 · 卡片内容只存在链接里</div>
+    </div>
+  );
+}

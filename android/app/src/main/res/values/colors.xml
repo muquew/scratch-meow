@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- shop-front red behind the status and navigation bars -->
+    <color name="brand_red">#B92F25</color>
+</resources>

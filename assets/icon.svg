@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F0563F"/>
+      <stop offset="1" stop-color="#B92F25"/>
+    </linearGradient>
+    <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B9C0CA"/>
+      <stop offset="0.35" stop-color="#EEF1F5"/>
+      <stop offset="0.6" stop-color="#C4CAD3"/>
+      <stop offset="1" stop-color="#F2F4F7"/>
+    </linearGradient>
+    <radialGradient id="coin" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFF3B8"/>
+      <stop offset="0.55" stop-color="#FFC83D"/>
+      <stop offset="1" stop-color="#E09B00"/>
+    </radialGradient>
+    <clipPath id="cardclip"><rect x="232" y="170" width="560" height="420" rx="44"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g fill="#fff" opacity="0.08">
+    <circle cx="120" cy="140" r="16"/><circle cx="900" cy="120" r="12"/><circle cx="860" cy="880" r="18"/><circle cx="150" cy="860" r="12"/>
+  </g>
+  <!-- card -->
+  <g transform="rotate(-8 512 380)">
+    <rect x="232" y="182" width="560" height="420" rx="44" fill="#2B1A14"/>
+    <rect x="232" y="170" width="560" height="420" rx="44" fill="#FFF1DE" stroke="#2B1A14" stroke-width="22"/>
+    <g clip-path="url(#cardclip)">
+      <rect x="280" y="215" width="464" height="330" rx="26" fill="url(#foil)"/>
+      <!-- scratched swipe revealing gold -->
+      <path d="M300 470 C 420 380, 560 330, 730 250 L 744 330 C 600 400, 470 450, 320 530 Z" fill="#FFE59A"/>
+      <circle cx="560" cy="380" r="64" fill="url(#coin)" stroke="#7A4B00" stroke-width="12"/>
+      <text x="560" y="408" text-anchor="middle" font-size="78" font-weight="900" fill="#7A3A00" font-family="'Noto Sans CJK SC','Noto Sans SC','PingFang SC',sans-serif">福</text>
+    </g>
+  </g>
+  <!-- cat -->
+  <g transform="translate(512 760)">
+    <path d="M-250 -40 L-210 -250 L-90 -150 Z" fill="#F6A04D" stroke="#2B1A14" stroke-width="22" stroke-linejoin="round"/>
+    <path d="M250 -40 L210 -250 L90 -150 Z" fill="#F6A04D" stroke="#2B1A14" stroke-width="22" stroke-linejoin="round"/>
+    <path d="M-200 -90 L-190 -200 L-120 -145 Z" fill="#FFB3C1"/>
+    <path d="M200 -90 L190 -200 L120 -145 Z" fill="#FFB3C1"/>
+    <ellipse cx="0" cy="40" rx="290" ry="230" fill="#F6A04D" stroke="#2B1A14" stroke-width="22"/>
+    <g stroke="#E07B24" stroke-width="26" stroke-linecap="round">
+      <path d="M0 -175 v70 M-60 -165 l14 58 M60 -165 l-14 58"/>
+    </g>
+    <ellipse cx="-105" cy="20" rx="42" ry="50" fill="#3B7D3A" stroke="#2B1A14" stroke-width="14"/>
+    <ellipse cx="105" cy="20" rx="42" ry="50" fill="#3B7D3A" stroke="#2B1A14" stroke-width="14"/>
+    <ellipse cx="-105" cy="26" rx="15" ry="34" fill="#2B1A14"/>
+    <ellipse cx="105" cy="26" rx="15" ry="34" fill="#2B1A14"/>
+    <circle cx="-90" cy="0" r="12" fill="#fff"/><circle cx="120" cy="0" r="12" fill="#fff"/>
+    <path d="M-26 88 h52 l-26 26 Z" fill="#FF8FA3" stroke="#2B1A14" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M0 114 q-18 30 -42 14 M0 114 q18 30 42 14" fill="none" stroke="#2B1A14" stroke-width="14" stroke-linecap="round"/>
+    <ellipse cx="-170" cy="100" rx="34" ry="20" fill="#FF8FA3" opacity="0.5"/>
+    <ellipse cx="170" cy="100" rx="34" ry="20" fill="#FF8FA3" opacity="0.5"/>
+  </g>
+</svg>

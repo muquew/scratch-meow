@@ -1,0 +1,470 @@
+import { create } from 'zustand';
+import { immer } from 'zustand/middleware/immer';
+import { ACHIEVEMENTS, TIERS, type TalentId, type UpgradeId } from './config';
+import { bus, type RevealSummary } from './bus';
+import { maxAffordableCats, tierDef, totalIncome } from './economy';
+import { formatNumber } from './format';
+import * as L from './logic';
+import { defaultRng } from './rng';
+import { initialState, type GameState } from './state';
+import { defaultSettings, type GiftBook, type SaveFile, type Settings } from './save';
+import type { GiftRecord } from '../gift/codec';
+
+export type Tab = 'scratch' | 'cats' | 'upgrades' | 'gift' | 'me';
+
+export interface Toast {
+  id: number;
+  icon: string;
+  title: string;
+  body?: string;
+  tone: 'gold' | 'info' | 'good';
+}
+
+export type Modal =
+  | { kind: 'offline'; report: L.OfflineReport }
+  | { kind: 'prestige' }
+  | { kind: 'reward'; reward: L.EventReward }
+  | { kind: 'bigwin'; summary: RevealSummary }
+  | { kind: 'export' }
+  | { kind: 'import' }
+  | { kind: 'reset' }
+  | { kind: 'about' }
+  | { kind: 'tutorial' };
+
+export interface UiState {
+  tab: Tab;
+  toasts: Toast[];
+  modal: Modal | null;
+  /** modals waiting their turn (one dialog at a time) */
+  queue: Modal[];
+  /** while a gift card is open, game dialogs wait until the player leaves it */
+  holdModals: boolean;
+  /** another tab/window saved newer progress; this one stops saving */
+  stale: boolean;
+  lastReveal: RevealSummary | null;
+  /** achievements the player has looked at (for the red dot) */
+  seenAchievements: number;
+  ready: boolean;
+}
+
+export interface Store {
+  game: GameState;
+  settings: Settings;
+  gifts: GiftBook;
+  ui: UiState;
+
+  load(save: SaveFile, now: number): void;
+  setTab(tab: Tab): void;
+  buyCard(tier?: number): boolean;
+  takeFreeCard(): boolean;
+  reveal(): RevealSummary | null;
+  selectPending(uid: string): void;
+  claimDaily(): void;
+  setManualTier(tier: number): void;
+  buyCats(tier: number, count?: number): number;
+  unlockTier(tier: number): void;
+  buyUpgrade(id: UpgradeId): void;
+  buyTalent(id: TalentId): void;
+  prestige(): number;
+  catchEvent(): void;
+  tick(now: number): void;
+  applyOffline(now: number): void;
+  setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
+  toast(t: Omit<Toast, 'id'>): void;
+  dismissToast(id: number): void;
+  openModal(m: Modal): void;
+  closeModal(): void;
+  setHoldModals(hold: boolean): void;
+  setStale(): void;
+  markHint(key: string): void;
+  markAchievementsSeen(): void;
+  addMadeGift(r: GiftRecord): void;
+  deleteMadeGift(id: string): void;
+  addReceivedGift(r: GiftRecord): void;
+  replaceAll(save: SaveFile): void;
+  resetAll(): void;
+  snapshot(): SaveFile;
+}
+
+let toastSeq = 0;
+let lastTick = 0;
+let lastCatToast = 0;
+/** Cats' wins only interrupt you when they matter: worth at least this many seconds of income… */
+const CAT_TOAST_MIN_SECONDS = 60;
+/** …and no more often than this (jackpots always show). */
+const CAT_TOAST_GAP_MS = 30_000;
+
+function handleGameEvents(
+  events: L.GameEvent[],
+  push: (t: Omit<Toast, 'id'>) => void,
+  fmt: (n: number) => string,
+  income: () => number = () => 0,
+) {
+  for (const e of events) {
+    switch (e.type) {
+      case 'achievement': {
+        const a = ACHIEVEMENTS.find((x) => x.id === e.id);
+        if (a) push({ icon: a.icon, title: `成就达成：${a.name}`, body: `${a.desc} · 奖金永久 +2%`, tone: 'gold' });
+        bus.emit({ type: 'achievement', id: e.id });
+        break;
+      }
+      case 'collection': {
+        const def = tierDef(e.tier);
+        push({ icon: '📖', title: `集齐「${def.name}」全部奖级`, body: '这种卡的奖金永久 ×1.5', tone: 'gold' });
+        bus.emit({ type: 'collection', tier: e.tier });
+        break;
+      }
+      case 'milestone': {
+        const def = tierDef(e.tier);
+        push({ icon: '⚡', title: `${def.cat.breed}团队壮大到 ${e.cats} 只`, body: `「${def.name}」柜台速度 ×2`, tone: 'good' });
+        bus.emit({ type: 'milestone', tier: e.tier, cats: e.cats });
+        break;
+      }
+      case 'bigwin': {
+        const now = Date.now();
+        const worth = e.amount / Math.max(1e-9, income());
+        const notable = e.level >= 7 ? worth >= 10 : worth >= CAT_TOAST_MIN_SECONDS && now - lastCatToast > CAT_TOAST_GAP_MS;
+        if (e.by === 'cat' && notable) {
+          lastCatToast = now;
+          const def = tierDef(e.tier);
+          push({
+            icon: e.level >= 7 ? '👑' : '🎉',
+            title: `${def.cat.breed}刮中${e.level >= 7 ? '头奖' : '巨奖'}！`,
+            body: `「${def.name}」+${fmt(e.amount)}`,
+            tone: 'gold',
+          });
+        }
+        bus.emit({ type: 'bigwin', tier: e.tier, level: e.level, amount: e.amount, by: e.by });
+        break;
+      }
+    }
+  }
+}
+
+function summarize(r: L.RevealResult): RevealSummary {
+  return {
+    uid: r.card.uid,
+    tier: r.card.tier,
+    kind: r.card.kind,
+    level: r.card.level,
+    units: r.card.units,
+    base: r.base,
+    prize: r.prize,
+    cheer: r.cheer,
+    manual: r.manual,
+    combo: r.combo,
+    comboMult: r.comboMult,
+    kindMult: r.kindMult,
+    payout: r.payout,
+  };
+}
+
+export const useStore = create<Store>()(
+  immer((set, get) => {
+    const fmt = (n: number) => formatNumber(n, get().settings.numberFormat);
+    const push = (t: Omit<Toast, 'id'>) => get().toast(t);
+    /** Run a logic action on an immer draft. Results are copied out while the draft is still
+     *  alive, since drafts are revoked once `set` returns. */
+    const mutate = <T>(fn: (g: GameState) => T): T => {
+      let out!: T;
+      set((s) => {
+        const r = fn(s.game as GameState);
+        out = r !== null && typeof r === 'object' ? (JSON.parse(JSON.stringify(r)) as T) : r;
+      });
+      return out;
+    };
+
+    return {
+      game: initialState(Date.now()),
+      settings: defaultSettings(),
+      gifts: { made: [], received: [] },
+      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, lastReveal: null, seenAchievements: 0, ready: false },
+
+      load(save, now) {
+        set((s) => {
+          s.game = save.game;
+          s.settings = save.settings;
+          s.gifts = save.gifts;
+          s.ui.seenAchievements = Object.keys(save.game.achievements).length;
+          s.ui.ready = true;
+        });
+        lastTick = now;
+      },
+
+      setTab(tab) {
+        set((s) => {
+          s.ui.tab = tab;
+        });
+      },
+
+      buyCard(tier) {
+        const t = tier ?? get().game.manualTier;
+        const card = mutate((g) => L.buyCard(g, t, defaultRng));
+        if (card) {
+          set((s) => {
+            s.ui.lastReveal = null;
+          });
+          bus.emit({ type: 'purchase', what: 'card' });
+        } else bus.emit({ type: 'denied' });
+        return !!card;
+      },
+
+      takeFreeCard() {
+        const card = mutate((g) => L.takeFreeCard(g, defaultRng, Date.now()));
+        if (card) {
+          set((s) => {
+            s.ui.lastReveal = null;
+          });
+        }
+        return !!card;
+      },
+
+      reveal() {
+        const r = mutate((g) => L.revealCurrent(g, Date.now()));
+        if (!r) return null;
+        const summary = summarize(r);
+        set((s) => {
+          s.ui.lastReveal = summary;
+        });
+        bus.emit({ type: 'reveal', summary });
+        handleGameEvents(r.events, push, fmt);
+        if (summary.level >= 5 || summary.kind === 'golden' || summary.kind === 'daily') {
+          // let the card's own reveal animation play first
+          setTimeout(() => {
+            if (!get().ui.modal) get().openModal({ kind: 'bigwin', summary });
+          }, 900);
+        }
+        return summary;
+      },
+
+      selectPending(uid) {
+        mutate((g) => L.selectPending(g, uid));
+        set((s) => {
+          s.ui.lastReveal = null;
+          s.ui.tab = 'scratch';
+        });
+      },
+
+      claimDaily() {
+        const card = mutate((g) => L.claimDaily(g, Date.now(), defaultRng));
+        if (card) {
+          bus.emit({ type: 'daily' });
+          push({ icon: '📅', title: '每日福袋已放进待刮区', body: `一张必中的「${tierDef(card.tier).name}」，奖金 ×3`, tone: 'good' });
+        }
+      },
+
+      setManualTier(tier) {
+        mutate((g) => {
+          if (g.tiers[tier - 1]?.unlocked) g.manualTier = tier;
+        });
+      },
+
+      buyCats(tier, count) {
+        const g0 = get().game;
+        const mode = get().settings.buyMode;
+        const n = count ?? (mode === 'max' ? maxAffordableCats(tier, g0.tiers[tier - 1].cats, g0.coins) : mode);
+        if (n <= 0) {
+          bus.emit({ type: 'denied' });
+          return 0;
+        }
+        const before = g0.tiers[tier - 1].cats;
+        const events = mutate((g) => L.buyCats(g, tier, n));
+        const bought = get().game.tiers[tier - 1].cats - before;
+        if (bought > 0) bus.emit({ type: 'purchase', what: 'cat' });
+        else bus.emit({ type: 'denied' });
+        handleGameEvents(events, push, fmt);
+        return bought;
+      },
+
+      unlockTier(tier) {
+        const wasUnlocked = get().game.tiers[tier - 1].unlocked;
+        const events = mutate((g) => L.unlockTier(g, tier));
+        if (!wasUnlocked && get().game.tiers[tier - 1].unlocked) {
+          const def = tierDef(tier);
+          bus.emit({ type: 'purchase', what: 'unlock' });
+          push({ icon: def.symbols[7], title: `新卡上架：「${def.name}」`, body: def.slogan, tone: 'good' });
+          mutate((g) => {
+            g.manualTier = tier;
+          });
+        }
+        handleGameEvents(events, push, fmt);
+      },
+
+      buyUpgrade(id) {
+        const ok = mutate((g) => L.buyUpgrade(g, id));
+        bus.emit(ok ? { type: 'purchase', what: 'upgrade' } : { type: 'denied' });
+      },
+
+      buyTalent(id) {
+        const ok = mutate((g) => L.buyTalent(g, id));
+        bus.emit(ok ? { type: 'purchase', what: 'talent' } : { type: 'denied' });
+        if (ok) {
+          const def = L.talentDef(id);
+          push({ icon: def.icon, title: `天赋「${def.name}」已点亮`, body: def.desc, tone: 'gold' });
+        }
+      },
+
+      prestige() {
+        const gain = mutate((g) => L.prestige(g, Date.now()));
+        if (gain > 0) {
+          set((s) => {
+            s.ui.lastReveal = null;
+            s.ui.tab = 'scratch';
+          });
+          bus.emit({ type: 'prestige', gain });
+        }
+        return gain;
+      },
+
+      catchEvent() {
+        const reward = mutate((g) => L.catchEvent(g, Date.now(), defaultRng));
+        if (reward) {
+          bus.emit({ type: 'event', reward });
+          get().openModal({ kind: 'reward', reward });
+        }
+      },
+
+      tick(now) {
+        const dt = lastTick ? now - lastTick : 0;
+        lastTick = now;
+        if (dt <= 0) return;
+        if (dt > 60_000) {
+          get().applyOffline(now);
+          return;
+        }
+        const events = mutate((g) => [...L.tick(g, dt, now, defaultRng), ...L.checkAchievements(g, now)]);
+        if (events.length) handleGameEvents(events, push, fmt, () => totalIncome(get().game, now, false));
+      },
+
+      applyOffline(now) {
+        const report = mutate((g) => L.applyOffline(g, now, defaultRng));
+        lastTick = now;
+        if (report && report.earned > 0) get().openModal({ kind: 'offline', report });
+      },
+
+      setSetting(key, value) {
+        set((s) => {
+          (s.settings as Settings)[key] = value;
+        });
+      },
+
+      toast(t) {
+        const id = ++toastSeq;
+        set((s) => {
+          s.ui.toasts.push({ ...t, id });
+          if (s.ui.toasts.length > 4) s.ui.toasts.shift();
+        });
+        setTimeout(() => get().dismissToast(id), 3000);
+      },
+
+      dismissToast(id) {
+        set((s) => {
+          s.ui.toasts = s.ui.toasts.filter((x) => x.id !== id);
+        });
+      },
+
+      openModal(m) {
+        set((s) => {
+          if (s.ui.holdModals || s.ui.modal) {
+            if (s.ui.modal?.kind !== m.kind && !s.ui.queue.some((q) => q.kind === m.kind)) s.ui.queue.push(m);
+          } else s.ui.modal = m;
+        });
+      },
+
+      closeModal() {
+        set((s) => {
+          s.ui.modal = s.ui.holdModals ? null : (s.ui.queue.shift() ?? null);
+        });
+      },
+
+      setHoldModals(hold) {
+        set((s) => {
+          s.ui.holdModals = hold;
+          if (hold && s.ui.modal) {
+            // e.g. a deep link arrives while a dialog is up: put it back in line
+            s.ui.queue.unshift(s.ui.modal);
+            s.ui.modal = null;
+          }
+          if (!hold && !s.ui.modal) s.ui.modal = s.ui.queue.shift() ?? null;
+        });
+      },
+
+      setStale() {
+        set((s) => {
+          s.ui.stale = true;
+        });
+      },
+
+      markHint(key) {
+        if (get().game.hints[key]) return;
+        mutate((g) => {
+          g.hints[key] = true;
+        });
+      },
+
+      markAchievementsSeen() {
+        set((s) => {
+          s.ui.seenAchievements = Object.keys(s.game.achievements).length;
+        });
+      },
+
+      addMadeGift(r) {
+        set((s) => {
+          s.gifts.made.unshift(r);
+          if (s.gifts.made.length > 50) s.gifts.made.length = 50;
+        });
+        const events = mutate((g) => L.recordGift(g, 'made', Date.now()));
+        handleGameEvents(events, push, fmt);
+      },
+
+      deleteMadeGift(id) {
+        set((s) => {
+          s.gifts.made = s.gifts.made.filter((x) => x.id !== id);
+        });
+      },
+
+      addReceivedGift(r) {
+        const known = get().gifts.received.some((x) => x.code === r.code);
+        set((s) => {
+          s.gifts.received = [r, ...s.gifts.received.filter((x) => x.code !== r.code)].slice(0, 50);
+        });
+        if (!known) {
+          const events = mutate((g) => L.recordGift(g, 'opened', Date.now()));
+          handleGameEvents(events, push, fmt);
+        }
+      },
+
+      replaceAll(save) {
+        get().load(save, Date.now());
+        set((s) => {
+          s.ui.modal = null;
+          s.ui.queue = [];
+          s.ui.lastReveal = null;
+          s.ui.tab = 'scratch';
+        });
+      },
+
+      resetAll() {
+        const now = Date.now();
+        set((s) => {
+          s.game = initialState(now);
+          s.gifts = { made: [], received: [] };
+          s.ui.modal = null;
+          s.ui.queue = [];
+          s.ui.lastReveal = null;
+          s.ui.tab = 'scratch';
+          s.ui.seenAchievements = 0;
+        });
+        lastTick = now;
+      },
+
+      snapshot() {
+        const s = get();
+        return { v: 1, savedAt: Date.now(), game: s.game, settings: s.settings, gifts: s.gifts };
+      },
+    };
+  }),
+);
+
+export const TIER_IDS = TIERS.map((t) => t.id);
+export const getGame = () => useStore.getState().game;

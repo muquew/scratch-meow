@@ -1,0 +1,232 @@
+/** Pure economy formulas. Shared by the game store, the UI and the balance simulator. */
+import {
+  ACHIEVEMENTS, BASE_WIN_PROBS, ECON, LUCK_STEP, LUCKY_MIN_LOSE_PROB, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES,
+  type TalentId, type UpgradeDef, type UpgradeId,
+} from './config';
+import type { GameState } from './state';
+
+export const tierDef = (t: number) => TIERS[t - 1];
+export const GILD_STEP = 1.3;
+export const CATFOOD_STEP = 1.3;
+
+export const price = (t: number) => ECON.PRICE_BASE * ECON.PRICE_GROWTH ** (t - 1);
+export const catSpeedBase = (t: number) => ECON.CAT_SPEED_BASE * ECON.CAT_SPEED_DECAY ** (t - 1);
+export const catBaseCost = (t: number) => price(t) * ECON.CAT_COST_MULT * ECON.CAT_COST_RAMP ** (t - 1);
+export const unlockCost = (t: number) =>
+  t <= 1 ? 0 : price(t) * ECON.UNLOCK_MULT * ECON.UNLOCK_RAMP ** (t - 2) * ECON.UNLOCK_RAMP2 ** (((t - 2) * (t - 3)) / 2);
+
+/** Cost of buying `count` cats when `owned` are already in the counter. */
+export function catCost(t: number, owned: number, count = 1): number {
+  const g = ECON.CAT_COST_GROWTH;
+  return (catBaseCost(t) * g ** owned * (g ** count - 1)) / (g - 1);
+}
+
+/** How many cats can be bought with `coins` (0 if not even one). */
+export function maxAffordableCats(t: number, owned: number, coins: number): number {
+  const g = ECON.CAT_COST_GROWTH;
+  const first = catBaseCost(t) * g ** owned;
+  if (coins < first) return 0;
+  let n = Math.floor(Math.log((coins * (g - 1)) / first + 1) / Math.log(g));
+  // guard against floating point edge cases
+  while (n > 0 && catCost(t, owned, n) > coins) n--;
+  while (catCost(t, owned, n + 1) <= coins) n++;
+  return n;
+}
+
+export function milestonesReached(cats: number): number {
+  let n = 0;
+  for (const m of ECON.MILESTONES) if (cats >= m) n++;
+  return n;
+}
+
+export function nextMilestone(cats: number): number | null {
+  for (const m of ECON.MILESTONES) if (cats < m) return m;
+  return null;
+}
+
+export function prevMilestone(cats: number): number {
+  let p = 0;
+  for (const m of ECON.MILESTONES) if (cats >= m) p = m;
+  return p;
+}
+
+export const milestoneMult = (cats: number) => 2 ** milestonesReached(cats);
+
+export const upgradeDef = (id: UpgradeId) => UPGRADES.find((u) => u.id === id) as UpgradeDef;
+
+export function upgradeMax(state: GameState, id: UpgradeId): number {
+  const def = upgradeDef(id);
+  if (id === 'luck' && hasTalent(state, 'lucky')) return def.max + 5;
+  return def.max;
+}
+
+export function upgradeCost(id: UpgradeId, level: number): number {
+  const def = upgradeDef(id);
+  return def.baseCost * def.costGrowth ** level;
+}
+
+export const hasTalent = (state: GameState, id: TalentId) => !!state.talents[id];
+
+/* ---------- odds ---------- */
+
+/** Probabilities for each prize level given luck points (sums to 1). */
+export function levelProbs(luck: number, minLose = MIN_LOSE_PROB): number[] {
+  const scale = 1 + LUCK_STEP * luck;
+  const wins = BASE_WIN_PROBS.map((p, i) => (i === 0 ? 0 : p * scale));
+  let winSum = wins.reduce((a, b) => a + b, 0);
+  const maxWin = 1 - minLose;
+  if (winSum > maxWin) {
+    const k = maxWin / winSum;
+    for (let i = 1; i < wins.length; i++) wins[i] *= k;
+    winSum = maxWin;
+  }
+  wins[0] = 1 - winSum;
+  return wins;
+}
+
+/** Expected prize as a multiple of the price (no bonuses). */
+export function expectedMult(luck: number, minLose = MIN_LOSE_PROB): number {
+  return levelProbs(luck, minLose).reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
+}
+
+export const luckPoints = (state: GameState) => state.upgrades.luck;
+
+/** The 招财体质 talent lowers the floor on the losing chance, so its extra luck levels really count. */
+export const minLoseProb = (state: GameState) => (hasTalent(state, 'lucky') ? LUCKY_MIN_LOSE_PROB : MIN_LOSE_PROB);
+/** The odds the game actually rolls with for this player. */
+export const probsFor = (state: GameState) => levelProbs(luckPoints(state), minLoseProb(state));
+export const evFor = (state: GameState) => expectedMult(luckPoints(state), minLoseProb(state));
+
+/* ---------- multipliers ---------- */
+
+export function fuBonusPer(state: GameState): number {
+  return hasTalent(state, 'fortune') ? 0.1 : ECON.FU_BONUS;
+}
+
+export function achievementCount(state: GameState): number {
+  return Object.keys(state.achievements).length;
+}
+
+export const ALL_LEVELS_MASK = (1 << PRIZE_MULTS.length) - 2; // bits 1..7
+
+export function collectionComplete(state: GameState, t: number): boolean {
+  return (state.tiers[t - 1].found & ALL_LEVELS_MASK) === ALL_LEVELS_MASK;
+}
+
+/** Multiplier applied to every printed prize of tier t (cats and hand alike). */
+export function prizeMult(state: GameState, t: number): number {
+  return (
+    GILD_STEP ** state.upgrades.gild *
+    (1 + fuBonusPer(state) * state.fuTotal) *
+    (1 + ECON.ACHIEVEMENT_BONUS * achievementCount(state)) *
+    (collectionComplete(state, t) ? 1 + ECON.COLLECTION_BONUS : 1)
+  );
+}
+
+/** Extra multiplier for hand-scratched cards. */
+export function manualMult(state: GameState): number {
+  return (ECON.MANUAL_BASE + state.upgrades.paw) * (hasTalent(state, 'handofgold') ? 3 : 1);
+}
+
+export function comboMult(combo: number): number {
+  return 1 + ECON.COMBO_BONUS * Math.max(0, combo - 1);
+}
+
+export function catSpeedMult(state: GameState, now: number, includeBuffs = true): number {
+  let m = CATFOOD_STEP ** state.upgrades.catfood;
+  if (hasTalent(state, 'school1')) m *= 2;
+  if (hasTalent(state, 'school2')) m *= 3;
+  if (includeBuffs && state.frenzyUntil > now) m *= ECON.FRENZY_MULT;
+  return m;
+}
+
+/** Cards per second scratched by tier t's counter. */
+export function tierCardsPerSec(state: GameState, t: number, now: number, includeBuffs = true): number {
+  const cats = state.tiers[t - 1].cats;
+  if (cats <= 0) return 0;
+  return cats * catSpeedBase(t) * milestoneMult(cats) * catSpeedMult(state, now, includeBuffs);
+}
+
+/**
+ * Expected coins per second from tier t's counter. Cats' cards come from the shop's own
+ * stock, so their whole prize is income (keeps every multiplier linear and predictable).
+ */
+export function tierIncome(state: GameState, t: number, now: number, includeBuffs = true): number {
+  const cps = tierCardsPerSec(state, t, now, includeBuffs);
+  if (cps === 0) return 0;
+  return cps * price(t) * evFor(state) * prizeMult(state, t);
+}
+
+export function totalIncome(state: GameState, now: number, includeBuffs = true): number {
+  let sum = 0;
+  for (let t = 1; t <= TIERS.length; t++) sum += tierIncome(state, t, now, includeBuffs);
+  return sum;
+}
+
+export function totalCats(state: GameState): number {
+  return state.tiers.reduce((a, x) => a + x.cats, 0);
+}
+
+export function unlockedCount(state: GameState): number {
+  return state.tiers.filter((x) => x.unlocked).length;
+}
+
+export function highestUnlocked(state: GameState): number {
+  let h = 1;
+  state.tiers.forEach((x, i) => {
+    if (x.unlocked) h = i + 1;
+  });
+  return h;
+}
+
+export function canEverUnlock(state: GameState, t: number): boolean {
+  const def = tierDef(t);
+  return !def.talent || hasTalent(state, def.talent);
+}
+
+/* ---------- prestige ---------- */
+
+export function fuForEarned(runEarned: number): number {
+  // tiny epsilon so exact cubes don't round down because of floating point
+  return Math.floor((Math.max(0, runEarned) / ECON.PRESTIGE_DIVISOR) ** (1 / ECON.PRESTIGE_ROOT) + 1e-9);
+}
+
+/** Total earnings this run needed for the next 福. */
+export function earnedForFu(fu: number): number {
+  return fu ** ECON.PRESTIGE_ROOT * ECON.PRESTIGE_DIVISOR;
+}
+
+/* ---------- offline / events / scratching ---------- */
+
+export function offlineCapSeconds(state: GameState): number {
+  const hours = ECON.OFFLINE_BASE_H + state.upgrades.pillow;
+  return hours * 3600 * (hasTalent(state, 'dream') ? 2 : 1);
+}
+
+export function offlineEfficiency(state: GameState): number {
+  return hasTalent(state, 'dream') ? 1 : ECON.OFFLINE_EFFICIENCY;
+}
+
+export function eventIntervalRange(state: GameState): [number, number] {
+  let k = 0.88 ** state.upgrades.radar;
+  if (hasTalent(state, 'rain')) k *= 0.6;
+  return [ECON.EVENT_MIN_S * k, ECON.EVENT_MAX_S * k];
+}
+
+/** Brush radius as a fraction of card width. */
+export function brushFraction(state: GameState): number {
+  return 0.075 * (1 + 0.16 * state.upgrades.blade);
+}
+
+/** Share of the cover that must be scratched before the rest falls away. */
+export function revealThreshold(state: GameState): number {
+  return Math.max(0.35, 0.6 - 0.04 * state.upgrades.blade);
+}
+
+export function goldenMult(state: GameState): number {
+  return hasTalent(state, 'goldmaster') ? 15 : ECON.GOLDEN_MULT;
+}
+
+export function achievementById(id: string) {
+  return ACHIEVEMENTS.find((a) => a.id === id);
+}

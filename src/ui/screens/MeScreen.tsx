@@ -1,0 +1,288 @@
+import { useEffect, useState } from 'react';
+import { ACHIEVEMENTS, ECON, LEVEL_NAMES, PRIZE_MULTS, TIERS } from '../../game/config';
+import { achievementCount, collectionComplete, evFor, probsFor, totalCats } from '../../game/economy';
+import { formatDuration, type NumberFormat } from '../../game/format';
+import { statValue } from '../../game/logic';
+import { useStore } from '../../game/store';
+import { Icon } from '../components/Icon';
+import { useFmt } from '../components/Num';
+import { copyText, isNative, storageGet, storageRemove } from '../../platform/native';
+import { BACKUP_KEY } from '../../game/save';
+
+/** Published odds: exactly what the game rolls, at the player's current luck. */
+function Odds() {
+  const game = useStore((s) => s.game);
+  const luck = game.upgrades.luck;
+  const p = probsFor(game);
+  const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
+  return (
+    <div className="panel">
+      <h2>概率公示</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        所有卡种、你和猫咪刮的卡都用同一张概率表（当前好运铃铛 Lv.{luck}）。结果在买卡时就已决定，刮的过程只是揭晓；没中的卡面完全随机生成，不会刻意做成“差一点就中”。
+      </p>
+      <dl className="stats-list" data-testid="odds">
+        {p.map((x, i) => (
+          <div key={i} style={{ display: 'contents' }}>
+            <dt>
+              {LEVEL_NAMES[i]}
+              {i > 0 ? ` · ${PRIZE_MULTS[i]} 倍` : ''}
+            </dt>
+            <dd>{pct(x)}</dd>
+          </div>
+        ))}
+        <div style={{ display: 'contents' }}>
+          <dt>平均每张返还</dt>
+          <dd>{evFor(game).toFixed(2)} 倍票价</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+function Collection() {
+  const game = useStore((s) => s.game);
+  const done = TIERS.filter((t) => collectionComplete(game, t.id)).length;
+  return (
+    <>
+      <div className="panel">
+        <h2>刮卡图鉴</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          每种卡刮出过的奖级会点亮（猫咪刮中的也算）。集齐一种卡的 7 个奖级，这种卡奖金永久 ×{1 + ECON.COLLECTION_BONUS}。已集齐 {done}/{TIERS.length}。
+        </p>
+      </div>
+      <div className="coll">
+        {TIERS.map((t) => {
+          const ts = game.tiers[t.id - 1];
+          const seen = ts.unlocked || ts.found > 0;
+          const complete = collectionComplete(game, t.id);
+          return (
+            <div key={t.id} className="panel coll-row" style={{ marginBottom: 0 }}>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <b>{seen ? t.name : '？？？'}</b>
+                {complete && <span className="pill gold">已集齐 ×1.5</span>}
+              </div>
+              <div className="syms">
+                {[1, 2, 3, 4, 5, 6, 7].map((l) => {
+                  const on = (ts.found & (1 << l)) !== 0;
+                  return (
+                    <span key={l} className={on ? '' : 'off'} title={`${LEVEL_NAMES[l]} ${PRIZE_MULTS[l]}倍`}>
+                      {seen ? t.symbols[l] : '?'}
+                      <small>{PRIZE_MULTS[l]}×</small>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ height: 14 }} />
+      <Odds />
+    </>
+  );
+}
+
+function Achievements() {
+  const fmt = useFmt();
+  const game = useStore((s) => s.game);
+  const markSeen = useStore((s) => s.markAchievementsSeen);
+  useEffect(() => {
+    markSeen();
+  }, [markSeen, game.achievements]);
+  const n = achievementCount(game);
+  return (
+    <>
+      <div className="panel">
+        <h2>
+          成就 {n}/{ACHIEVEMENTS.length}
+        </h2>
+        <p className="muted" style={{ margin: 0 }}>
+          每个成就让所有奖金永久 +{ECON.ACHIEVEMENT_BONUS * 100}%，当前合计 +{Math.round(n * ECON.ACHIEVEMENT_BONUS * 100)}%。
+        </p>
+      </div>
+      <div className="ach-grid">
+        {ACHIEVEMENTS.map((a) => {
+          const on = !!game.achievements[a.id];
+          const v = statValue(game, a.stat);
+          return (
+            <div key={a.id} className={`ach ${on ? '' : 'off'}`}>
+              <span className="ic">{a.icon}</span>
+              <div>
+                <b>{a.name}</b>
+                <small>{a.desc}</small>
+                {!on && a.goal > 1 && (
+                  <small className="num">
+                    {fmt(Math.min(v, a.goal))}/{fmt(a.goal)}
+                  </small>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Stats() {
+  const fmt = useFmt();
+  const g = useStore((s) => s.game);
+  const rows: [string, string][] = [
+    ['累计赚到', fmt(g.stats.lifetimeEarned)],
+    ['本轮赚到', fmt(g.runEarned)],
+    ['亲手刮开', `${fmt(g.stats.handCards)} 张`],
+    ['猫咪刮开', `${fmt(g.stats.catCards)} 张`],
+    ['最大单笔', fmt(g.stats.biggestWin)],
+    ['最高倍数', g.stats.bestMult ? `${g.stats.bestMult} 倍` : '—'],
+    ['头奖次数', String(g.stats.jackpots)],
+    ['金卡', `${g.stats.goldenCards} 张`],
+    ['抢到红包', `${g.stats.eventsCaught} 个`],
+    ['最高连刮', `${g.stats.bestCombo} 层`],
+    ['现有猫咪', `${totalCats(g)} 只`],
+    ['转运次数', String(g.prestiges)],
+    ['游戏时长', formatDuration(g.stats.timePlayedMs / 1000)],
+    ['做过的卡', `${g.stats.giftsMade} 张`],
+  ];
+  return (
+    <div className="panel">
+      <h2>统计</h2>
+      <dl className="stats-list">
+        {rows.map(([k, v]) => (
+          <div key={k} style={{ display: 'contents' }}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint?: string; checked: boolean; onChange(v: boolean): void }) {
+  return (
+    <div className="setting">
+      <label htmlFor={id}>
+        {label}
+        {hint && <small>{hint}</small>}
+      </label>
+      <span className="switch">
+        <input id={id} type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span />
+      </span>
+    </div>
+  );
+}
+
+/** Shown only when a save could not be read: lets the player copy the raw data out (e.g. for support). */
+function BrokenSaveBackup() {
+  const toast = useStore((s) => s.toast);
+  const [raw, setRaw] = useState<string | null>(null);
+  useEffect(() => {
+    void storageGet(BACKUP_KEY).then(setRaw);
+  }, []);
+  if (!raw) return null;
+  return (
+    <div className="panel" style={{ display: 'grid', gap: 10 }}>
+      <h2>读不出来的旧存档</h2>
+      <p className="muted" style={{ margin: 0 }}>之前有一份存档损坏、没能读取，原始数据保存在这里（{raw.length} 字）。</p>
+      <button
+        className="btn block"
+        onClick={async () => {
+          const ok = await copyText(raw);
+          toast(ok ? { icon: '📋', title: '原始数据已复制', tone: 'good' } : { icon: '⚠️', title: '复制失败', tone: 'info' });
+        }}
+      >
+        <Icon name="copy" /> 复制原始数据
+      </button>
+      <button
+        className="btn block"
+        onClick={async () => {
+          await storageRemove(BACKUP_KEY);
+          setRaw(null);
+        }}
+      >
+        <Icon name="trash" /> 删除这份备份
+      </button>
+    </div>
+  );
+}
+
+function Settings() {
+  const settings = useStore((s) => s.settings);
+  const setSetting = useStore((s) => s.setSetting);
+  const openModal = useStore((s) => s.openModal);
+  return (
+    <>
+      <div className="panel">
+        <h2>设置</h2>
+        <Toggle id="set-sound" label="音效" checked={settings.sound} onChange={(v) => setSetting('sound', v)} />
+        <Toggle id="set-haptics" label="震动反馈" hint={isNative ? undefined : '网页版仅部分安卓浏览器支持'} checked={settings.haptics} onChange={(v) => setSetting('haptics', v)} />
+        <Toggle id="set-motion" label="减少动效" hint="减少粒子和晃动" checked={settings.reduceMotion} onChange={(v) => setSetting('reduceMotion', v)} />
+        <Toggle id="set-tap" label="轻点揭晓" hint="不方便刮的时候，点一下卡面就能揭晓" checked={settings.tapReveal} onChange={(v) => setSetting('tapReveal', v)} />
+        <div className="setting">
+          <label htmlFor="set-format">
+            数字显示
+            <small>例：12.3万 / 123K / 1.23e5</small>
+          </label>
+          <select id="set-format" className="input" style={{ width: 'auto', minHeight: 40 }} value={settings.numberFormat} onChange={(e) => setSetting('numberFormat', e.target.value as NumberFormat)}>
+            <option value="cn">万 / 亿</option>
+            <option value="en">K / M / B</option>
+            <option value="sci">科学计数</option>
+          </select>
+        </div>
+      </div>
+      <div className="panel" style={{ display: 'grid', gap: 10 }}>
+        <h2>存档</h2>
+        <p className="muted" style={{ margin: 0 }}>进度自动保存在本机。换手机或换浏览器时，用存档码搬家。</p>
+        <button className="btn block" onClick={() => openModal({ kind: 'export' })}>
+          <Icon name="copy" /> 导出存档码
+        </button>
+        <button className="btn block" onClick={() => openModal({ kind: 'import' })}>
+          <Icon name="download" /> 导入存档码
+        </button>
+        <button className="btn block" style={{ color: 'var(--bad)' }} onClick={() => openModal({ kind: 'reset' })}>
+          <Icon name="trash" /> 清空进度重新开始
+        </button>
+      </div>
+      <BrokenSaveBackup />
+      <div className="panel" style={{ display: 'grid', gap: 10 }}>
+        <button className="btn block" onClick={() => openModal({ kind: 'tutorial' })}>
+          <Icon name="info" /> 玩法说明
+        </button>
+        <button className="btn block" onClick={() => openModal({ kind: 'about' })}>
+          <Icon name="cat" /> 关于刮刮喵
+        </button>
+      </div>
+    </>
+  );
+}
+
+type Seg = 'coll' | 'ach' | 'stats' | 'set';
+
+export function MeScreen() {
+  const [seg, setSeg] = useState<Seg>('coll');
+  const unseen = useStore((s) => Object.keys(s.game.achievements).length - s.ui.seenAchievements);
+  const labels: [Seg, string][] = [
+    ['coll', '图鉴'],
+    ['ach', '成就'],
+    ['stats', '统计'],
+    ['set', '设置'],
+  ];
+  return (
+    <>
+      <div className="seg" role="tablist">
+        {labels.map(([k, l]) => (
+          <button key={k} aria-pressed={seg === k} onClick={() => setSeg(k)} data-testid={`me-${k}`}>
+            {l}
+            {k === 'ach' && unseen > 0 && seg !== 'ach' && <span className="dot" />}
+          </button>
+        ))}
+      </div>
+      {seg === 'coll' && <Collection />}
+      {seg === 'ach' && <Achievements />}
+      {seg === 'stats' && <Stats />}
+      {seg === 'set' && <Settings />}
+    </>
+  );
+}

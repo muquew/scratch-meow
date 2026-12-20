@@ -1,0 +1,384 @@
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { useStore } from '../game/store';
+import { Icon } from '../ui/components/Icon';
+import { copyText, isNative, readClipboard, shareText, APP_SCHEME } from '../platform/native';
+import { GiftCard } from './GiftCard';
+import { decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, type GiftPayload, type GiftRecord } from './codec';
+import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, templateById, type GiftTemplateId } from './templates';
+import { sfx } from '../engine/audio';
+
+function fromTemplate(id: GiftTemplateId): GiftPayload {
+  const t = templateById(id);
+  return { v: 1, t: id, th: t.theme, c: t.cover, h: t.headline, m: t.message, e: t.emoji, o: t.options ? [...t.options] : undefined };
+}
+
+export function openGiftRoute(code: string) {
+  location.hash = `#/g/${code}`;
+}
+
+/** Share info for a code: the link to send (if any) and the text to go with it. */
+export function shareInfo(code: string, p: GiftPayload) {
+  const base = shareBase(isNative);
+  const url = base ? giftLink(base, code) : null;
+  const who = p.to ? `${p.to}，` : '';
+  const text = url
+    ? `${who}我给你做了一张刮刮卡🎁 打开链接，用手指刮开看看：`
+    : `${who}我给你做了一张刮刮卡🎁 打开「刮刮喵」→ 送卡 → 粘贴这段口令就能刮：\n${code}\n（装了 App 也可直接点：${APP_SCHEME}://g/${code}）`;
+  return { url, text, qrText: url ?? `${APP_SCHEME}://g/${code}` };
+}
+
+function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r: GiftRecord): void; onCancel(): void }) {
+  const [p, setP] = useState<GiftPayload>(initial);
+  const [round, setRound] = useState(0);
+  const [newOpt, setNewOpt] = useState('');
+  const [error, setError] = useState('');
+  const tpl = templateById(p.t);
+  const set = (patch: Partial<GiftPayload>) => setP((x) => ({ ...x, ...patch }));
+  const valid = sanitizePayload(p);
+
+  const addOption = () => {
+    const v = newOpt.trim();
+    if (!v || (p.o?.length ?? 0) >= LIMITS.options) return;
+    set({ o: [...(p.o ?? []), [...v].slice(0, LIMITS.option).join('')] });
+    setNewOpt('');
+  };
+
+  const create = () => {
+    const clean = sanitizePayload(p);
+    if (!clean) {
+      setError(tpl.mode === 'random' ? '至少要有 2 个选项' : '刮开后的大字不能为空');
+      return;
+    }
+    const code = encodeGift(clean);
+    onDone({ id: code.slice(-10) + Date.now().toString(36), createdAt: Date.now(), code, payload: clean });
+  };
+
+  return (
+    <>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <button className="btn small" onClick={onCancel}>
+          <Icon name="back" /> 返回
+        </button>
+        <div className="section-title" style={{ margin: 0 }}>
+          {tpl.icon} {tpl.name}
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <GiftCard payload={valid ?? { ...p, h: p.h || '（写点什么）', o: p.o && p.o.length >= 2 ? p.o : ['选项一', '选项二'] }} round={round} />
+        <div style={{ textAlign: 'center', marginTop: 8 }}>
+          <button className="btn small" onClick={() => setRound((r) => r + 1)}>
+            <Icon name="refresh" /> 重新盖上涂层试刮
+          </button>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="field">
+          <label htmlFor="g-to">
+            送给 <small>{LIMITS.name} 字内，可不填</small>
+          </label>
+          <input id="g-to" className="input" value={p.to ?? ''} maxLength={LIMITS.name} placeholder="TA 的名字" onChange={(e) => set({ to: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor="g-cover">
+            涂层上的字 <small>刮开前就能看到</small>
+          </label>
+          <input id="g-cover" className="input" value={p.c} maxLength={LIMITS.cover} onChange={(e) => set({ c: e.target.value })} />
+        </div>
+        {tpl.mode === 'fixed' ? (
+          <>
+            <div className="field">
+              <label htmlFor="g-h">
+                刮开后的大字 <small>必填</small>
+              </label>
+              <input id="g-h" className="input" value={p.h ?? ''} maxLength={LIMITS.headline} placeholder={tpl.headlineHint} onChange={(e) => set({ h: e.target.value })} />
+              {p.t === 'gender' && (
+                <div className="chips" style={{ marginTop: 6 }}>
+                  <button className="chip" aria-pressed={p.h === '是个男孩！'} onClick={() => set({ h: '是个男孩！', e: '👦', m: '欢迎我们的小王子 💙' })}>
+                    👦 男孩
+                  </button>
+                  <button className="chip" aria-pressed={p.h === '是个女孩！'} onClick={() => set({ h: '是个女孩！', e: '👧', m: '欢迎我们的小公主 🎀' })}>
+                    👧 女孩
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="g-m">
+                补充的话 <small>{LIMITS.message} 字内</small>
+              </label>
+              <textarea id="g-m" className="input" value={p.m ?? ''} maxLength={LIMITS.message} placeholder={tpl.messageHint} onChange={(e) => set({ m: e.target.value })} />
+            </div>
+          </>
+        ) : (
+          <div className="field">
+            <label htmlFor="g-opt">
+              选项（每次刮随机出一个） <small>{p.o?.length ?? 0}/{LIMITS.options}</small>
+            </label>
+            <div className="chips" style={{ marginBottom: 6 }}>
+              {(p.o ?? []).map((o, i) => (
+                <span key={i} className="chip">
+                  {o}
+                  <button className="x" aria-label={`删除 ${o}`} onClick={() => set({ o: p.o!.filter((_, j) => j !== i) })}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="row">
+              <input
+                id="g-opt"
+                className="input"
+                value={newOpt}
+                maxLength={LIMITS.option}
+                placeholder="添加一个选项"
+                onChange={(e) => setNewOpt(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addOption()}
+              />
+              <button className="btn" onClick={addOption} aria-label="添加选项">
+                <Icon name="plus" />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="field">
+          <label>图案</label>
+          <div className="chips">
+            {EMOJI_CHOICES.map((e) => (
+              <button key={e} className="emoji-pick" aria-pressed={p.e === e} onClick={() => set({ e })}>
+                {e}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <label>配色</label>
+          <div className="swatches">
+            {GIFT_THEMES.map((t) => (
+              <button key={t.id} className="swatch" style={{ background: t.bg }} aria-pressed={p.th === t.id} aria-label={t.name} title={t.name} onClick={() => set({ th: t.id })} />
+            ))}
+          </div>
+        </div>
+        <div className="field" style={{ marginBottom: 0 }}>
+          <label htmlFor="g-from">
+            署名 <small>可不填</small>
+          </label>
+          <input id="g-from" className="input" value={p.fr ?? ''} maxLength={LIMITS.name} placeholder="你的名字" onChange={(e) => set({ fr: e.target.value })} />
+        </div>
+      </div>
+      {error && <div className="panel" style={{ color: 'var(--bad)', fontWeight: 800 }}>{error}</div>}
+      <button className="btn big primary block" onClick={create} data-testid="gift-create">
+        <Icon name="sparkle" /> 做好了，生成分享
+      </button>
+    </>
+  );
+}
+
+function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) {
+  const toast = useStore((s) => s.toast);
+  const qrRef = useRef<HTMLCanvasElement>(null);
+  const info = shareInfo(record.code, record.payload);
+  // file downloads work in browsers, not inside the app shell or an embedded preview
+  const canDownload = !isNative && !isFramed();
+
+  useEffect(() => {
+    // drawn large so the saved PNG stays sharp; CSS shows it at 200px
+    if (qrRef.current) void QRCode.toCanvas(qrRef.current, info.qrText, { margin: 2, width: 600, errorCorrectionLevel: 'L' }).catch(() => {});
+  }, [info.qrText]);
+
+  const share = async () => {
+    const r = await shareText({ title: '送你一张刮刮卡', text: info.text, url: info.url ?? undefined });
+    if (r === 'copied') toast({ icon: '📋', title: '已复制，去聊天里粘贴发送吧', tone: 'good' });
+    if (r === 'failed') toast({ icon: '⚠️', title: '分享失败，请长按链接手动复制', tone: 'info' });
+  };
+  const copy = async () => {
+    const ok = await copyText(info.url ? `${info.text}${info.url}` : info.text);
+    toast(ok ? { icon: '📋', title: '已复制', body: '去微信/QQ 里粘贴发给 TA', tone: 'good' } : { icon: '⚠️', title: '复制失败，请长按手动复制', tone: 'info' });
+  };
+  const saveQr = () => {
+    const c = qrRef.current;
+    if (!c) return;
+    const a = document.createElement('a');
+    a.download = '刮刮卡二维码.png';
+    a.href = c.toDataURL('image/png');
+    a.click();
+  };
+
+  return (
+    <>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <button className="btn small" onClick={onBack}>
+          <Icon name="back" /> 完成
+        </button>
+        <div className="section-title" style={{ margin: 0 }}>
+          卡片做好啦
+        </div>
+      </div>
+      <div className="panel share-box" data-testid="share-panel">
+        {info.url ? (
+          <p style={{ margin: 0, fontWeight: 800 }}>把链接或二维码发给 {record.payload.to || 'TA'}，对方不用安装任何东西，打开就能刮。</p>
+        ) : (
+          <p style={{ margin: 0, fontWeight: 800 }}>
+            把口令发给 {record.payload.to || 'TA'}：对方在「刮刮喵」的「送卡 › 收到别人的卡」里粘贴就能刮。（配置了网页地址后，这里会变成任何人都能直接打开的链接。）
+          </p>
+        )}
+        {info.url && <canvas ref={qrRef} className="qr" aria-label="分享二维码" />}
+        <div className="link" data-testid="share-link">
+          {info.url ?? record.code}
+        </div>
+        <button className="btn big primary block" onClick={share}>
+          <Icon name="share" /> 发送给 TA
+        </button>
+        <div className="row">
+          <button className="btn grow" onClick={copy}>
+            <Icon name="copy" /> 复制
+          </button>
+          {canDownload && info.url && (
+            <button className="btn grow" onClick={saveQr}>
+              <Icon name="download" /> 存二维码
+            </button>
+          )}
+          <button className="btn grow" onClick={() => openGiftRoute(record.code)} data-testid="gift-preview">
+            <Icon name="open" /> 预览
+          </button>
+        </div>
+        <p className="muted" style={{ margin: 0 }}>卡片内容全部写在链接里，不经过任何服务器。懂技术的人可以从链接解出内容，别放真正的秘密。</p>
+      </div>
+    </>
+  );
+}
+
+export function GiftScreen() {
+  const [view, setView] = useState<{ kind: 'home' } | { kind: 'edit'; p: GiftPayload } | { kind: 'share'; r: GiftRecord }>({ kind: 'home' });
+  const made = useStore((s) => s.gifts.made);
+  const received = useStore((s) => s.gifts.received);
+  const addMadeGift = useStore((s) => s.addMadeGift);
+  const deleteMadeGift = useStore((s) => s.deleteMadeGift);
+  const toast = useStore((s) => s.toast);
+  const [code, setCode] = useState('');
+
+  const screenTop = () => document.querySelector('.screen')?.scrollTo({ top: 0 });
+
+  const openCode = (text: string) => {
+    const c = extractGiftCode(text);
+    if (c && decodeGift(c)) {
+      setCode('');
+      openGiftRoute(c);
+    } else toast({ icon: '🤔', title: '没认出这张卡', body: '请粘贴完整的链接或口令', tone: 'info' });
+  };
+
+  if (view.kind === 'edit')
+    return (
+      <Editor
+        initial={view.p}
+        onCancel={() => setView({ kind: 'home' })}
+        onDone={(r) => {
+          addMadeGift(r);
+          sfx.sparkle();
+          setView({ kind: 'share', r });
+          screenTop();
+        }}
+      />
+    );
+  if (view.kind === 'share') return <SharePanel record={view.r} onBack={() => setView({ kind: 'home' })} />;
+
+  return (
+    <>
+      <div className="panel">
+        <h2>做一张刮刮卡送人</h2>
+        <p className="muted" style={{ margin: 0 }}>把想说的话、礼物线索、红包口令藏在涂层下面。对方点开链接，用手指刮开——惊喜由 TA 亲手揭晓。</p>
+      </div>
+      <div className="tpl-grid">
+        {GIFT_TEMPLATES.map((t) => {
+          const theme = GIFT_THEMES.find((x) => x.id === t.theme)!;
+          return (
+            <button
+              key={t.id}
+              className="tpl"
+              style={{ background: theme.paper }}
+              onClick={() => {
+                setView({ kind: 'edit', p: fromTemplate(t.id) });
+                screenTop();
+              }}
+              data-testid={`tpl-${t.id}`}
+            >
+              <span className="ic">{t.icon}</span>
+              <b>{t.name}</b>
+              <small>{t.desc}</small>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="section-title">收到别人的卡？</div>
+      <div className="panel">
+        <div className="row">
+          <input
+            className="input"
+            id="gift-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="粘贴链接或口令"
+            onKeyDown={(e) => e.key === 'Enter' && openCode(code)}
+          />
+          <button className="btn primary" onClick={() => openCode(code)} disabled={!code.trim()}>
+            打开
+          </button>
+        </div>
+        <button className="btn small ghost" style={{ marginTop: 6 }} onClick={async () => openCode(await readClipboard())}>
+          <Icon name="copy" size={16} /> 从剪贴板读取
+        </button>
+      </div>
+
+      {made.length > 0 && (
+        <>
+          <div className="section-title">
+            我做的卡 <span className="muted">{made.length} 张</span>
+          </div>
+          <div className="gift-list">
+            {made.map((r) => (
+              <div key={r.id} className="gift-item">
+                <span className="ic">{r.payload.e ?? templateById(r.payload.t).icon}</span>
+                <div>
+                  <b>
+                    {r.payload.to ? `给 ${r.payload.to}` : templateById(r.payload.t).name} · {r.payload.h ?? r.payload.o?.slice(0, 3).join('/')}
+                  </b>
+                  <small>{new Date(r.createdAt).toLocaleDateString()}</small>
+                </div>
+                <div className="row" style={{ gap: 4 }}>
+                  <button className="btn small" onClick={() => setView({ kind: 'share', r })} aria-label="再次分享">
+                    <Icon name="share" size={18} />
+                  </button>
+                  <button className="btn small" onClick={() => deleteMadeGift(r.id)} aria-label="删除">
+                    <Icon name="trash" size={18} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {received.length > 0 && (
+        <>
+          <div className="section-title">
+            收到的卡 <span className="muted">{received.length} 张</span>
+          </div>
+          <div className="gift-list">
+            {received.map((r) => (
+              <button key={r.id} className="gift-item" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => openGiftRoute(r.code)}>
+                <span className="ic">{r.payload.e ?? templateById(r.payload.t).icon}</span>
+                <div>
+                  <b>{r.payload.fr ? `来自 ${r.payload.fr}` : templateById(r.payload.t).name}</b>
+                  <small>{r.openedAt ? new Date(r.openedAt).toLocaleDateString() : ''}</small>
+                </div>
+                <Icon name="open" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}

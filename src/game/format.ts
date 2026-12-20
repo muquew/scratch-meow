@@ -1,0 +1,48 @@
+export type NumberFormat = 'cn' | 'en' | 'sci';
+
+const CN_UNITS = ['', '万', '亿', '兆', '京', '垓', '秭', '穰', '沟', '涧', '正', '载'];
+const EN_UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+
+function trimFixed(n: number, digits: number): string {
+  return n.toFixed(digits).replace(/\.?0+$/, '');
+}
+
+/** Keep ~4 significant digits, rounding DOWN so the display never shows more than you have:
+ *  1.234 / 12.34 / 123.4 / 1234 */
+function sig(n: number): string {
+  const d = n >= 1000 ? 0 : n >= 100 ? 1 : n >= 10 ? 2 : 3;
+  const f = 10 ** d;
+  return trimFixed(Math.floor(n * f + 1e-9) / f, d);
+}
+
+export function formatNumber(value: number, style: NumberFormat = 'cn'): string {
+  if (!Number.isFinite(value)) return value > 0 ? '∞' : '-∞';
+  const neg = value < 0;
+  const n = Math.abs(value);
+  let out: string;
+  if (n < 10_000) {
+    out = n >= 100 ? String(Math.floor(n)) : trimFixed(Math.floor(n * 10 + 1e-9) / 10, 1);
+  } else if (style === 'sci') {
+    const e = Math.floor(Math.log10(n));
+    out = `${trimFixed(Math.floor((n / 10 ** e) * 100 + 1e-9) / 100, 2)}e${e}`;
+  } else if (style === 'en') {
+    const idx = Math.floor(Math.log10(n) / 3);
+    if (idx >= EN_UNITS.length) return formatNumber(value, 'sci');
+    out = sig(n / 10 ** (idx * 3)) + EN_UNITS[idx];
+  } else {
+    const idx = Math.floor(Math.log10(n) / 4);
+    if (idx >= CN_UNITS.length) return formatNumber(value, 'sci');
+    out = sig(n / 10 ** (idx * 4)) + CN_UNITS[idx];
+  }
+  return neg ? `-${out}` : out;
+}
+
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) return `${h} 小时 ${m} 分`;
+  if (m > 0) return `${m} 分 ${sec} 秒`;
+  return `${sec} 秒`;
+}
