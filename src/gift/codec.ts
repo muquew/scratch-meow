@@ -79,6 +79,13 @@ export function sanitizePayload(raw: unknown): GiftPayload | null {
   return out;
 }
 
+/** Short check value of a card's content: a link damaged in transit decodes to a mismatch, not to altered text. */
+function checksum(json: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < json.length; i++) h = Math.imul(h ^ json.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 36 ** 4).toString(36).padStart(4, '0');
+}
+
 /** Fields equal to the template's defaults are left out of the link (decode fills them back in). */
 export function encodeGift(p: GiftPayload): string {
   const tpl = GIFT_TEMPLATES.find((t) => t.id === p.t);
@@ -88,14 +95,22 @@ export function encodeGift(p: GiftPayload): string {
     if (slim.c === tpl.cover) delete slim.c;
     if (slim.e === tpl.emoji) delete slim.e;
   }
-  return LZString.compressToEncodedURIComponent(JSON.stringify(slim));
+  // the check value goes first: damage further along the link can't swallow it into a text field
+  const body = JSON.stringify(slim);
+  return LZString.compressToEncodedURIComponent(`{"k":"${checksum(body)}",${body.slice(1)}`);
 }
 
 export function decodeGift(code: string): GiftPayload | null {
   try {
     const json = LZString.decompressFromEncodedURIComponent(code.trim());
     if (!json) return null;
-    return sanitizePayload(JSON.parse(json));
+    const raw = JSON.parse(json) as Record<string, unknown>;
+    // links made before the check value existed have none; any link that has one must match it
+    if (raw && typeof raw === 'object' && 'k' in raw) {
+      const { k, ...rest } = raw;
+      if (k !== checksum(JSON.stringify(rest))) return null;
+    }
+    return sanitizePayload(raw);
   } catch {
     return null;
   }
@@ -106,7 +121,13 @@ export function extractGiftCode(input: string): string | null {
   const text = input.trim();
   if (!text) return null;
   const m = text.match(/(?:#\/g\/|guaguamiao:\/\/g\/|[?&]g=)([A-Za-z0-9+\-_$]+)/);
-  if (m) return m[1];
+  if (m) {
+    // a chat app may have broken the link across lines: try it joined up first
+    const joined = text.slice(text.indexOf(m[0])).match(/^(?:#\/g\/|guaguamiao:\/\/g\/|[?&]g=)([A-Za-z0-9+\-_$\s]+)/);
+    const whole = joined?.[1].replace(/\s+/g, '');
+    if (whole && whole !== m[1] && decodeGift(whole)) return whole;
+    return m[1];
+  }
   const bare = text.match(/[A-Za-z0-9+\-_$]{12,}/);
   return bare ? bare[0] : null;
 }

@@ -5,8 +5,11 @@ import { sfx } from '../engine/audio';
 import { hapticSuccess } from '../platform/native';
 import { Icon } from '../ui/components/Icon';
 import { GiftCard, loadPick, savePick, seedFromCode } from './GiftCard';
+import { setReturnToShare } from './GiftScreen';
 import { decodeGift } from './codec';
-import { templateById, themeById } from './templates';
+import { headInk, templateById, themeById } from './templates';
+
+const previewSeed = Math.floor(Math.random() * 2 ** 31);
 
 /** Full-screen page a recipient sees when opening a gift link. Works without any game progress. */
 export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift' | 'scratch'): void }) {
@@ -32,7 +35,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
 
   if (!payload) {
     return (
-      <main className="receiver" style={{ '--gift-bg': themeById('sunset').bg } as CSSProperties}>
+      <main className="receiver" style={{ '--gift-bg': themeById('sunset').bg, '--gift-head': headInk(themeById('sunset')), '--gift-head-shadow': 'none' } as CSSProperties}>
         <h1 className="to">这张卡好像坏掉了</h1>
         <div className="sub">链接可能没复制完整。请让对方重新发一次。</div>
         <div className="actions">
@@ -46,6 +49,27 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
 
   const theme = themeById(payload.th);
   const tpl = templateById(payload.t);
+  // the sender's own copy is a preview: its random draw / box order is not the link's, so trying
+  // it can't tell the sender (or let them steer) what the friend will get
+  const seed = made ? previewSeed : seedFromCode(code);
+  const sub =
+    made
+      ? tpl.mode === 'fixed'
+        ? '预览：TA 打开后看到的就是这样'
+        : '预览：随机结果和格子顺序以对方那边为准'
+      : tpl.mode === 'random'
+        ? tapReveal
+          ? '轻点卡面，看看老天怎么说'
+          : '刮开看看老天怎么说'
+        : tpl.mode === 'pick'
+          ? remembered !== undefined
+            ? '你已经选过了，这是你的选择'
+            : tapReveal
+              ? '凭直觉点开一个格子，选定不能反悔'
+              : '凭直觉选一个格子刮开，选定不能反悔'
+          : tapReveal
+            ? '轻点卡面揭晓'
+            : '用手指把涂层刮开';
 
   const onReveal = (choice: string | null) => {
     setResult(choice);
@@ -61,29 +85,39 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   };
 
   return (
-    <main className="receiver" style={{ '--gift-bg': theme.bg } as CSSProperties} data-testid="receiver">
+    <main
+      className="receiver"
+      style={{ '--gift-bg': theme.bg, '--gift-head': headInk(theme), '--gift-head-shadow': headInk(theme) === '#ffffff' ? undefined : 'none' } as CSSProperties}
+      data-testid="receiver"
+    >
       <h1 className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</h1>
-      <div className="sub">
-        {tpl.mode === 'random'
-          ? '刮开看看老天怎么说'
-          : tpl.mode === 'pick'
-            ? remembered !== undefined
-              ? '你已经选过了，这是你的选择'
-              : '凭直觉选一个格子刮开，选定不能反悔'
-            : '用手指把银色涂层刮开'}
+      <div className="sub" data-testid="receiver-sub">
+        {sub}
       </div>
       <GiftCard
         payload={payload}
         round={round}
         onReveal={onReveal}
         tapReveal={tapReveal}
-        seed={seedFromCode(code)}
+        seed={seed}
         remembered={remembered}
         onPick={(slot) => {
           if (!made) savePick(code, slot);
         }}
       />
       <div className="actions">
+        {made && (
+          <button
+            className="btn big primary block"
+            data-testid="back-to-share"
+            onClick={() => {
+              setReturnToShare(code);
+              onExit('gift');
+            }}
+          >
+            <Icon name="back" /> 回到分享页
+          </button>
+        )}
         {result !== undefined && tpl.mode === 'random' && tpl.redraw && (
           <button
             className="btn big primary block"
@@ -97,12 +131,12 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
             <Icon name="refresh" /> 不服，再刮一次
           </button>
         )}
-        {result !== undefined && (
+        {result !== undefined && !made && (
           <button className="btn big block" disabled={!armed} onClick={() => onExit('gift')} data-testid="make-own">
             <Icon name="gift" /> 我也做一张送人
           </button>
         )}
-        <button className="btn block" onClick={() => onExit('scratch')} style={{ background: 'rgba(255,255,255,.85)' }}>
+        <button className="btn block light" onClick={() => onExit('scratch')}>
           <Icon name="cat" /> 玩「刮刮喵」刮卡小游戏
         </button>
       </div>

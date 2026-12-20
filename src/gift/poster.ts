@@ -5,7 +5,7 @@
  */
 import { foilPainter } from '../engine/foil';
 import type { GiftPayload } from './codec';
-import { templateById, themeById } from './templates';
+import { headInk, templateById, themeById } from './templates';
 
 const W = 750;
 const H = 1200;
@@ -59,8 +59,9 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
 
   // headline
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
-  ctx.shadowColor = 'rgba(0,0,0,0.18)';
+  const ink = headInk(theme);
+  ctx.fillStyle = ink;
+  ctx.shadowColor = ink === '#ffffff' ? 'rgba(0,0,0,0.18)' : 'transparent';
   ctx.shadowOffsetY = 3;
   fitText(ctx, p.fr ? `${p.fr} 送你一张刮刮卡` : '送你一张刮刮卡', W / 2, 108, W - 100, 54);
   ctx.shadowColor = 'transparent';
@@ -124,15 +125,18 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
   // QR code
   const QRCode = (await import('qrcode')).default;
   const qr = document.createElement('canvas');
-  await QRCode.toCanvas(qr, qrText, { margin: 1, width: 260, errorCorrectionLevel: 'M' });
+  // low error correction = fewer, bigger modules: scans better after chat apps shrink the picture
+  await QRCode.toCanvas(qr, qrText, { margin: 1, width: 260, errorCorrectionLevel: 'L' });
   const qx = W / 2 - 150;
   const qy = 765;
   ctx.fillStyle = '#ffffff';
   roundRect(ctx, qx, qy, 300, 300, 24);
   ctx.fill();
+  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(qr, qx + 20, qy + 20, 260, 260);
+  ctx.imageSmoothingEnabled = true;
 
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = ink;
   fitText(ctx, '长按识别二维码，用手指刮开', W / 2, qy + 352, W - 80, 32, 800);
   ctx.globalAlpha = 0.85;
   fitText(ctx, '刮刮喵 · 卡片内容只存在链接里', W / 2, H - 22, W - 80, 22, 700);

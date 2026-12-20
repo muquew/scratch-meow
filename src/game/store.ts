@@ -562,10 +562,12 @@ export const useStore = create<Store>()(
       },
 
       addMadeGift(r) {
+        const known = get().gifts.made.some((x) => x.code === r.code);
         set((s) => {
-          s.gifts.made.unshift(r);
-          if (s.gifts.made.length > 50) s.gifts.made.length = 50;
+          // the same card made again is the same link: one entry, moved to the top
+          s.gifts.made = [r, ...s.gifts.made.filter((x) => x.code !== r.code)].slice(0, 50);
         });
+        if (known) return;
         const events = mutate((g) => L.recordGift(g, 'made', Date.now()));
         handleGameEvents(events, push, fmt);
       },

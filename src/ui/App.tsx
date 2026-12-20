@@ -11,8 +11,15 @@ import { ScratchScreen } from './screens/ScratchScreen';
 import { UpgradesScreen } from './screens/UpgradesScreen';
 import { FxBridge, Hud, Modals, TabBar, Toasts } from './Shell';
 
+/** A gift route: its code, or '-' for a route whose code is missing or unreadable (shown as a broken card). */
 function giftCodeFromHash(): string | null {
-  return location.hash.startsWith('#/g/') ? extractGiftCode(location.hash) : null;
+  return location.hash.startsWith('#/g/') ? (extractGiftCode(location.hash) ?? '-') : null;
+}
+
+/** Leave a gift page: step back if the game opened it (no duplicate history entry), else just drop the hash. */
+function leaveGiftRoute() {
+  if ((history.state as { gift?: boolean } | null)?.gift) history.back();
+  else history.replaceState(null, '', location.pathname + location.search);
 }
 
 /** `onShown`: called once the first screen has been committed and painted. */
@@ -45,10 +52,12 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
     screenRef.current?.scrollTo({ top: 0 });
   }, [tab]);
 
-  // game dialogs (offline earnings, tutorial…) wait while a gift card is open
+  // game dialogs (offline earnings, tutorial…) wait while a gift card is open; a new player who
+  // went from a card straight to making their own sees the game's tutorial once they reach the game
+  const tutorialWaiting = useStore((s) => s.ui.queue.some((q) => q.kind === 'tutorial'));
   useEffect(() => {
-    useStore.getState().setHoldModals(!!giftCode);
-  }, [giftCode]);
+    useStore.getState().setHoldModals(!!giftCode || (tab === 'gift' && tutorialWaiting));
+  }, [giftCode, tab, tutorialWaiting]);
 
   // one gentle tip, once, after the player has clearly settled in (40 cards by hand), never mid-card
   useEffect(
@@ -73,7 +82,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
         return true;
       }
       if (location.hash.startsWith('#/g/')) {
-        history.replaceState(null, '', location.pathname + location.search);
+        leaveGiftRoute();
         setGiftCode(null);
         return true;
       }
@@ -86,7 +95,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
   }, []);
 
   const leaveGift = (to: 'gift' | 'scratch') => {
-    history.replaceState(null, '', location.pathname + location.search);
+    leaveGiftRoute();
     setGiftCode(null);
     setTab(to);
   };

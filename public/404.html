@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>刮刮喵</title>
+    <script>
+      // Some chat apps turn the "#" of a gift link into "%23", which makes it a path the host doesn't
+      // have. Put the "#" back and open the card; any other unknown address goes to the game.
+      (function () {
+        var m = location.pathname.match(/^(.*?\/)(?:%23|#)\/g\/([^/]+)\/?$/i);
+        var base = m ? m[1] : location.pathname.replace(/[^/]*$/, '').replace(/^(\/[^/]+\/).*$/, '$1');
+        location.replace(m ? m[1] + '#/g/' + m[2] : base);
+      })();
+    </script>
+  </head>
+  <body>
+    <p style="font: 16px sans-serif; text-align: center; margin-top: 30vh">正在打开刮刮喵…</p>
+  </body>
+</html>

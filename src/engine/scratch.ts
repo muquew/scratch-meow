@@ -25,6 +25,8 @@ export interface ScratchConfig {
   threshold: number;
   disabled?: boolean;
   onFirstScratch?(): void;
+  /** asked before the very first erase: false drops the stroke (e.g. another box of a 三选一 card was chosen first) */
+  canStart?(): boolean;
   /** a finger/mouse went down on the cover */
   onStrokeStart?(): void;
   /** 0..1: open zones / all zones (or scratched area when there are no zones) */
@@ -224,6 +226,10 @@ export class ScratchSurface {
       const p = this.local(e);
       if (Math.hypot(p.x - last.x, p.y - last.y) < TAP_SLOP) return; // still just a touch
       last.rubbing = true;
+    }
+    if (!this.started && this.cfg.canStart && !this.cfg.canStart()) {
+      this.onUp(e);
+      return;
     }
     const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
     const list = events.length ? events : [e];

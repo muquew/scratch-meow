@@ -170,7 +170,36 @@ test('new templates all make a card that opens', async ({ page }) => {
     await page.getByTestId('gift-preview').click();
     await expect(page.getByTestId('receiver')).toBeVisible();
     await scratch(page, '[data-testid=gift-card] [data-testid=scratch-cover]', 8);
-    await expect(page.getByTestId('make-own')).toBeVisible();
-    await page.getByTestId('make-own').click();
+    await expect(page.getByTestId('receiver-sub')).toContainText('预览');
+    // the sender's own preview leads back to the card's share panel
+    await page.getByTestId('back-to-share').click();
+    await expect(page.getByTestId('share-panel')).toBeVisible();
   }
+});
+
+test('三选一 with 轻点揭晓 or the keyboard: one tap / Enter opens one box, the others stay shut', async ({ page }, info) => {
+  await boot(page);
+  await dismissTutorial(page);
+  if (info.project.name !== 'desktop') {
+    await page.getByTestId('tab-me').click();
+    await page.getByTestId('me-set').click();
+    await page.locator('label[for=set-tap]').click();
+  }
+  await page.getByTestId('tab-gift').click();
+  await page.getByTestId('tpl-pick3').click();
+  await page.getByTestId('gift-create').click();
+  await page.getByTestId('gift-preview').click();
+  await expect(page.getByTestId('receiver')).toBeVisible();
+  if (info.project.name === 'desktop') {
+    await page.locator('[data-testid=pick-box-0] [data-testid=scratch-cover]').focus();
+    await page.keyboard.press('Enter');
+  } else {
+    await page.locator('[data-testid=pick-box-0] .scratch-wrap').click();
+  }
+  await expect(page.getByTestId('pick-status')).toHaveText('你选了第 1 个');
+  // the other boxes no longer take taps or keys
+  await expect(page.locator('[data-testid=pick-box-1] [data-testid=scratch-cover]')).not.toHaveAttribute('role', 'button');
+  await page.locator('[data-testid=pick-box-1] .scratch-wrap').click({ force: true });
+  await expect(page.getByTestId('pick-status')).toHaveText('你选了第 1 个');
+  expect(await page.locator('[data-testid=pick-box-1] .scratch-content').getAttribute('aria-hidden')).toBe('true');
 });

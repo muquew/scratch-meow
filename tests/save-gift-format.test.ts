@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import LZString from 'lz-string';
 import { exportCode, importCode, normalizeSave, parseSave, serialize } from '../src/game/save';
 import { initialState } from '../src/game/state';
 import { formatDuration, formatNumber } from '../src/game/format';
@@ -170,5 +171,33 @@ describe('三选一 links', () => {
     expect(p.o).toEqual(['a', 'b', 'c']);
     expect(p.h).toBeUndefined();
     expect(decodeGift(encodeGift(p))).toEqual(p);
+  });
+});
+
+describe('damaged links', () => {
+  const p = sanitizePayload({ v: 1, t: 'redpacket', h: '恭喜发财', m: '口令：天天开心' })!;
+  const code = encodeGift(p);
+
+  it('a link with one character changed never shows altered text', () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-$';
+    let altered = 0;
+    for (let i = 0; i < code.length; i++) {
+      for (const ch of alphabet) {
+        if (ch === code[i]) continue;
+        const d = decodeGift(code.slice(0, i) + ch + code.slice(i + 1));
+        if (d && JSON.stringify(d) !== JSON.stringify(p)) altered++;
+      }
+    }
+    expect(altered).toBe(0);
+  });
+
+  it('links made before the check value still open', () => {
+    const old = LZString.compressToEncodedURIComponent(JSON.stringify({ v: 1, t: 'birthday', h: '生日快乐！' }));
+    expect(decodeGift(old)?.h).toBe('生日快乐！');
+  });
+
+  it('a link broken across lines by a chat app is joined back up', () => {
+    const cut = `快来刮：https://example.com/app/#/g/${code.slice(0, 20)}\n${code.slice(20)}\n好玩吗`;
+    expect(extractGiftCode(cut)).toBe(code);
   });
 });

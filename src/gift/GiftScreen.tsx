@@ -38,17 +38,34 @@ function loadDraft(): GiftPayload | null {
   }
 }
 
+/** Has the sender changed anything from the template? (Just opening a template is not a draft.) */
+function isDirty(p: GiftPayload): boolean {
+  const base = fromTemplate(p.t);
+  const keys = ['th', 'c', 'h', 'm', 'e', 'to', 'fr'] as const;
+  if (keys.some((k) => (p[k] ?? '') !== (base[k] ?? ''))) return true;
+  return JSON.stringify(p.o ?? []) !== JSON.stringify(base.o ?? []);
+}
+
 function saveDraft(p: GiftPayload | null) {
   try {
-    if (p) localStorage.setItem(DRAFT_KEY, JSON.stringify(p));
+    if (p && isDirty(p)) localStorage.setItem(DRAFT_KEY, JSON.stringify(p));
     else localStorage.removeItem(DRAFT_KEY);
   } catch {
     /* storage unavailable: the draft just lives in memory */
   }
 }
 
+/** Opens a card's page as a new history entry (so the back button returns here). */
 export function openGiftRoute(code: string) {
-  location.hash = `#/g/${code}`;
+  history.pushState({ gift: true }, '', `#/g/${code}`);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/* The sender's 预览 of their own card: coming back (its button or the back key) returns to that
+   card's share panel, not to the template list. */
+let returnToShare: string | null = null;
+export function setReturnToShare(code: string | null) {
+  returnToShare = code;
 }
 
 /** Share info for a code: the link to send (if any) and the text to go with it. */
@@ -62,6 +79,19 @@ export function shareInfo(code: string, p: GiftPayload) {
   return { url, text, qrText: url ?? `${APP_SCHEME}://g/${code}` };
 }
 
+const GENDER = {
+  boy: { h: '是个男孩！', e: '👦', m: '欢迎我们的小王子 💙' },
+  girl: { h: '是个女孩！', e: '👧', m: '欢迎我们的小公主 🎀' },
+};
+
+/** 男孩/女孩: sets the answer; the welcome line only if the sender hasn't written their own. */
+function genderPick(p: GiftPayload, which: keyof typeof GENDER): Partial<GiftPayload> {
+  const g = GENDER[which];
+  const ownMessage = !!p.m?.trim() && p.m !== GENDER.boy.m && p.m !== GENDER.girl.m;
+  const ownEmoji = !!p.e && !['🍼', GENDER.boy.e, GENDER.girl.e].includes(p.e);
+  return { h: g.h, m: ownMessage ? p.m : g.m, e: ownEmoji ? p.e : g.e };
+}
+
 /** What the editor's preview shows while the card isn't complete yet. */
 function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPayload {
   if (mode === 'pick') return { ...p, o: Array.from({ length: PICK_BOXES }, (_, i) => p.o?.[i]?.trim() || `格子 ${i + 1}`) };
@@ -73,15 +103,30 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
   const [round, setRound] = useState(0);
   const [newOpt, setNewOpt] = useState('');
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
+  const tapReveal = useStore((s) => s.settings.tapReveal);
   const tpl = templateById(p.t);
-  const set = (patch: Partial<GiftPayload>) => setP((x) => ({ ...x, ...patch }));
+  // any edit clears a shown error: it was about the card as it was
+  const set = (patch: Partial<GiftPayload>) => {
+    setError('');
+    setP((x) => ({ ...x, ...patch }));
+  };
   useEffect(() => saveDraft(p), [p]);
+  // an error is shown where the sender is looking
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [error]);
   const valid = sanitizePayload(p);
+  const optionsFull = (p.o?.length ?? 0) >= LIMITS.options;
 
   const addOption = () => {
-    const v = newOpt.trim();
-    if (!v || (p.o?.length ?? 0) >= LIMITS.options) return;
-    set({ o: [...(p.o ?? []), [...v].slice(0, LIMITS.option).join('')] });
+    const v = [...newOpt.trim()].slice(0, LIMITS.option).join('');
+    if (!v || optionsFull) return;
+    if (p.o?.includes(v)) {
+      setNewOpt('');
+      return; // already there
+    }
+    set({ o: [...(p.o ?? []), v] });
     setNewOpt('');
   };
 
@@ -91,8 +136,8 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       setError(tpl.headlineRequired);
       return;
     }
-    // a prefilled prompt like "口令：" alone isn't a message yet
-    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/^\s*口令[:：]?\s*/, '').trim() === '') {
+    // a prefilled prompt like "口令：" alone isn't a message yet: prompt words and punctuation don't count
+    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/红包|口令|密码|[\s\p{P}\p{S}]/gu, '') === '') {
       setError(tpl.messageRequired);
       return;
     }
@@ -116,7 +161,8 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <GiftCard payload={valid ?? previewOf(p, tpl.mode)} round={round} />
+        <GiftCard payload={valid ?? previewOf(p, tpl.mode)} round={round} tapReveal={tapReveal} />
+        {tpl.mode === 'random' && <p className="muted" style={{ margin: '6px 0 0', textAlign: 'center' }}>这里试刮的结果不算数：对方刮到哪个，由发出去的链接决定。</p>}
         <div style={{ textAlign: 'center', marginTop: 8 }}>
           <button className="btn small" onClick={() => setRound((r) => r + 1)}>
             <Icon name="refresh" /> 重新盖上涂层试刮
@@ -174,10 +220,10 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <input id="g-h" className="input" value={p.h ?? ''} maxLength={LIMITS.headline} placeholder={tpl.headlineHint} onChange={(e) => set({ h: e.target.value })} />
               {p.t === 'gender' && (
                 <div className="chips" style={{ marginTop: 6 }}>
-                  <button className="chip" aria-pressed={p.h === '是个男孩！'} onClick={() => set({ h: '是个男孩！', e: '👦', m: '欢迎我们的小王子 💙' })}>
+                  <button className="chip" aria-pressed={p.h === '是个男孩！'} onClick={() => set(genderPick(p, 'boy'))}>
                     👦 男孩
                   </button>
-                  <button className="chip" aria-pressed={p.h === '是个女孩！'} onClick={() => set({ h: '是个女孩！', e: '👧', m: '欢迎我们的小公主 🎀' })}>
+                  <button className="chip" aria-pressed={p.h === '是个女孩！'} onClick={() => set(genderPick(p, 'girl'))}>
                     👧 女孩
                   </button>
                 </div>
@@ -211,11 +257,12 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
                 className="input"
                 value={newOpt}
                 maxLength={LIMITS.option}
-                placeholder="添加一个选项"
+                disabled={optionsFull}
+                placeholder={optionsFull ? `最多 ${LIMITS.options} 个选项` : '添加一个选项'}
                 onChange={(e) => setNewOpt(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addOption()}
               />
-              <button className="btn" onClick={addOption} aria-label="添加选项">
+              <button className="btn" onClick={addOption} aria-label="添加选项" disabled={optionsFull}>
                 <Icon name="plus" />
               </button>
             </div>
@@ -246,7 +293,11 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <input id="g-from" className="input" value={p.fr ?? ''} maxLength={LIMITS.name} placeholder="你的名字" onChange={(e) => set({ fr: e.target.value })} />
         </div>
       </div>
-      {error && <div className="panel" style={{ color: 'var(--bad)', fontWeight: 800 }}>{error}</div>}
+      {error && (
+        <div className="panel" ref={errorRef} role="alert" style={{ color: 'var(--bad)', fontWeight: 800 }} data-testid="gift-error">
+          {error}
+        </div>
+      )}
       <button className="btn big primary block" onClick={create} data-testid="gift-create">
         <Icon name="sparkle" /> 做好了，生成分享
       </button>
@@ -341,12 +392,19 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
           <button className="btn grow" onClick={copy}>
             <Icon name="copy" /> 复制
           </button>
-          {canDownload && info.url && (
+          {canDownload && info.url && !inWeChat && (
             <button className="btn grow" onClick={saveQr}>
               <Icon name="download" /> 存二维码
             </button>
           )}
-          <button className="btn grow" onClick={() => openGiftRoute(record.code)} data-testid="gift-preview">
+          <button
+            className="btn grow"
+            onClick={() => {
+              setReturnToShare(record.code);
+              openGiftRoute(record.code);
+            }}
+            data-testid="gift-preview"
+          >
             <Icon name="open" /> 预览
           </button>
         </div>
@@ -377,16 +435,24 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
 
 export function GiftScreen({ retap = 0 }: { retap?: number }) {
   const [view, setView] = useState<{ kind: 'home' } | { kind: 'edit'; p: GiftPayload } | { kind: 'share'; r: GiftRecord }>(() => {
+    const back = returnToShare && useStore.getState().gifts.made.find((g) => g.code === returnToShare);
+    returnToShare = null;
+    if (back) return { kind: 'share', r: back };
     const draft = loadDraft();
     return draft ? { kind: 'edit', p: draft } : { kind: 'home' };
   });
-  // tapping 送卡 again leaves a finished card's share panel for the template list; an unsent
-  // card being written is kept as it is
+  // tapping 送卡 again goes back to the template list (an unsent card stays saved as a draft)
   const [seenRetap, setSeenRetap] = useState(retap);
   if (retap !== seenRetap) {
     setSeenRetap(retap);
-    if (view.kind === 'share') setView({ kind: 'home' });
+    if (view.kind !== 'home') setView({ kind: 'home' });
   }
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const t = setTimeout(() => setConfirmDelete(null), 3000);
+    return () => clearTimeout(t);
+  }, [confirmDelete]);
   const made = useStore((s) => s.gifts.made);
   const received = useStore((s) => s.gifts.received);
   const addMadeGift = useStore((s) => s.addMadeGift);
@@ -403,15 +469,28 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
       openGiftRoute(c);
     } else toast({ icon: '🤔', title: '没认出这张卡', body: '请粘贴完整的链接或口令', tone: 'info' });
   };
+  const fromClipboard = async () => {
+    const text = await readClipboard();
+    // no permission (or nothing copied): say so, rather than "not a card"
+    if (!text.trim()) toast({ icon: '📋', title: '读不到剪贴板', body: '请长按上面的输入框，手动粘贴', tone: 'info' });
+    else openCode(text);
+  };
+  const draft = view.kind === 'home' ? loadDraft() : null;
+  const openTemplate = (id: GiftTemplateId) => {
+    if (draft && draft.t === id) setView({ kind: 'edit', p: draft });
+    else {
+      if (draft && !window.confirm(`放弃没写完的「${templateById(draft.t).name}」，改做「${templateById(id).name}」？`)) return;
+      saveDraft(null);
+      setView({ kind: 'edit', p: fromTemplate(id) });
+    }
+    screenTop();
+  };
 
   if (view.kind === 'edit')
     return (
       <Editor
         initial={view.p}
-        onCancel={() => {
-          saveDraft(null);
-          setView({ kind: 'home' });
-        }}
+        onCancel={() => setView({ kind: 'home' })}
         onDone={(r) => {
           saveDraft(null);
           addMadeGift(r);
@@ -429,6 +508,36 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
         <h2>做一张刮刮卡送人</h2>
         <p className="muted" style={{ margin: 0 }}>把想说的话、礼物线索、红包口令藏在涂层下面。对方点开链接，用手指刮开——惊喜由 TA 亲手揭晓。</p>
       </div>
+      {draft && (
+        <div className="panel draft-banner" data-testid="draft-banner">
+          <b>
+            {templateById(draft.t).icon} 有一张没写完的「{templateById(draft.t).name}」
+          </b>
+          <div className="row">
+            <button
+              className="btn primary grow"
+              data-testid="draft-continue"
+              onClick={() => {
+                setView({ kind: 'edit', p: draft });
+                screenTop();
+              }}
+            >
+              继续写
+            </button>
+            <button
+              className="btn grow"
+              data-testid="draft-discard"
+              onClick={() => {
+                saveDraft(null);
+                setView({ kind: 'home' });
+                toast({ icon: '🗑️', title: '草稿已丢弃', tone: 'info' });
+              }}
+            >
+              不要了
+            </button>
+          </div>
+        </div>
+      )}
       <div className="tpl-grid">
         {GIFT_TEMPLATES.map((t) => {
           const theme = GIFT_THEMES.find((x) => x.id === t.theme)!;
@@ -437,10 +546,7 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
               key={t.id}
               className="tpl"
               style={{ background: theme.paper }}
-              onClick={() => {
-                setView({ kind: 'edit', p: fromTemplate(t.id) });
-                screenTop();
-              }}
+              onClick={() => openTemplate(t.id)}
               data-testid={`tpl-${t.id}`}
             >
               <span className="ic">{t.icon}</span>
@@ -466,7 +572,7 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
             打开
           </button>
         </div>
-        <button className="btn small ghost" style={{ marginTop: 6 }} onClick={async () => openCode(await readClipboard())}>
+        <button className="btn small ghost" style={{ marginTop: 6 }} onClick={fromClipboard}>
           <Icon name="copy" size={16} /> 从剪贴板读取
         </button>
       </div>
@@ -490,9 +596,23 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
                   <button className="btn small" onClick={() => setView({ kind: 'share', r })} aria-label="再次分享">
                     <Icon name="share" size={18} />
                   </button>
-                  <button className="btn small" onClick={() => deleteMadeGift(r.id)} aria-label="删除">
-                    <Icon name="trash" size={18} />
-                  </button>
+                  {confirmDelete === r.id ? (
+                    <button
+                      className="btn small"
+                      style={{ color: 'var(--bad)' }}
+                      onClick={() => {
+                        deleteMadeGift(r.id);
+                        setConfirmDelete(null);
+                      }}
+                      data-testid="gift-delete-confirm"
+                    >
+                      删除？
+                    </button>
+                  ) : (
+                    <button className="btn small" onClick={() => setConfirmDelete(r.id)} aria-label="删除" data-testid="gift-delete">
+                      <Icon name="trash" size={18} />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

@@ -19,6 +19,8 @@ interface Props {
   hintText?: string;
   onReveal(): void;
   onFirstScratch?(): void;
+  /** asked synchronously before the first erase or a tap-reveal: false = this card may not be opened now */
+  canStart?(): boolean;
   /** a key zone has just been scratched open enough to count: its `data-zone` key ('' when unnamed) */
   onZoneOpen?(key: string): void;
   className?: string;
@@ -109,6 +111,7 @@ export function ScratchCard(props: Props) {
         threshold: props.threshold,
         // in tap-to-reveal mode strokes step aside so the tap reaches the card
         disabled: props.disabled || props.tapReveal,
+        canStart: () => cb.current.canStart?.() ?? true,
         onFirstScratch: () => {
           setHint(false);
           cb.current.onFirstScratch?.();
@@ -201,7 +204,7 @@ export function ScratchCard(props: Props) {
   }, [props.threshold, props.disabled, props.tapReveal, props.brushFraction]);
 
   const revealNow = () => {
-    if (props.revealed || props.disabled) return;
+    if (props.revealed || props.disabled || (props.canStart && !props.canStart())) return;
     setHint(false);
     if (surface.current) surface.current.complete();
     else if (noCanvas) cb.current.onReveal();

@@ -2,23 +2,24 @@
 import { expect, test } from '@playwright/test';
 import { boot, dismissTutorial, fixture, scratch, store } from './helpers';
 
-test('a 随机抽签 link draws the same answer every time it is opened', async ({ page }) => {
+test('a 随机抽签 link draws the same answer every time it is opened', async ({ page, browser }) => {
   await boot(page);
   await dismissTutorial(page);
   await page.getByTestId('tab-gift').click();
   await page.getByTestId('tpl-lottery').click();
   await page.getByTestId('gift-create').click();
   const link = (await page.getByTestId('share-link').textContent())!.trim();
-  const path = link.replace(/^https?:\/\/[^/]+\/(scratch-meow\/)?/, '/');
   const answers: string[] = [];
+  // four different recipients (the sender's own copy is only a preview with its own draw)
   for (let i = 0; i < 4; i++) {
-    const p = await page.context().newPage();
-    await p.goto(path);
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    const p = await ctx.newPage();
+    await p.goto(link);
     await expect(p.getByTestId('receiver')).toBeVisible();
     await scratch(p, '[data-testid=gift-card] [data-testid=scratch-cover]', 8);
     answers.push((await p.getByTestId('gift-face').textContent()) ?? '');
     await expect(p.getByText('不服，再刮一次')).toHaveCount(0); // no redraw for 谁洗碗
-    await p.close();
+    await ctx.close();
   }
   expect(new Set(answers).size).toBe(1);
 });

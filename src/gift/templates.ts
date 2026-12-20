@@ -73,7 +73,7 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
   {
     id: 'gender', name: '性别揭晓', icon: '👶', desc: '让亲友亲手刮出答案', theme: 'violet', mode: 'fixed',
     cover: '是男孩还是女孩？', headline: '', message: '', emoji: '🍼',
-    headlineHint: '先点上面的 男孩 / 女孩', messageHint: '一句欢迎词', headlineRequired: '先选是男孩还是女孩',
+    headlineHint: '点下面的 男孩 / 女孩', messageHint: '一句欢迎词', headlineRequired: '先选是男孩还是女孩',
   },
   {
     id: 'redpacket', name: '红包口令', icon: '🧧', desc: '把红包口令藏起来', theme: 'gold', mode: 'fixed',
@@ -116,6 +116,23 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
 ];
 
 export const templateById = (id: GiftTemplateId) => GIFT_TEMPLATES.find((t) => t.id === id)!;
+
+function luminance(hex: string): number {
+  const c = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/** Text colour for words printed straight on a theme's background: white or the theme's ink,
+ *  whichever stays more readable across the whole gradient. */
+export function headInk(theme: GiftTheme): string {
+  const stops = (theme.bg.match(/#[0-9a-fA-F]{6}/g) ?? ['#000000']).map(luminance);
+  const worst = (l: number) => Math.min(...stops.map((s) => contrast(l, s)));
+  return worst(1) >= worst(luminance(theme.ink)) ? '#ffffff' : theme.ink;
+}
 export const themeById = (id: GiftThemeId) => GIFT_THEMES.find((t) => t.id === id) ?? GIFT_THEMES[0];
 
 export const EMOJI_CHOICES = ['🎁', '🎂', '💗', '🌹', '🧧', '🧨', '🎉', '🍀', '⭐', '🐱', '👶', '👧', '👦', '🍜', '🍰', '🌷', '🏆', '🎓', '💪', '🥺', '💍', '✈️'];

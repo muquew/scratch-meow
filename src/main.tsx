@@ -13,6 +13,12 @@ import './ui/styles/app.css';
 // as early as possible: the browser's install offer can arrive before the first render
 initInstall();
 
+// a gift link whose "#" a chat app turned into "%23" (offline, the cached page answers that path): repair it
+{
+  const odd = location.pathname.match(/^(.*?\/)(?:%23|#)\/g\/([^/]+)\/?$/i);
+  if (odd) history.replaceState(null, '', `${odd[1]}#/g/${odd[2]}`);
+}
+
 // The native shells behave like apps: no page zoom. Browsers keep pinch-zoom for accessibility.
 if (isNative) {
   document

@@ -497,14 +497,18 @@ textarea.input { min-height: 84px; resize: vertical; }
 .gift-list { display: grid; gap: 8px; }
 .gift-item { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 2px solid var(--line); border-radius: 14px; background: #fff; color: #2b1a14; }
 .gift-item .ic { font-size: 26px; text-align: center; }
-.gift-item b { font-size: 14px; display: block; }
+.gift-item b { font-size: 14px; display: block; overflow-wrap: anywhere; }
+.gift-item > div { min-width: 0; }
 .gift-item small { font-size: 12px; color: #6b5248; font-weight: 700; }
 
 /* gift receiver page */
-.receiver { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto; background: var(--gift-bg); padding: calc(var(--safe-top) + 20px) 16px calc(var(--safe-bottom) + 24px); display: flex; flex-direction: column; align-items: center; gap: 16px; color: #fff; z-index: 40; }
+.receiver { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto; background: var(--gift-bg); padding: calc(var(--safe-top) + 20px) 16px calc(var(--safe-bottom) + 24px); display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--gift-head, #fff); z-index: 40; }
+/* a tall card (long message, small phone) makes the page scroll; nothing may be squeezed or clipped */
+.receiver > * { flex-shrink: 0; }
+.receiver .actions .btn.light { background: rgba(255, 255, 255, 0.88); color: #2b1a14; }
 /* top-aligned on purpose: content appearing after a reveal must never shift the card under a scratching finger */
 @media (min-height: 700px) { .receiver { padding-top: calc(var(--safe-top) + 7vh); } }
-.receiver .to { font-size: 22px; font-weight: 900; text-align: center; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); margin: 8px 0 0; line-height: 1.45; }
+.receiver .to { font-size: 22px; font-weight: 900; text-align: center; text-shadow: var(--gift-head-shadow, 0 2px 0 rgba(0, 0, 0, 0.2)); margin: 8px 0 0; line-height: 1.45; }
 .receiver .sub { font-size: 14px; font-weight: 800; opacity: 0.92; text-align: center; margin-top: -10px; }
 .receiver .actions { display: grid; gap: 10px; width: 100%; max-width: 380px; }
 .receiver .brand { font-size: 12px; opacity: 0.8; font-weight: 700; text-align: center; }
@@ -609,3 +613,9 @@ textarea.input { min-height: 84px; resize: vertical; }
 .giftcard .gc-box-face { min-height: 132px; display: grid; place-items: center; text-align: center; padding: 10px 6px; background: #fff; }
 .giftcard .gc-box-face .t { font-size: 17px; font-weight: 900; line-height: 1.25; color: var(--gift-accent); word-break: break-word; overflow-wrap: anywhere; }
 .giftcard .gc-pick-msg { text-align: center; font-size: 15px; font-weight: 700; white-space: pre-wrap; word-break: break-word; padding: 0 16px 10px; color: var(--gift-ink); }
+
+/* icons keep their size in narrow buttons; the label wraps instead */
+.btn svg { flex-shrink: 0; }
+.share-box .row { flex-wrap: wrap; }
+.share-box .row .btn.grow { min-width: 104px; }
+.draft-banner { display: grid; gap: 10px; }

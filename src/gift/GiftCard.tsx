@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { foilPainter } from '../engine/foil';
 import { seeded } from '../game/rng';
 import { ScratchCard } from '../ui/components/ScratchCard';
@@ -58,7 +58,10 @@ const BOX_LABELS = ['1', '2', '3'];
 
 /** Random-looking option index for a round: fixed by the link's seed (the editor preview uses a per-page one). */
 function drawIndex(round: number, n: number, seed: number): number {
-  return Math.floor(seeded(seed + round * 7919)() * n);
+  let idx = Math.floor(seeded(seed)() * n);
+  // 再刮一次 always lands on a different answer than the round before
+  for (let r = 1; r <= round && n > 1; r++) idx = (idx + 1 + Math.floor(seeded(seed + r * 7919)() * (n - 1))) % n;
+  return idx;
 }
 
 /** The scratchable surprise card used by the editor preview and the receiver page. */
@@ -212,13 +215,21 @@ function PickCard({
     setOpen(null);
     setPeek(false);
   }
+  // the choice, synchronously: two fingers landing on two boxes at once must not both get through
+  // before React re-renders the locks
+  const chosen = useRef<number | null>(picked);
+  useLayoutEffect(() => {
+    chosen.current = picked;
+  }, [picked]);
   const painters = useMemo(
     () => BOX_LABELS.map((label, i) => foilPainter({ kind: foilKind(payload.th), label, seed: round * 3 + i + 11 })),
     [payload.th, round],
   );
   const style = { '--gift-paper': theme.paper, '--gift-accent': theme.accent, '--gift-ink': theme.ink } as CSSProperties;
+  const mayOpen = (slot: number) => chosen.current === null || chosen.current === slot;
   const choose = (slot: number) => {
-    if (picked !== null) return;
+    if (chosen.current !== null) return;
+    chosen.current = slot;
     setPicked(slot);
     onPick?.(slot);
   };
@@ -227,7 +238,9 @@ function PickCard({
       ? `你选了第 ${BOX_LABELS[open]} 个`
       : picked !== null
         ? `选定第 ${BOX_LABELS[picked]} 个，刮开它`
-        : '三个格子只能刮一个，选好再下手';
+        : tapReveal
+          ? '三个格子只能点开一个，选好再点'
+          : '三个格子只能刮一个，选好再下手';
 
   return (
     <div className="giftcard pick" style={style} data-testid="gift-card">
@@ -252,8 +265,10 @@ function PickCard({
                 tapReveal={tapReveal}
                 disabled={locked}
                 label={`第 ${BOX_LABELS[slot]} 个格子`}
+                canStart={() => mayOpen(slot)}
                 onFirstScratch={() => choose(slot)}
                 onReveal={() => {
+                  if (!mayOpen(slot)) return;
                   choose(slot);
                   setOpen(slot);
                   onReveal?.(options[oi] ?? null);
