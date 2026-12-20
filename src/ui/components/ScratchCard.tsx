@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ScratchSurface, type CoverPainter, type Zone } from '../../engine/scratch';
 import { sfx } from '../../engine/audio';
 import { fx } from '../../engine/fx';
@@ -212,28 +212,37 @@ export function ScratchCard(props: Props) {
     if (props.tapReveal || noCanvas) revealNow();
   };
 
+  // The foil itself is the control (keyboard: Enter reveals). It sits beside the face, not around
+  // it, so the hidden answer is never part of the control's name — not even for voice control.
+  const live = !props.revealed && !props.disabled;
+  const control = {
+    role: live ? 'button' : undefined,
+    'aria-label': live ? props.label ?? (props.tapReveal || noCanvas ? '轻点揭晓' : '用手指刮开涂层') : undefined,
+    tabIndex: live ? 0 : -1,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (live && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        revealNow();
+      }
+    },
+  };
   return (
     <div
       ref={wrap}
       className={`scratch-wrap ${props.className ?? ''} ${props.disabled ? 'locked' : ''} ${scratching ? 'is-scratching' : ''}`}
       onPointerDown={() => sfx.unlock()}
       onClick={tap}
-      role={props.revealed || props.disabled ? undefined : 'button'}
-      aria-label={props.revealed ? undefined : props.label ?? (props.tapReveal || noCanvas ? '轻点揭晓' : '用手指刮开涂层')}
-      tabIndex={props.revealed || props.disabled ? -1 : 0}
-      onKeyDown={(e) => {
-        if (!props.revealed && !props.disabled && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault();
-          revealNow();
-        }
-      }}
     >
       {/* what's under the foil stays out of screen readers until it is revealed — no spoilers */}
       <div className="scratch-content" aria-hidden={props.revealed ? undefined : true}>
         {props.children}
       </div>
-      {!coverless && !noCanvas && <canvas ref={canvas} className="cover" data-testid="scratch-cover" />}
-      {noCanvas && !props.revealed && <div className="cover veil">轻点揭晓</div>}
+      {!coverless && !noCanvas && <canvas ref={canvas} className="cover" data-testid="scratch-cover" {...control} />}
+      {noCanvas && !props.revealed && (
+        <div className="cover veil" {...control}>
+          轻点揭晓
+        </div>
+      )}
       {!props.revealed && hint && !props.disabled && <div className="hint-hand" aria-hidden>{props.hintText ?? (props.tapReveal ? '轻点揭晓 👆' : '👆 用手指来回刮')}</div>}
     </div>
   );

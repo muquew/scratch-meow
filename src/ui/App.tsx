@@ -4,6 +4,7 @@ import { GiftReceiver } from '../gift/GiftReceiver';
 import { GiftScreen } from '../gift/GiftScreen';
 import { extractGiftCode } from '../gift/codec';
 import { onBackButton } from '../platform/native';
+import { installWay } from '../platform/install';
 import { CatsScreen } from './screens/CatsScreen';
 import { MeScreen } from './screens/MeScreen';
 import { ScratchScreen } from './screens/ScratchScreen';
@@ -48,6 +49,19 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
   useEffect(() => {
     useStore.getState().setHoldModals(!!giftCode);
   }, [giftCode]);
+
+  // one gentle tip, once, after the player has clearly settled in (40 cards by hand), never mid-card
+  useEffect(
+    () =>
+      useStore.subscribe((s) => {
+        const g = s.game;
+        if (g.hints.nudgeInstall || g.stats.handCards < 40 || (g.current && !g.current.revealed) || s.ui.modal) return;
+        if (!installWay()) return;
+        s.markHint('nudgeInstall');
+        s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '「我的 › 设置」里添加到主屏幕，没网也能玩', tone: 'info' });
+      }),
+    [],
+  );
 
   const stale = useStore((s) => s.ui.stale);
 

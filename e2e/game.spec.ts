@@ -60,7 +60,7 @@ test.describe('first session', () => {
     await boot(page);
     await dismissTutorial(page);
     await page.getByTestId('buy-card').click();
-    await page.locator('[data-testid=game-card] .scratch-wrap').focus();
+    await page.locator('[data-testid=game-card] [data-testid=scratch-cover]').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('result')).toBeVisible();
   });

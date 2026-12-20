@@ -60,7 +60,7 @@ test('再来一张 from further down the page brings the whole new foil into vie
     const tabTop = (await page.locator('.tabbar').boundingBox())!.y;
     expect(foil.y).toBeGreaterThanOrEqual(view.y - 1);
     expect(foil.y + foil.height).toBeLessThanOrEqual(tabTop + 1);
-    await page.locator('[data-testid=game-card] .scratch-wrap[role=button]').focus();
+    await page.locator('[data-testid=game-card] [data-testid=scratch-cover]').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('result')).toBeVisible();
   }
@@ -78,4 +78,30 @@ test('toasts stay in the header band, never over the card', async ({ page }) => 
     expect(b.y + b.height).toBeLessThanOrEqual(card.y + 1);
   }
   await expect(page.locator('.toast', { hasText: '测试 3' })).toBeVisible({ timeout: 10_000 }); // queued, then shown
+});
+
+test('add to home screen: the browser offer lives in 我的 › 设置, iPhone gets instructions', async ({ page }, info) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('tab-me').click();
+  await page.getByTestId('me-set').click();
+  if (info.project.name === 'iphone') {
+    await page.getByTestId('install-btn').click();
+    await expect(page.getByTestId('install-steps')).toContainText('添加到主屏幕');
+    return;
+  }
+  // no offer from the browser yet: nothing shown on a desktop browser
+  if (info.project.name === 'desktop') await expect(page.getByTestId('install-panel')).toHaveCount(0);
+  // the browser offers installing: the button shows the browser's dialog
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true }) as Event & { prompt(): Promise<void>; userChoice: Promise<unknown> };
+    e.prompt = async () => {
+      (window as unknown as { prompted: boolean }).prompted = true;
+    };
+    e.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(e);
+  });
+  await page.getByTestId('install-btn').click();
+  expect(await page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
+  await expect(page.getByTestId('install-panel')).toHaveCount(0);
 });

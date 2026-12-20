@@ -64,7 +64,7 @@ test('auto-next keeps going after a big-win dialog', async ({ page }) => {
   await store(page, `(s) => s.setState((st) => ({ game: { ...st.game, coins: 1e6, talents: { autonext: true } } }))`);
   await page.getByTestId('daily').click();
   await page.getByTestId('pending-card').click();
-  await page.locator('[data-testid=game-card] .scratch-wrap').focus();
+  await page.locator('[data-testid=game-card] [data-testid=scratch-cover]').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('bigwin-ok')).toBeVisible();
   await page.getByTestId('bigwin-ok').click();

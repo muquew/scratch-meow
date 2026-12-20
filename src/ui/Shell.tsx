@@ -106,7 +106,8 @@ export function TabBar() {
     me: Object.keys(g.achievements).length > seen,
   };
   return (
-    <nav className="tabbar" role="tablist" aria-label="主菜单">
+    <nav className="tabbar" aria-label="主菜单">
+      <div className="tablist" role="tablist" aria-label="主菜单">
       {TABS.map(([id, label, icon]) => (
         <button
           key={id}
@@ -125,6 +126,7 @@ export function TabBar() {
           {dots[id] && tab !== id && <span className="dot" aria-label="有新内容" />}
         </button>
       ))}
+      </div>
     </nav>
   );
 }

@@ -124,7 +124,7 @@ test('a losing card is never celebrated, even with cats cheering', async ({ page
       st.buyCard();
       return s.getState().game.current.level;
     }`);
-    const wrap = page.locator('[data-testid=game-card] .scratch-wrap[role=button]');
+    const wrap = page.locator('[data-testid=game-card] [data-testid=scratch-cover]');
     await wrap.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('result')).toBeVisible();

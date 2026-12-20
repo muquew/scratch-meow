@@ -331,7 +331,7 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
           </p>
         )}
         {info.url && <canvas ref={qrRef} className="qr" aria-label="分享二维码" />}
-        <div className="link" data-testid="share-link">
+        <div className="link" data-testid="share-link" tabIndex={0} aria-label={info.url ? '分享链接' : '分享口令'}>
           {info.url ?? record.code}
         </div>
         <button className="btn big primary block" onClick={share}>

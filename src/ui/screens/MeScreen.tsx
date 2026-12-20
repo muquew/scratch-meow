@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { useFmt, useGameNow } from '../components/Num';
 import { copyText, isNative, requestReminderPermission, storageGet, storageRemove } from '../../platform/native';
 import { BACKUP_KEY } from '../../game/save';
+import { INSTALL_STEPS, promptInstall, useInstallWay } from '../../platform/install';
 
 /** Published odds: exactly what the game rolls, at the player's current luck, for each risk profile. */
 function Odds() {
@@ -248,6 +249,39 @@ function BrokenSaveBackup() {
   );
 }
 
+/** 放到桌面: an icon on the home screen, full screen, opens offline. Only where the browser can. */
+function InstallPanel() {
+  const way = useInstallWay();
+  const toast = useStore((s) => s.toast);
+  const [steps, setSteps] = useState(false);
+  if (!way) return null;
+  return (
+    <div className="panel" data-testid="install-panel">
+      <h2>放到手机桌面</h2>
+      <p className="muted" style={{ marginTop: 0 }}>像 App 一样从桌面图标打开，全屏显示，没网也能玩。</p>
+      {way === 'prompt' ? (
+        <button
+          className="btn primary block"
+          data-testid="install-btn"
+          onClick={async () => {
+            if (await promptInstall()) toast({ icon: '📲', title: '已添加到桌面', tone: 'good' });
+          }}
+        >
+          <Icon name="download" /> 添加到主屏幕
+        </button>
+      ) : steps ? (
+        <p style={{ margin: 0, fontWeight: 700 }} data-testid="install-steps">
+          {INSTALL_STEPS[way]}
+        </p>
+      ) : (
+        <button className="btn block" data-testid="install-btn" onClick={() => setSteps(true)}>
+          <Icon name="download" /> 怎么添加到主屏幕
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Settings() {
   const settings = useStore((s) => s.settings);
   const toast = useStore((s) => s.toast);
@@ -255,6 +289,7 @@ function Settings() {
   const openModal = useStore((s) => s.openModal);
   return (
     <>
+      <InstallPanel />
       <div className="panel">
         <h2>设置</h2>
         <Toggle id="set-sound" label="音效" checked={settings.sound} onChange={(v) => setSetting('sound', v)} />

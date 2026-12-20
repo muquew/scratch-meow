@@ -7,7 +7,11 @@ import { extractGiftCode } from './gift/codec';
 import { sfx } from './engine/audio';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { initInstall } from './platform/install';
 import './ui/styles/app.css';
+
+// as early as possible: the browser's install offer can arrive before the first render
+initInstall();
 
 // The native shells behave like apps: no page zoom. Browsers keep pinch-zoom for accessibility.
 if (isNative) {
