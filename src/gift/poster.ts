@@ -5,7 +5,7 @@
  */
 import { foilPainter } from '../engine/foil';
 import type { GiftPayload } from './codec';
-import { themeById } from './templates';
+import { templateById, themeById } from './templates';
 
 const W = 750;
 const H = 1200;
@@ -86,8 +86,33 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
   foil.width = fw;
   foil.height = fh;
   const fctx = foil.getContext('2d');
-  if (fctx) {
-    const kind = p.th === 'gold' ? 'gold' : p.th === 'violet' || p.th === 'night' ? 'holo' : 'silver';
+  const kind = p.th === 'gold' ? 'gold' : p.th === 'violet' || p.th === 'night' ? 'holo' : 'silver';
+  if (templateById(p.t).mode === 'pick') {
+    // 三选一: the cover line, then three covered boxes
+    ctx.fillStyle = theme.ink;
+    fitText(ctx, p.c, W / 2, cy + 92, cw - 60, 40);
+    ctx.globalAlpha = 0.75;
+    fitText(ctx, '三个格子只能刮一个', W / 2, cy + 142, cw - 60, 26, 800);
+    ctx.globalAlpha = 1;
+    const gap = 18;
+    const bw = (fw - gap * 2) / 3;
+    const bh = fh - 170;
+    for (let i = 0; i < 3; i++) {
+      const box = document.createElement('canvas');
+      box.width = Math.round(bw);
+      box.height = Math.round(bh);
+      const bctx = box.getContext('2d');
+      if (!bctx) continue;
+      foilPainter({ kind, label: String(i + 1), seed: 11 + i })(bctx, box.width, box.height);
+      const bx = cx + 30 + i * (bw + gap);
+      const by = cy + 30 + 170;
+      ctx.save();
+      roundRect(ctx, bx, by, bw, bh, 18);
+      ctx.clip();
+      ctx.drawImage(box, bx, by);
+      ctx.restore();
+    }
+  } else if (fctx) {
     foilPainter({ kind, label: p.c, sub: '刮开有惊喜', seed: 7 })(fctx, fw, fh);
     ctx.save();
     roundRect(ctx, cx + 30, cy + 30, fw, fh, 22);

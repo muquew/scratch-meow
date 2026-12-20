@@ -3,7 +3,7 @@
  * link (compressed), so no server is involved and links keep working forever.
  */
 import LZString from 'lz-string';
-import { GIFT_TEMPLATES, GIFT_THEMES, type GiftTemplateId, type GiftThemeId } from './templates';
+import { GIFT_TEMPLATES, GIFT_THEMES, PICK_BOXES, type GiftTemplateId, type GiftThemeId } from './templates';
 
 export interface GiftPayload {
   v: 1;
@@ -23,7 +23,7 @@ export interface GiftPayload {
   m?: string;
   /** emoji shown with the reveal */
   e?: string;
-  /** random cards: one option is drawn each time the card is scratched */
+  /** random cards: one option is drawn each time the card is scratched · pick cards: the three boxes */
   o?: string[];
 }
 
@@ -66,6 +66,11 @@ export function sanitizePayload(raw: unknown): GiftPayload | null {
     const opts = Array.isArray(r.o) ? r.o.map((x) => clip(x, LIMITS.option)).filter((x): x is string => !!x) : [];
     if (opts.length < 2) return null;
     out.o = opts.slice(0, LIMITS.options);
+  } else if (tpl.mode === 'pick') {
+    const opts = Array.isArray(r.o) ? r.o.map((x) => clip(x, LIMITS.option)).filter((x): x is string => !!x) : [];
+    if (opts.length < PICK_BOXES) return null;
+    out.o = opts.slice(0, PICK_BOXES);
+    delete out.h; // the boxes are the answer: a pick card has no headline
   } else if (!out.h) {
     return null;
   }

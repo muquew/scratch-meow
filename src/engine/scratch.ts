@@ -207,6 +207,11 @@ export class ScratchSurface {
   private onMove = (e: PointerEvent) => {
     const last = this.pointers.get(e.pointerId);
     if (!last || this.done) return;
+    // locked while a finger was already down (e.g. another box of a 三选一 card was chosen)
+    if (this.cfg.disabled) {
+      this.onUp(e);
+      return;
+    }
     // a mouse with no button held is only hovering (its release was lost): never scratch on hover
     if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
       this.onUp(e);

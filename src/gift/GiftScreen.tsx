@@ -4,7 +4,7 @@ import { Icon } from '../ui/components/Icon';
 import { copyText, isNative, readClipboard, shareImage, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
 import { decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, type GiftPayload, type GiftRecord } from './codec';
-import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, templateById, type GiftTemplateId } from './templates';
+import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, PICK_BOXES, templateById, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
 
 function fromTemplate(id: GiftTemplateId): GiftPayload {
@@ -62,6 +62,12 @@ export function shareInfo(code: string, p: GiftPayload) {
   return { url, text, qrText: url ?? `${APP_SCHEME}://g/${code}` };
 }
 
+/** What the editor's preview shows while the card isn't complete yet. */
+function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPayload {
+  if (mode === 'pick') return { ...p, o: Array.from({ length: PICK_BOXES }, (_, i) => p.o?.[i]?.trim() || `格子 ${i + 1}`) };
+  return { ...p, h: p.h || '（写点什么）', o: p.o && p.o.length >= 2 ? p.o : ['选项一', '选项二'] };
+}
+
 function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r: GiftRecord): void; onCancel(): void }) {
   const [p, setP] = useState<GiftPayload>(initial);
   const [round, setRound] = useState(0);
@@ -91,7 +97,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       return;
     }
     if (!clean) {
-      setError(tpl.mode === 'random' ? '至少要有 2 个选项' : '刮开后的大字不能为空');
+      setError(tpl.mode === 'random' ? '至少要有 2 个选项' : tpl.mode === 'pick' ? '三个格子都要写上东西' : '刮开后的大字不能为空');
       return;
     }
     const code = encodeGift(clean);
@@ -110,7 +116,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       </div>
 
       <div style={{ marginBottom: 12 }}>
-        <GiftCard payload={valid ?? { ...p, h: p.h || '（写点什么）', o: p.o && p.o.length >= 2 ? p.o : ['选项一', '选项二'] }} round={round} />
+        <GiftCard payload={valid ?? previewOf(p, tpl.mode)} round={round} />
         <div style={{ textAlign: 'center', marginTop: 8 }}>
           <button className="btn small" onClick={() => setRound((r) => r + 1)}>
             <Icon name="refresh" /> 重新盖上涂层试刮
@@ -131,7 +137,35 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           </label>
           <input id="g-cover" className="input" value={p.c} maxLength={LIMITS.cover} onChange={(e) => set({ c: e.target.value })} />
         </div>
-        {tpl.mode === 'fixed' ? (
+        {tpl.mode === 'pick' ? (
+          <>
+            {Array.from({ length: PICK_BOXES }, (_, i) => (
+              <div className="field" key={i}>
+                <label htmlFor={`g-o${i}`}>
+                  格子 {i + 1} 里藏的 <small>{LIMITS.option} 字内，位置会随机打乱</small>
+                </label>
+                <input
+                  id={`g-o${i}`}
+                  className="input"
+                  value={p.o?.[i] ?? ''}
+                  maxLength={LIMITS.option}
+                  placeholder={['奶茶一杯', '按摩十分钟', '家务我包一天'][i]}
+                  onChange={(e) => {
+                    const o = Array.from({ length: PICK_BOXES }, (_, j) => p.o?.[j] ?? '');
+                    o[i] = e.target.value;
+                    set({ o });
+                  }}
+                />
+              </div>
+            ))}
+            <div className="field">
+              <label htmlFor="g-m">
+                刮开后显示的话 <small>{LIMITS.message} 字内，可不填</small>
+              </label>
+              <textarea id="g-m" className="input" value={p.m ?? ''} maxLength={LIMITS.message} placeholder={tpl.messageHint} onChange={(e) => set({ m: e.target.value })} />
+            </div>
+          </>
+        ) : tpl.mode === 'fixed' ? (
           <>
             <div className="field">
               <label htmlFor="g-h">

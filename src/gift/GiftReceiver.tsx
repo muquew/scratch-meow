@@ -4,7 +4,7 @@ import { fx } from '../engine/fx';
 import { sfx } from '../engine/audio';
 import { hapticSuccess } from '../platform/native';
 import { Icon } from '../ui/components/Icon';
-import { GiftCard, seedFromCode } from './GiftCard';
+import { GiftCard, loadPick, savePick, seedFromCode } from './GiftCard';
 import { decodeGift } from './codec';
 import { templateById, themeById } from './templates';
 
@@ -15,9 +15,11 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   const tapReveal = useStore((s) => s.settings.tapReveal);
   const made = useStore((s) => s.gifts.made.some((g) => g.code === code));
   const [round, setRound] = useState(0);
-  const [result, setResult] = useState<string | null | undefined>(undefined);
+  // a 三选一 card opened again on this device shows the box chosen before (the sender's own preview never remembers)
+  const [remembered] = useState(() => (payload && templateById(payload.t).mode === 'pick' && !made ? loadPick(code) : undefined));
+  const [result, setResult] = useState<string | null | undefined>(remembered !== undefined ? null : undefined);
   // buttons that appear after a reveal ignore taps for a moment: the finger may still be scratching
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useState(remembered !== undefined);
   const armTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(armTimer.current), []);
 
@@ -61,8 +63,26 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   return (
     <main className="receiver" style={{ '--gift-bg': theme.bg } as CSSProperties} data-testid="receiver">
       <h1 className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</h1>
-      <div className="sub">{tpl.mode === 'random' ? '刮开看看老天怎么说' : '用手指把银色涂层刮开'}</div>
-      <GiftCard payload={payload} round={round} onReveal={onReveal} tapReveal={tapReveal} seed={seedFromCode(code)} />
+      <div className="sub">
+        {tpl.mode === 'random'
+          ? '刮开看看老天怎么说'
+          : tpl.mode === 'pick'
+            ? remembered !== undefined
+              ? '你已经选过了，这是你的选择'
+              : '凭直觉选一个格子刮开，选定不能反悔'
+            : '用手指把银色涂层刮开'}
+      </div>
+      <GiftCard
+        payload={payload}
+        round={round}
+        onReveal={onReveal}
+        tapReveal={tapReveal}
+        seed={seedFromCode(code)}
+        remembered={remembered}
+        onPick={(slot) => {
+          if (!made) savePick(code, slot);
+        }}
+      />
       <div className="actions">
         {result !== undefined && tpl.mode === 'random' && tpl.redraw && (
           <button

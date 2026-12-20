@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { foilPainter } from '../engine/foil';
 import { seeded } from '../game/rng';
 import { ScratchCard } from '../ui/components/ScratchCard';
-import { templateById, themeById } from './templates';
+import { PICK_BOXES, templateById, themeById } from './templates';
 import type { GiftPayload } from './codec';
 
 const SESSION_SEED = Math.floor(Math.random() * 2 ** 31);
@@ -13,6 +13,48 @@ export function seedFromCode(code: string): number {
   for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
   return h >>> 0;
 }
+
+/* A pick card remembers, on the receiver's device, which box was chosen: reopening the link shows
+   that box again instead of offering a fresh choice. */
+const PICKS_KEY = 'guaguamiao.giftPicks';
+
+export function loadPick(code: string): number | undefined {
+  try {
+    const all = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as Record<string, unknown>;
+    const v = all[String(seedFromCode(code))];
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < PICK_BOXES ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function savePick(code: string, slot: number) {
+  try {
+    const all = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as Record<string, number>;
+    const key = String(seedFromCode(code));
+    delete all[key];
+    all[key] = slot;
+    // keep the most recent 100 cards
+    const keys = Object.keys(all);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 100))) delete all[k];
+    localStorage.setItem(PICKS_KEY, JSON.stringify(all));
+  } catch {
+    /* storage unavailable: the choice just isn't remembered */
+  }
+}
+
+/** Which option sits in which box: shuffled by the link's seed, so the sender can't steer it. */
+function boxOrder(n: number, seed: number): number[] {
+  const rnd = seeded((seed ^ 0x5bd1e995) >>> 0);
+  const a = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const BOX_LABELS = ['1', '2', '3'];
 
 /** Random-looking option index for a round: fixed by the link's seed (the editor preview uses a per-page one). */
 function drawIndex(round: number, n: number, seed: number): number {
@@ -27,6 +69,8 @@ export function GiftCard({
   tapReveal = false,
   pickIndex,
   seed = SESSION_SEED,
+  remembered,
+  onPick,
 }: {
   payload: GiftPayload;
   onReveal?(choice: string | null): void;
@@ -37,6 +81,36 @@ export function GiftCard({
   pickIndex?: number;
   /** a sent card's seed (from its link): the same link always draws the same answers */
   seed?: number;
+  /** pick cards: the box this device chose before (shown already open) */
+  remembered?: number;
+  /** pick cards: a box was chosen (its first scratch) */
+  onPick?(slot: number): void;
+}) {
+  const tpl = templateById(payload.t);
+  if (tpl.mode === 'pick') {
+    return <PickCard payload={payload} round={round} tapReveal={tapReveal} seed={seed} remembered={remembered} onPick={onPick} onReveal={onReveal} />;
+  }
+  return <SingleCard payload={payload} round={round} tapReveal={tapReveal} seed={seed} pickIndex={pickIndex} onReveal={onReveal} />;
+}
+
+function foilKind(th: GiftPayload['th']) {
+  return th === 'gold' ? 'gold' : th === 'violet' || th === 'night' ? 'holo' : 'silver';
+}
+
+function SingleCard({
+  payload,
+  onReveal,
+  round,
+  tapReveal,
+  pickIndex,
+  seed,
+}: {
+  payload: GiftPayload;
+  onReveal?(choice: string | null): void;
+  round: number;
+  tapReveal: boolean;
+  pickIndex?: number;
+  seed: number;
 }) {
   const theme = themeById(payload.th);
   const tpl = templateById(payload.t);
@@ -53,7 +127,7 @@ export function GiftCard({
   const options = payload.o;
   const choice = options?.length ? options[(pickIndex ?? drawIndex(round, options.length, seed)) % options.length] : null;
   const painter = useMemo(
-    () => foilPainter({ kind: payload.th === 'gold' ? 'gold' : payload.th === 'violet' || payload.th === 'night' ? 'holo' : 'silver', label: payload.c, seed: round + 3 }),
+    () => foilPainter({ kind: foilKind(payload.th), label: payload.c, seed: round + 3 }),
     [payload.c, payload.th, round],
   );
   const style = { '--gift-paper': theme.paper, '--gift-accent': theme.accent, '--gift-ink': theme.ink } as CSSProperties;
@@ -98,6 +172,111 @@ export function GiftCard({
           </div>
         </ScratchCard>
       </div>
+      {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
+    </div>
+  );
+}
+
+/**
+ * 三选一: three small foils, one prize under each. The first box rubbed is the choice — the other
+ * two lock at once (nothing of them can be scratched or peeked at) until the chosen one is open.
+ */
+function PickCard({
+  payload,
+  onReveal,
+  round,
+  tapReveal,
+  seed,
+  remembered,
+  onPick,
+}: {
+  payload: GiftPayload;
+  onReveal?(choice: string | null): void;
+  round: number;
+  tapReveal: boolean;
+  seed: number;
+  remembered?: number;
+  onPick?(slot: number): void;
+}) {
+  const theme = themeById(payload.th);
+  const options = payload.o ?? [];
+  const order = useMemo(() => boxOrder(PICK_BOXES, seed + round * 7919), [seed, round]);
+  const coverKey = `${round}|${payload.c}|${payload.th}|${options.join('|')}`;
+  const [picked, setPicked] = useState<number | null>(remembered ?? null);
+  const [open, setOpen] = useState<number | null>(remembered ?? null);
+  const [peek, setPeek] = useState(false);
+  const [lastKey, setLastKey] = useState(coverKey);
+  if (coverKey !== lastKey) {
+    setLastKey(coverKey);
+    setPicked(null);
+    setOpen(null);
+    setPeek(false);
+  }
+  const painters = useMemo(
+    () => BOX_LABELS.map((label, i) => foilPainter({ kind: foilKind(payload.th), label, seed: round * 3 + i + 11 })),
+    [payload.th, round],
+  );
+  const style = { '--gift-paper': theme.paper, '--gift-accent': theme.accent, '--gift-ink': theme.ink } as CSSProperties;
+  const choose = (slot: number) => {
+    if (picked !== null) return;
+    setPicked(slot);
+    onPick?.(slot);
+  };
+  const status =
+    open !== null
+      ? `你选了第 ${BOX_LABELS[open]} 个`
+      : picked !== null
+        ? `选定第 ${BOX_LABELS[picked]} 个，刮开它`
+        : '三个格子只能刮一个，选好再下手';
+
+  return (
+    <div className="giftcard pick" style={style} data-testid="gift-card">
+      <div className="gc-head">
+        {payload.to ? `给 ${payload.to} 的` : '一张'}三选一盲盒
+      </div>
+      <div className="gc-cover-text">{payload.c}</div>
+      <div className="gc-pick-status" data-testid="pick-status" aria-live="polite">
+        {status}
+      </div>
+      <div className="gc-boxes">
+        {order.map((oi, slot) => {
+          const locked = picked !== null && picked !== slot;
+          return (
+            <div key={slot} className={`gc-box ${locked && !peek ? 'off' : ''} ${picked === slot ? 'chosen' : ''} ${peek && locked ? 'missed' : ''}`} data-testid={`pick-box-${slot}`}>
+              <ScratchCard
+                key={`${coverKey}|${slot}`}
+                painter={painters[slot]}
+                brushFraction={0.16}
+                threshold={0.5}
+                revealed={open === slot || (peek && locked)}
+                tapReveal={tapReveal}
+                disabled={locked}
+                label={`第 ${BOX_LABELS[slot]} 个格子`}
+                onFirstScratch={() => choose(slot)}
+                onReveal={() => {
+                  choose(slot);
+                  setOpen(slot);
+                  onReveal?.(options[oi] ?? null);
+                }}
+              >
+                <div className="gc-box-face" data-testid="pick-face">
+                  <div className="t" data-zone>
+                    {options[oi]}
+                  </div>
+                </div>
+              </ScratchCard>
+            </div>
+          );
+        })}
+      </div>
+      {open !== null && payload.m && <div className="gc-pick-msg">{payload.m}</div>}
+      {open !== null && !peek && (
+        <div style={{ textAlign: 'center', padding: '0 14px 12px' }}>
+          <button className="btn small" onClick={() => setPeek(true)} data-testid="pick-peek">
+            看看另外两个是什么
+          </button>
+        </div>
+      )}
       {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
     </div>
   );

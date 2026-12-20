@@ -104,3 +104,73 @@ test('share poster: a 750×1200 image whose QR code opens the same card', async 
   // the answer is never printed on the poster in plain sight: the card part is covered foil
   await expect(page.getByTestId('poster-panel')).toContainText('长按图片');
 });
+
+test('三选一 card: the first box rubbed is the choice, the others lock, the choice is remembered', async ({ page, browser }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('tab-gift').click();
+  await page.getByTestId('tpl-pick3').click();
+  // every box needs something in it
+  await page.locator('#g-o1').fill('');
+  await page.getByTestId('gift-create').click();
+  await expect(page.getByText('三个格子都要写上东西')).toBeVisible();
+  await page.locator('#g-o0').fill('电影票');
+  await page.locator('#g-o1').fill('火锅一顿');
+  await page.locator('#g-o2').fill('拥抱一个');
+  await page.getByTestId('gift-create').click();
+  const link = (await page.getByTestId('share-link').textContent())!.trim();
+
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const r = await ctx.newPage();
+  const errors: string[] = [];
+  r.on('pageerror', (e) => errors.push(e.message));
+  await r.goto(link);
+  await expect(r.getByTestId('pick-status')).toContainText('只能刮一个');
+  const cleared = (slot: number) =>
+    r.locator(`[data-testid=pick-box-${slot}] canvas.cover`).evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
+      return n;
+    });
+  await scratch(r, '[data-testid=pick-box-2] [data-testid=scratch-cover]', 7);
+  await expect(r.getByTestId('pick-status')).toHaveText('你选了第 3 个');
+  const prize = (await r.locator('[data-testid=pick-box-2] [data-testid=pick-face]').textContent())!.trim();
+  expect(['电影票', '火锅一顿', '拥抱一个']).toContain(prize);
+  await expect(r.getByTestId('make-own')).toBeVisible();
+  // the other two boxes are locked: rubbing them erases nothing
+  await expect(r.getByTestId('pick-box-0')).toHaveClass(/off/);
+  await scratch(r, '[data-testid=pick-box-0] [data-testid=scratch-cover]', 7);
+  expect(await cleared(0)).toBe(0);
+  // after the choice the receiver may peek at what the others were
+  await r.getByTestId('pick-peek').click();
+  const all = (await r.locator('[data-testid=pick-face]').allTextContents()).map((t) => t.trim()).sort();
+  expect(all).toEqual(['拥抱一个', '火锅一顿', '电影票'].sort());
+  // reopening the link on this device shows the same choice, not a fresh one
+  await r.reload();
+  await expect(r.getByTestId('pick-status')).toHaveText('你选了第 3 个');
+  await expect(r.locator('[data-testid=pick-box-2] [data-testid=pick-face]')).toHaveText(prize);
+  await expect(r.getByTestId('pick-box-0')).toHaveClass(/off/);
+  expect(errors).toEqual([]);
+  await ctx.close();
+
+  // the sender previewing their own card is never locked into a choice
+  await page.getByTestId('gift-preview').click();
+  await expect(page.getByTestId('pick-status')).toContainText('只能刮一个');
+});
+
+test('new templates all make a card that opens', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  for (const id of ['newyear', 'sorry', 'cheer', 'congrats']) {
+    await page.getByTestId('tab-gift').click();
+    await page.getByTestId(`tpl-${id}`).click();
+    await page.getByTestId('gift-create').click();
+    await expect(page.getByTestId('share-panel')).toBeVisible();
+    await page.getByTestId('gift-preview').click();
+    await expect(page.getByTestId('receiver')).toBeVisible();
+    await scratch(page, '[data-testid=gift-card] [data-testid=scratch-cover]', 8);
+    await expect(page.getByTestId('make-own')).toBeVisible();
+    await page.getByTestId('make-own').click();
+  }
+});

@@ -161,3 +161,14 @@ describe('a sent card draws the same answer for everyone', () => {
     expect(seedFromCode(other)).not.toBe(seedFromCode(a));
   });
 });
+
+describe('三选一 links', () => {
+  it('need exactly three boxes and carry no headline', () => {
+    expect(sanitizePayload({ v: 1, t: 'pick3', o: ['a', 'b'] })).toBeNull();
+    expect(sanitizePayload({ v: 1, t: 'pick3', o: ['a', ' ', 'b'] })).toBeNull();
+    const p = sanitizePayload({ v: 1, t: 'pick3', h: '偷偷写的大字', o: ['a', 'b', 'c', 'd'] })!;
+    expect(p.o).toEqual(['a', 'b', 'c']);
+    expect(p.h).toBeUndefined();
+    expect(decodeGift(encodeGift(p))).toEqual(p);
+  });
+});

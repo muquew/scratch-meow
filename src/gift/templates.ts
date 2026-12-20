@@ -1,5 +1,7 @@
-export type GiftTemplateId = 'birthday' | 'love' | 'gender' | 'redpacket' | 'food' | 'lottery' | 'thanks' | 'custom';
-export type GiftThemeId = 'sunset' | 'rose' | 'sky' | 'mint' | 'violet' | 'gold' | 'night';
+export type GiftTemplateId =
+  | 'birthday' | 'love' | 'pick3' | 'newyear' | 'gender' | 'redpacket' | 'food' | 'lottery'
+  | 'thanks' | 'sorry' | 'cheer' | 'congrats' | 'custom';
+export type GiftThemeId = 'sunset' | 'rose' | 'red' | 'sky' | 'mint' | 'violet' | 'gold' | 'night';
 
 export interface GiftTheme {
   id: GiftThemeId;
@@ -15,6 +17,7 @@ export interface GiftTheme {
 export const GIFT_THEMES: GiftTheme[] = [
   { id: 'sunset', name: '橘子汽水', bg: 'linear-gradient(160deg,#FFB36B 0%,#FF7A59 100%)', paper: '#FFF6EC', accent: '#FF7A3D', ink: '#3A2216' },
   { id: 'rose', name: '樱花', bg: 'linear-gradient(160deg,#FFB8CF 0%,#FF7FA8 100%)', paper: '#FFF3F7', accent: '#F0507F', ink: '#45192A' },
+  { id: 'red', name: '中国红', bg: 'linear-gradient(160deg,#FF7A63 0%,#D7263D 100%)', paper: '#FFF5EE', accent: '#C8102E', ink: '#4A1010' },
   { id: 'sky', name: '晴空', bg: 'linear-gradient(160deg,#8FD3FF 0%,#4C9BFF 100%)', paper: '#F1F8FF', accent: '#2F7FEA', ink: '#13304F' },
   { id: 'mint', name: '薄荷', bg: 'linear-gradient(160deg,#9BEBC8 0%,#3FC19A 100%)', paper: '#F0FCF6', accent: '#1FA97F', ink: '#123A2D' },
   { id: 'violet', name: '葡萄', bg: 'linear-gradient(160deg,#C9B3FF 0%,#8A63F2 100%)', paper: '#F6F1FF', accent: '#7A4FE8', ink: '#271A4A' },
@@ -29,7 +32,8 @@ export interface GiftTemplate {
   desc: string;
   theme: GiftThemeId;
   cover: string;
-  mode: 'fixed' | 'random';
+  /** fixed: one answer · random: one option drawn per scratch · pick: three boxes, only one may be scratched */
+  mode: 'fixed' | 'random' | 'pick';
   headline?: string;
   message?: string;
   emoji?: string;
@@ -57,6 +61,16 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
     headlineHint: '一句最想说的话', messageHint: '补充几句（可不填）',
   },
   {
+    id: 'pick3', name: '三选一盲盒', icon: '🎁', desc: '三个格子只能刮一个', theme: 'violet', mode: 'pick',
+    cover: '选一个，只能刮一个', options: ['奶茶一杯', '按摩十分钟', '家务我包一天'], message: '截图找我兑现～', emoji: '🎁',
+    messageHint: '刮完后显示的话，比如：截图找我兑现',
+  },
+  {
+    id: 'newyear', name: '新年祝福', icon: '🧨', desc: '拜年不止发红包', theme: 'red', mode: 'fixed',
+    cover: '新年好运 · 刮开接福', headline: '新年快乐！', message: '愿你新的一年好运常在，所愿皆成。', emoji: '🧨',
+    headlineHint: '新年快乐！', messageHint: '新年祝福 / 一个小愿望',
+  },
+  {
     id: 'gender', name: '性别揭晓', icon: '👶', desc: '让亲友亲手刮出答案', theme: 'violet', mode: 'fixed',
     cover: '是男孩还是女孩？', headline: '', message: '', emoji: '🍼',
     headlineHint: '先点上面的 男孩 / 女孩', messageHint: '一句欢迎词', headlineRequired: '先选是男孩还是女孩',
@@ -80,6 +94,21 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
     headlineHint: '谢谢你！', messageHint: '具体感谢什么',
   },
   {
+    id: 'sorry', name: '道歉卡', icon: '🥺', desc: '当面说不出口的对不起', theme: 'sky', mode: 'fixed',
+    cover: '对不起，请刮开', headline: '我错了', message: '原谅我这一次好不好？奶茶我包了。', emoji: '🥺',
+    headlineHint: '我错了 / 对不起', messageHint: '为什么道歉、想怎么补偿',
+  },
+  {
+    id: 'cheer', name: '加油打气', icon: '💪', desc: '考试面试前给 TA 力量', theme: 'sunset', mode: 'fixed',
+    cover: '给你一点力量', headline: '你一定行！', message: '不管结果怎样，我都在。', emoji: '💪',
+    headlineHint: '你一定行！', messageHint: '想对 TA 说的鼓励',
+  },
+  {
+    id: 'congrats', name: '祝贺卡', icon: '🎓', desc: '毕业、升职、上岸都值得', theme: 'gold', mode: 'fixed',
+    cover: '有个好消息要宣布', headline: '恭喜你！', message: '这是你应得的，必须庆祝一下！', emoji: '🎓',
+    headlineHint: '恭喜毕业！/ 恭喜上岸！', messageHint: '祝贺的话 / 庆祝安排',
+  },
+  {
     id: 'custom', name: '自由创作', icon: '✨', desc: '想藏什么都可以', theme: 'night', mode: 'fixed',
     cover: '刮开有惊喜', headline: '惊喜！', message: '', emoji: '🎁',
     headlineHint: '刮开后最大的那行字', messageHint: '补充说明（可不填）',
@@ -89,4 +118,7 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
 export const templateById = (id: GiftTemplateId) => GIFT_TEMPLATES.find((t) => t.id === id)!;
 export const themeById = (id: GiftThemeId) => GIFT_THEMES.find((t) => t.id === id) ?? GIFT_THEMES[0];
 
-export const EMOJI_CHOICES = ['🎁', '🎂', '💗', '🌹', '🧧', '🎉', '🍀', '⭐', '🐱', '👶', '👧', '👦', '🍜', '🍰', '🌷', '🏆', '💍', '✈️'];
+export const EMOJI_CHOICES = ['🎁', '🎂', '💗', '🌹', '🧧', '🧨', '🎉', '🍀', '⭐', '🐱', '👶', '👧', '👦', '🍜', '🍰', '🌷', '🏆', '🎓', '💪', '🥺', '💍', '✈️'];
+
+/** A 三选一 card always has exactly this many boxes. */
+export const PICK_BOXES = 3;
