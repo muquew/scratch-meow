@@ -13,10 +13,11 @@ function trimFixed(n: number, digits: number): string {
 
 /** Keep ~4 significant digits, rounding DOWN so the display never shows more than you have:
  *  1.234 / 12.34 / 123.4 / 1234 */
-function sig(n: number): string {
+function sig(n: number, cap: number): string {
   const d = n >= 1000 ? 0 : n >= 100 ? 1 : n >= 10 ? 2 : 3;
   const f = 10 ** d;
-  return trimFixed(Math.floor(n * f + 1e-9) / f, d);
+  // the tiny fudge fixes 1.15*100 = 114.999…; the cap keeps it from rounding UP into the next unit
+  return trimFixed(Math.min(cap - 1 / f, Math.floor(n * f + 1e-9) / f), d);
 }
 
 export function formatNumber(value: number, style: NumberFormat = 'cn'): string {
@@ -28,15 +29,15 @@ export function formatNumber(value: number, style: NumberFormat = 'cn'): string 
     out = n >= 100 ? String(Math.floor(n)) : trimFixed(Math.floor(n * 10 + 1e-9) / 10, 1);
   } else if (style === 'sci') {
     const e = Math.floor(Math.log10(n));
-    out = `${trimFixed(Math.floor((n / 10 ** e) * 100 + 1e-9) / 100, 2)}e${e}`;
+    out = `${trimFixed(Math.min(9.99, Math.floor((n / 10 ** e) * 100 + 1e-9) / 100), 2)}e${e}`;
   } else if (style === 'en') {
     const idx = Math.floor(Math.log10(n) / 3);
     if (idx >= EN_UNITS.length) return formatNumber(value, 'sci');
-    out = sig(n / 10 ** (idx * 3)) + EN_UNITS[idx];
+    out = sig(n / 10 ** (idx * 3), 1000) + EN_UNITS[idx];
   } else {
     const idx = Math.floor(Math.log10(n) / 4);
     if (idx >= CN_UNITS.length) return formatNumber(value, 'sci');
-    out = sig(n / 10 ** (idx * 4)) + CN_UNITS[idx];
+    out = sig(n / 10 ** (idx * 4), 10_000) + CN_UNITS[idx];
   }
   return neg ? `-${out}` : out;
 }

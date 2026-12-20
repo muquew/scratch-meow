@@ -54,7 +54,9 @@ export function rollLevel(rng: Rng, probs: readonly number[], minLevel = 0): num
 }
 
 export function makeCard(s: GameState, tier: number, kind: CardKind, rng: Rng, minLevel = 0): CardInstance {
-  const level = rollLevel(rng, probsFor(s, tier), minLevel);
+  // ordinary cards use their own type's table; must-win specials (金卡/福袋) use the 均衡 one, so what
+  // they're worth never depends on which card type happens to be the player's highest
+  const level = rollLevel(rng, kind === 'normal' || kind === 'free' ? probsFor(s, tier) : probsFor(s), minLevel);
   return {
     uid: uid(rng),
     tier,
@@ -99,7 +101,6 @@ export function hasUnrevealedCurrent(s: GameState): boolean {
 
 /* ---------------- manual play ---------------- */
 
-/** Coins the cats chip in when you scratch a card by hand (seconds of their income). */
 /** 红利: the lump of income a must-win special card (金卡 / 福袋) brings. Ordinary cards bring none:
  *  what a card pays is exactly what is printed on it (times the player's bonuses). */
 export function cheerBonus(s: GameState, kind: CardKind, now: number): number {

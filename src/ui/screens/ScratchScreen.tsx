@@ -199,7 +199,8 @@ export function ScratchScreen() {
   const revealedUid = card?.revealed ? card.uid : null;
   useEffect(() => {
     if (!revealedUid) return;
-    const t = window.setTimeout(() => buyRef.current?.scrollIntoView({ block: 'nearest', behavior: settings.reduceMotion ? 'auto' : 'smooth' }), 350);
+    const still = settings.reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const t = window.setTimeout(() => buyRef.current?.scrollIntoView({ block: 'nearest', behavior: (still ? 'instant' : 'smooth') as ScrollBehavior }), 350);
     return () => window.clearTimeout(t);
     // when a card has just been revealed
     // eslint-disable-next-line react-hooks/exhaustive-deps

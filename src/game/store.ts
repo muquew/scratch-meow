@@ -112,6 +112,7 @@ export interface Store {
 }
 
 let toastSeq = 0;
+const toastQueue: Toast[] = [];
 let lastTick = 0;
 let lastInputAt = Date.now();
 /** Called on any touch/key: lets an untouched, open app count as a break. */
@@ -483,18 +484,30 @@ export const useStore = create<Store>()(
       },
 
       toast(t) {
-        const id = ++toastSeq;
+        const item = { ...t, id: ++toastSeq };
+        // two on screen at a time; the rest wait their turn (a short line, oldest dropped first)
+        if (get().ui.toasts.length >= 2) {
+          toastQueue.push(item);
+          if (toastQueue.length > 6) toastQueue.shift();
+          return;
+        }
         set((s) => {
-          s.ui.toasts.push({ ...t, id });
-          if (s.ui.toasts.length > 4) s.ui.toasts.shift();
+          s.ui.toasts.push(item);
         });
-        setTimeout(() => get().dismissToast(id), 3000);
+        setTimeout(() => get().dismissToast(item.id), 3000);
       },
 
       dismissToast(id) {
         set((s) => {
           s.ui.toasts = s.ui.toasts.filter((x) => x.id !== id);
         });
+        const next = toastQueue.shift();
+        if (next) {
+          set((s) => {
+            s.ui.toasts.push(next);
+          });
+          setTimeout(() => get().dismissToast(next.id), 3000);
+        }
       },
 
       openModal(m) {

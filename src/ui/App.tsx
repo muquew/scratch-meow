@@ -8,7 +8,7 @@ import { CatsScreen } from './screens/CatsScreen';
 import { MeScreen } from './screens/MeScreen';
 import { ScratchScreen } from './screens/ScratchScreen';
 import { UpgradesScreen } from './screens/UpgradesScreen';
-import { Envelope, FxBridge, Hud, Modals, TabBar, Toasts } from './Shell';
+import { FxBridge, Hud, Modals, TabBar, Toasts } from './Shell';
 
 function giftCodeFromHash(): string | null {
   return location.hash.startsWith('#/g/') ? extractGiftCode(location.hash) : null;
@@ -89,10 +89,9 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
             {tab === 'scratch' && <ScratchScreen />}
             {tab === 'cats' && <CatsScreen />}
             {tab === 'upgrades' && <UpgradesScreen />}
-            {tab === 'gift' && <GiftScreen key={retap} />}
+            {tab === 'gift' && <GiftScreen retap={retap} />}
             {tab === 'me' && <MeScreen />}
           </main>
-          <Envelope />
           <TabBar />
         </>
       )}

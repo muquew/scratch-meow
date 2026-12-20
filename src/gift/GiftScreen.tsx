@@ -255,8 +255,15 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
   );
 }
 
-export function GiftScreen() {
+export function GiftScreen({ retap = 0 }: { retap?: number }) {
   const [view, setView] = useState<{ kind: 'home' } | { kind: 'edit'; p: GiftPayload } | { kind: 'share'; r: GiftRecord }>({ kind: 'home' });
+  // tapping 送卡 again leaves a finished card's share panel for the template list; an unsent
+  // card being written is kept as it is
+  const [seenRetap, setSeenRetap] = useState(retap);
+  if (retap !== seenRetap) {
+    setSeenRetap(retap);
+    if (view.kind === 'share') setView({ kind: 'home' });
+  }
   const made = useStore((s) => s.gifts.made);
   const received = useStore((s) => s.gifts.received);
   const addMadeGift = useStore((s) => s.addMadeGift);

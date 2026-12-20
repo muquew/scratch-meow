@@ -55,6 +55,7 @@ export function Hud() {
         </div>
       </div>
       <div className="hud-right">
+        <Envelope />
         {updateReady && (
           <button className="pill gold" style={{ border: 0, cursor: 'pointer' }} onClick={() => location.reload()} data-testid="update-ready">
             ↻ 有新版本
@@ -150,6 +151,8 @@ export function Toasts() {
 
 /* ---------------- red envelope ---------------- */
 
+/** The red envelope sits in the header row as a pill: it never covers a card, a result, the gift
+ *  editor or the other pills, and it is in the same place every time. */
 export function Envelope() {
   const ev = useStore((s) => s.game.event);
   const catchEvent = useStore((s) => s.catchEvent);
@@ -160,9 +163,7 @@ export function Envelope() {
   return (
     <button
       key={ev.id}
-      className="envelope"
-      // it lands in the header band, never over a card, its result or the gift editor
-      style={{ left: `${42 + (Math.min(100, Math.max(0, ev.x)) / 100) * 36}%` }}
+      className="pill envelope"
       onClick={(e) => {
         sfx.unlock();
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -172,16 +173,12 @@ export function Envelope() {
       aria-label="抢红包"
       data-testid="envelope"
     >
-      {first && <span className="tag">点我抢红包！</span>}
-      <svg viewBox="0 0 66 84" width="66" height="84" aria-hidden>
-        <rect x="3" y="3" width="60" height="78" rx="9" fill="#E8302A" stroke="#2b1a14" strokeWidth="3" />
-        <path d="M3 26c10 12 50 12 60 0" fill="#C92019" stroke="#2b1a14" strokeWidth="3" />
-        <circle cx="33" cy="34" r="11" fill="#FFC83D" stroke="#2b1a14" strokeWidth="3" />
-        <text x="33" y="39" textAnchor="middle" fontSize="13" fontWeight="900" fill="#7a2a00">
-          福
-        </text>
-        <path d="M14 60h38 M18 68h30" stroke="#FFC83D" strokeWidth="3" strokeLinecap="round" opacity="0.7" />
+      <svg viewBox="0 0 66 84" width="18" height="23" aria-hidden>
+        <rect x="3" y="3" width="60" height="78" rx="9" fill="#E8302A" stroke="#2b1a14" strokeWidth="5" />
+        <path d="M3 26c10 12 50 12 60 0" fill="#C92019" stroke="#2b1a14" strokeWidth="5" />
+        <circle cx="33" cy="34" r="12" fill="#FFC83D" stroke="#2b1a14" strokeWidth="5" />
       </svg>
+      {first ? '点我抢红包！' : '抢红包'}
       <span className="timer">
         <i style={{ width: '100%', animation: `shrink ${left}s linear forwards` }} />
       </span>
@@ -399,7 +396,7 @@ export function Modals() {
     }
     case 'bigwin': {
       const s = modal.summary;
-      const title = s.prize > 0 ? (s.level >= 7 ? '头奖！！！' : s.level >= 6 ? '巨奖！' : s.level >= 5 ? '大奖！' : LEVEL_NAMES[s.level]) : '有助威收入';
+      const title = s.prize > 0 ? (s.level >= 7 ? '头奖！！！' : s.level >= 6 ? '巨奖！' : s.level >= 5 ? '大奖！' : LEVEL_NAMES[s.level]) : '红利到手';
       body = (
         <>
           <div className="hero">{s.level >= 7 ? '👑' : s.level >= 5 ? '🎉' : s.kind === 'golden' ? '🌟' : '🎁'}</div>
@@ -409,7 +406,7 @@ export function Modals() {
           </div>
           <div className="breakdown">
             {s.prize > 0 && <span>{PRIZE_MULTS[s.level]} 倍奖</span>}
-            {s.prize > 0 && s.bonus > 1 && <span>加成 ×{fmt(s.bonus)}</span>}
+            {s.prize > 0 && s.bonus > 1 && <span>加成 ×{s.bonus.toFixed(2)}</span>}
             {s.prize > 0 && s.manual > 1 && <span>手刮 ×{s.manual}</span>}
             {s.kindMult > 1 && <span>{s.kind === 'golden' ? '金卡' : '福袋'} ×{s.kindMult}</span>}
             {s.comboMult > 1 && <span>连刮 ×{s.comboMult.toFixed(2)}</span>}
@@ -544,7 +541,17 @@ export function Modals() {
             </button>
           </div>
         </>
-      ) : null;
+      ) : (
+        <>
+          <h2>这个挑战已经结束了</h2>
+          <p className="muted">不用再放弃了，这一轮照常继续。</p>
+          <div className="actions">
+            <button className="btn primary" onClick={close}>
+              好的
+            </button>
+          </div>
+        </>
+      );
       break;
     }
     case 'challenge': {
@@ -607,7 +614,7 @@ export function Modals() {
             每张 {fmt(price(modal.tier))} · {RISK_NAMES[def.risk]} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
           </p>
           <p className="muted">
-            下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{fmt(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
+            下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{prizeMult(game, modal.tier).toFixed(2)}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
           </p>
           <dl className="stats-list" data-testid="rules-table">
             {PRIZE_MULTS.map((m, i) =>

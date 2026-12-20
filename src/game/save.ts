@@ -139,6 +139,7 @@ function validCard(c: unknown): c is CardInstance {
     isNum(c.unit) &&
     isNum(c.paid) &&
     typeof c.revealed === 'boolean' &&
+    (c.printed === undefined || typeof c.printed === 'boolean') &&
     validLayout(c.layout)
   );
 }

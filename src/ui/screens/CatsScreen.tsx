@@ -179,8 +179,8 @@ export function CatsScreen() {
             n={n}
             cost={cost}
             affordable={!noCats && game.coins >= cost}
-            income={tierIncome(game, t, now)}
-            cps={tierCardsPerSec(game, t, now)}
+            income={tierIncome(game, t, now, false)}
+            cps={tierCardsPerSec(game, t, now, false)}
             perCat={catSpeedBase(t) * catSpeedMult(game, now)}
             onBuy={buyCats}
           />

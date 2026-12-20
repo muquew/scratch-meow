@@ -118,7 +118,7 @@ function ResultBadge({ r }: { r: RevealSummary }) {
   }
   const parts: string[] = [];
   parts.push(`票面 ${fmt(r.base)}`);
-  if (r.bonus > 1) parts.push(`加成×${fmt(r.bonus)}`);
+  if (r.bonus > 1) parts.push(`加成×${r.bonus.toFixed(2)}`);
   if (r.manual > 1) parts.push(`手刮×${r.manual}`);
   if (r.kindMult > 1) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}×${r.kindMult}`);
   if (r.comboMult > 1) parts.push(`连刮×${r.comboMult.toFixed(2)}`);

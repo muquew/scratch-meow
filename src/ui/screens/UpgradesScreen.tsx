@@ -23,7 +23,7 @@ function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [s
       return [`刮痕宽 ${Math.round(brushFraction(g) * 100)}% 卡宽 · 每个图案刮出 ${Math.round(revealThreshold(g) * 100)}% 就算`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
     case 'luck': {
       const w = (x: GameState) => Math.round((1 - probsFor(x)[0]) * 100);
-      return [`中奖率 ${w(g)}% · 期望 ${evFor(g).toFixed(2)} 倍`, `${w(next)}% · ${evFor(next).toFixed(2)} 倍`];
+      return [`平均返还 ${evFor(g).toFixed(2)} 倍 · 均衡型中奖率 ${w(g)}%`, `${evFor(next).toFixed(2)} 倍 · ${w(next)}%`];
     }
     case 'catfood':
       return [`猫速 ×${fmt(catSpeedMult(g, 0, false))}`, `×${fmt(catSpeedMult(next, 0, false))}`];

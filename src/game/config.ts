@@ -174,8 +174,6 @@ export const ECON = {
   MILESTONES: [10, 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000],
   /** manual (hand-scratched) prize multiplier before upgrades */
   MANUAL_BASE: 2,
-  /** every hand-scratched card also pays this many seconds of the cats' income ("cheering"),
-   *  so scratching by hand stays worthwhile all game long, not just before automation */
   /** 猫咪助威: for COMBO_WINDOW_MS after each hand-scratched card, cats work this much faster (+80%) */
   CHEER_BOOST: 0.8,
   /** must-win special cards also bring a lump of income (红利), in seconds of the shop's income */
@@ -224,7 +222,7 @@ export interface UpgradeDef {
 export const UPGRADES: UpgradeDef[] = [
   { id: 'paw', name: '肉垫按摩', icon: '🐾', desc: '亲手刮卡的奖金倍数 +1', max: 50, baseCost: 60, costGrowth: 12 },
   { id: 'blade', name: '金刚刮片', icon: '🪒', desc: '刮痕更宽，图案和号码刮出更少一点就算刮开', max: 6, baseCost: 40, costGrowth: 6 },
-  { id: 'luck', name: '好运铃铛', icon: '🔔', desc: '每级让所有中奖概率再提高 5%', max: 15, baseCost: 500, costGrowth: 10 },
+  { id: 'luck', name: '好运铃铛', icon: '🔔', desc: '每级让平均返还再提高 5%；中奖率随之提高（各卡型都有上限）', max: 15, baseCost: 500, costGrowth: 10 },
   { id: 'catfood', name: '高级猫粮', icon: '🍗', desc: '所有猫咪刮卡速度 ×1.3', max: Infinity, baseCost: 1500, costGrowth: 30 },
   { id: 'gild', name: '镀金印刷', icon: '🪙', desc: '所有奖金 ×1.3', max: Infinity, baseCost: 5000, costGrowth: 45 },
   { id: 'radar', name: '红包雷达', icon: '📡', desc: '红包出现得更频繁（-12% 间隔）', max: 5, baseCost: 5000, costGrowth: 12 },
@@ -250,7 +248,7 @@ export const TALENTS: TalentDef[] = [
   { id: 'starter', name: '开张大吉', icon: '🎉', desc: '每次转运后自带 2000 金币，并直接解锁「幸运号码」', cost: 1 },
   { id: 'autonext', name: '自动续卡', icon: '🔁', desc: '刮完一张自动买下一张同款卡', cost: 1 },
   { id: 'keeper', name: '老物件', icon: '🧰', desc: '转运时保留「金刚刮片」「红包雷达」「午睡软垫」等级', cost: 2 },
-  { id: 'tier9', name: '星河二十一点', icon: '🌌', desc: '解锁第 9 种卡「星河二十一点」', cost: 3 },
+  { id: 'tier9', name: '星河二十一点', icon: '🃏', desc: '解锁第 9 种卡「星河二十一点」', cost: 3 },
   { id: 'school1', name: '猫咪学堂', icon: '🎓', desc: '所有猫咪速度 ×2', cost: 3 },
   { id: 'veterans', name: '老员工', icon: '🐈', desc: '转运后前三个柜台各自带 10 只猫', cost: 4, requires: 'starter' },
   { id: 'rain', name: '红包雨', icon: '🧧', desc: '红包出现间隔 ×0.6', cost: 4 },
@@ -260,7 +258,7 @@ export const TALENTS: TalentDef[] = [
   { id: 'tier10', name: '九命宾果', icon: '🔢', desc: '解锁第 10 种卡「九命宾果」', cost: 10, requires: 'tier9' },
   { id: 'handofgold', name: '点金爪', icon: '🫳', desc: '亲手刮卡的奖金和猫咪助威再 ×3', cost: 25 },
   { id: 'school2', name: '猫咪大学', icon: '🏛️', desc: '所有猫咪速度再 ×3', cost: 40, requires: 'school1' },
-  { id: 'tier11', name: '金喵集字', icon: '🐾', desc: '解锁第 11 种卡「金喵集字」', cost: 80, requires: 'tier10' },
+  { id: 'tier11', name: '金喵集字', icon: '📜', desc: '解锁第 11 种卡「金喵集字」', cost: 80, requires: 'tier10' },
   { id: 'fortune', name: '福星高照', icon: '🌠', desc: '每点福气的加成 6% → 10%', cost: 150 },
   { id: 'tier12', name: '福满乾坤', icon: '🪭', desc: '解锁第 12 种卡「福满乾坤」', cost: 400, requires: 'tier11' },
 ];
@@ -340,7 +338,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     [1e12, '富可敌国', '累计赚到 1 万亿金币'],
     [1e15, '富甲一方', '累计赚到 1000 万亿金币'],
     [1e18, '财神转世', '累计赚到 100 亿亿金币'],
-    [1e24, '宇宙首富', '累计赚到 1 秭金币'],
+    [1e24, '宇宙首富', '累计赚到 1e24 金币'],
   ]),
   ...ach('bestMult', '🎯', [
     [10, '好运开始', '单张刮出 10 倍奖'],

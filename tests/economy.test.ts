@@ -170,4 +170,17 @@ describe('risk profiles: different spreads, same average return', () => {
     }
     expect(TIERS.map((t) => t.risk)).toContain('volatile');
   });
+
+  it('must-win special cards are worth the same whatever card type they come as', () => {
+    const st = initialState(0);
+    const rng = seeded(78);
+    const N = 20000;
+    const mean = (t: number) => {
+      let sum = 0;
+      for (let i = 0; i < N; i++) sum += makeCard(st, t, 'golden', rng, 3).units;
+      return sum / N;
+    };
+    // tier 2 is 稳健, tier 4 刺激: same table for specials
+    expect(Math.abs(mean(2) - mean(4)) / mean(4)).toBeLessThan(0.08);
+  });
 });

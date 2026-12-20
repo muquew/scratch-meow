@@ -125,6 +125,11 @@ describe('number formatting', () => {
     expect(formatNumber(1000e9, 'en')).toBe('1T');
     expect(formatNumber(5e9, 'sci')).toBe('5e9');
   });
+  it('never rounds up into the next unit', () => {
+    expect(formatNumber(99999999.99999)).toBe('9999万');
+    expect(formatNumber(999_999_999_999, 'sci')).toBe('9.99e11');
+    expect(formatNumber(999_999.9999, 'en')).toBe('999.9K');
+  });
   it('rounds every price exactly: tier prices print as they are charged', () => {
     for (let t = 0; t < 12; t++) {
       const p = 5 * 10 ** t;

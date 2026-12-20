@@ -27,7 +27,7 @@ const ACTIVE = mode !== 'idle';
 const CHALLENGE_MODE = mode === 'challenge';
 const RUNS = Number(process.argv[3] ?? 4);
 const RUN_LIMIT_S = Number(process.argv[4] ?? 3 * 3600);
-const rng = seeded(42);
+const rng = seeded(Number(process.env.SEED ?? 42));
 const fmt = (n: number) => formatNumber(n, 'cn');
 const mmss = (s: number) => `${Math.floor(s / 60)}m${String(Math.floor(s % 60)).padStart(2, '0')}s`;
 
