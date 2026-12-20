@@ -23,6 +23,16 @@ export const PRIZE_LEVELS = PRIZE_MULTS.length; // 8
 /** Base chance of each winning level at luck 0. Level 0 takes the remainder. */
 export const BASE_WIN_PROBS = [0, 0.22, 0.12, 0.06, 0.025, 0.008, 0.0015, 0.00008];
 export const LEVEL_NAMES = ['未中奖', '回本', '小奖', '中奖', '好运', '大奖', '巨奖', '头奖'];
+
+/** How a card type spreads its prizes (same average return for all three). */
+export type RiskProfile = 'steady' | 'balanced' | 'volatile';
+export const RISK_NAMES: Record<RiskProfile, string> = { steady: '稳健型', balanced: '均衡型', volatile: '刺激型' };
+/** Per-level weights (index 1..7) applied to the base table, then rescaled to the same expected prize. */
+export const RISK_WEIGHTS: Record<RiskProfile, readonly number[]> = {
+  steady: [0, 1.3, 1.2, 1.0, 0.85, 0.7, 0.45, 0.3],
+  balanced: [0, 1, 1, 1, 1, 1, 1, 1],
+  volatile: [0, 0.7, 0.75, 0.9, 1.1, 1.45, 2.2, 3.2],
+};
 /** Each luck point scales every winning chance by this fraction. */
 export const LUCK_STEP = 0.05;
 /** Never let the losing chance drop below this, whatever the luck. Max luck (15) stays under it. */
@@ -40,8 +50,12 @@ export interface TierDef {
   symbols: string[];
   /** cosmetic cat breed that staffs this tier's counter */
   cat: CatLook;
+  /** the card's own emblem (header, tier chips, news) — unique per card type */
+  icon: string;
   /** tagline on the card */
   slogan: string;
+  /** how its prizes are spread (see RISK_WEIGHTS) */
+  risk: RiskProfile;
   /** requires this talent to unlock (late tiers) */
   talent?: TalentId;
 }
@@ -57,76 +71,76 @@ export interface CatLook {
 
 export const TIERS: TierDef[] = [
   {
-    id: 1, name: '喵喵三连', mechanic: 'match3', colors: ['#FFF1DE', '#FF8A3D', '#2B2118'],
+    id: 1, name: '喵喵三连', mechanic: 'match3', risk: 'balanced', icon: '👑', colors: ['#FFF1DE', '#FF8A3D', '#2B2118'],
     symbols: ['', '🐟', '🧶', '🥛', '🐭', '🎀', '🐾', '👑'],
     cat: { breed: '橘猫', fur: '#F6A04D', patch: '#E07B24', pattern: 'tabby', eye: '#3B7D3A' },
     slogan: '三个一样就中奖',
   },
   {
-    id: 2, name: '幸运号码', mechanic: 'numbers', colors: ['#E9F8EF', '#2FB36B', '#2B2118'],
+    id: 2, name: '幸运号码', mechanic: 'numbers', risk: 'steady', icon: '🍀', colors: ['#E9F8EF', '#2FB36B', '#2B2118'],
     symbols: ['', '🍀', '🌱', '🌼', '🍄', '🌻', '🌈', '💚'],
     cat: { breed: '狸花猫', fur: '#B89A7A', patch: '#6E5640', pattern: 'tabby', eye: '#C7A12B' },
     slogan: '对上号码就中奖',
   },
   {
-    id: 3, name: '猫咪寻宝', mechanic: 'treasure', colors: ['#FFF7D6', '#E8A400', '#2B2118'],
-    symbols: ['', '🪙', '💰', '🏺', '🗝️', '💎', '🧭', '🏆'],
+    id: 3, name: '猫咪寻宝', mechanic: 'treasure', risk: 'steady', icon: '🏆', colors: ['#FFF7D6', '#E8A400', '#2B2118'],
+    symbols: ['', '🪙', '💴', '🏺', '🗝️', '💎', '🧭', '🏆'],
     cat: { breed: '奶牛猫', fur: '#FFFFFF', patch: '#2B2B2B', pattern: 'tuxedo', eye: '#E0A92B' },
     slogan: '刮出的金额全归你',
   },
   {
-    id: 4, name: '翻倍喵', mechanic: 'multiplier', colors: ['#F3ECFF', '#7C4DEB', '#FFFFFF'],
+    id: 4, name: '翻倍喵', mechanic: 'multiplier', risk: 'volatile', icon: '🎆', colors: ['#F3ECFF', '#7C4DEB', '#FFFFFF'],
     symbols: ['', '✨', '⚡', '🔥', '💫', '🌟', '🚀', '🎆'],
     cat: { breed: '三花猫', fur: '#FFFFFF', patch: '#F29B3C', patch2: '#3A302A', pattern: 'calico', eye: '#4C8C4A' },
     slogan: '奖金乘以倍数',
   },
   {
-    id: 5, name: '锦鲤比大小', mechanic: 'beat', colors: ['#E6F6FF', '#1E9BE0', '#2B2118'],
+    id: 5, name: '锦鲤比大小', mechanic: 'beat', risk: 'steady', icon: '🎏', colors: ['#E6F6FF', '#1E9BE0', '#2B2118'],
     symbols: ['', '💧', '🐚', '🪷', '🐠', '🦀', '🎏', '🐉'],
     cat: { breed: '暹罗猫', fur: '#F2E3CC', patch: '#5A4636', pattern: 'points', eye: '#3A8FD9' },
     slogan: '我的点数比对方大就中奖',
   },
   {
-    id: 6, name: '招财进宝', mechanic: 'symbol', colors: ['#FFECEC', '#D63229', '#FFFFFF'],
+    id: 6, name: '招财进宝', mechanic: 'symbol', risk: 'balanced', icon: '🧧', colors: ['#FFECEC', '#D63229', '#FFFFFF'],
     symbols: ['', '🧧', '🏮', '🍊', '🧨', '🎐', '🎋', '🐲'],
     cat: { breed: '布偶猫', fur: '#F7F3EE', patch: '#8C7B6B', pattern: 'points', eye: '#4F8FE8' },
     slogan: '刮出红包即中，灯笼五倍',
   },
   {
-    id: 7, name: '连线喵', mechanic: 'lines', colors: ['#EAFBF7', '#14A58C', '#2B2118'],
+    id: 7, name: '连线喵', mechanic: 'lines', risk: 'volatile', icon: '🐾', colors: ['#EAFBF7', '#14A58C', '#2B2118'],
     symbols: ['', '🧦', '🪀', '🧸', '🎈', '🎁', '🏅', '🏆'],
     cat: { breed: '英短蓝猫', fur: '#8E9AA8', patch: '#6F7B89', pattern: 'plain', eye: '#E6A23C' },
     slogan: '爪印连成一线就中奖',
   },
   {
-    id: 8, name: '龙宫老虎机', mechanic: 'slots', colors: ['#E8F0FF', '#3D63DD', '#FFFFFF'],
+    id: 8, name: '龙宫老虎机', mechanic: 'slots', risk: 'volatile', icon: '🐉', colors: ['#E8F0FF', '#3D63DD', '#FFFFFF'],
     symbols: ['', '🐚', '🦪', '🔱', '🪸', '💠', '🧜', '🐲'],
     cat: { breed: '黑猫', fur: '#2A2A30', patch: '#1C1C20', pattern: 'plain', eye: '#F2C230' },
     slogan: '一排三个一样就中奖',
   },
   {
-    id: 9, name: '星河二十一点', mechanic: 'blackjack', colors: ['#EEF0FF', '#4B3FC4', '#FFFFFF'],
+    id: 9, name: '星河二十一点', mechanic: 'blackjack', risk: 'balanced', icon: '🃏', colors: ['#EEF0FF', '#4B3FC4', '#FFFFFF'],
     symbols: ['', '🌙', '⭐', '🔮', '🪐', '☄️', '🌌', '💎'],
     cat: { breed: '缅因猫', fur: '#9C7A5B', patch: '#5E4632', pattern: 'fluffy', eye: '#D9A43A' },
     slogan: '点数胜过庄家就中奖',
     talent: 'tier9',
   },
   {
-    id: 10, name: '九命宾果', mechanic: 'bingo', colors: ['#FFF0F6', '#D12E78', '#FFFFFF'],
+    id: 10, name: '九命宾果', mechanic: 'bingo', risk: 'volatile', icon: '🔢', colors: ['#FFF0F6', '#D12E78', '#FFFFFF'],
     symbols: ['', '🍡', '🍙', '🍣', '🦐', '🍱', '🎎', '😺'],
     cat: { breed: '金吉拉', fur: '#F4ECDF', patch: '#D9C9AE', pattern: 'fluffy', eye: '#3FAF6E' },
     slogan: '标出图案就中奖',
     talent: 'tier10',
   },
   {
-    id: 11, name: '金喵集字', mechanic: 'words', colors: ['#FFF6DA', '#D49A00', '#2B2118'],
+    id: 11, name: '金喵集字', mechanic: 'words', risk: 'balanced', icon: '📜', colors: ['#FFF6DA', '#D49A00', '#2B2118'],
     symbols: ['', '🥉', '🥈', '🥇', '🏅', '🎖️', '🏆', '👑'],
     cat: { breed: '狮子猫', fur: '#FFFFFF', patch: '#F0E4D0', pattern: 'fluffy', eye: '#E8B931' },
     slogan: '拼成的词越多奖越大',
     talent: 'tier11',
   },
   {
-    id: 12, name: '福满乾坤', mechanic: 'combo', colors: ['#FFF0E0', '#C2410C', '#FFFFFF'],
+    id: 12, name: '福满乾坤', mechanic: 'combo', risk: 'steady', icon: '🪭', colors: ['#FFF0E0', '#C2410C', '#FFFFFF'],
     symbols: ['', '🥟', '🧧', '🏮', '🎊', '🐉', '🀄', '🪭'],
     cat: { breed: '招财猫', fur: '#FFFFFF', patch: '#E8443A', patch2: '#F2C230', pattern: 'calico', eye: '#2B2118' },
     slogan: '两个游戏，兼中兼得',
@@ -162,7 +176,10 @@ export const ECON = {
   MANUAL_BASE: 2,
   /** every hand-scratched card also pays this many seconds of the cats' income ("cheering"),
    *  so scratching by hand stays worthwhile all game long, not just before automation */
-  CHEER_SECONDS: { normal: 3, free: 3, golden: 90, daily: 300 } as Record<string, number>,
+  /** 猫咪助威: for COMBO_WINDOW_MS after each hand-scratched card, cats work this much faster (+80%) */
+  CHEER_BOOST: 0.8,
+  /** must-win special cards also bring a lump of income (红利), in seconds of the shop's income */
+  BONUS_SECONDS: { golden: 90, daily: 300 } as Record<string, number>,
   /** combo: max stacks, prize bonus per stack, window in ms */
   COMBO_MAX: 10,
   COMBO_BONUS: 0.08,
@@ -206,7 +223,7 @@ export interface UpgradeDef {
 
 export const UPGRADES: UpgradeDef[] = [
   { id: 'paw', name: '肉垫按摩', icon: '🐾', desc: '亲手刮卡的奖金倍数 +1', max: 50, baseCost: 60, costGrowth: 12 },
-  { id: 'blade', name: '金刚刮片', icon: '🪒', desc: '刮头变大，每个信息露出更少就算刮出', max: 6, baseCost: 40, costGrowth: 6 },
+  { id: 'blade', name: '金刚刮片', icon: '🪒', desc: '刮痕更宽，图案和号码刮出更少一点就算刮开', max: 6, baseCost: 40, costGrowth: 6 },
   { id: 'luck', name: '好运铃铛', icon: '🔔', desc: '每级让所有中奖概率再提高 5%', max: 15, baseCost: 500, costGrowth: 10 },
   { id: 'catfood', name: '高级猫粮', icon: '🍗', desc: '所有猫咪刮卡速度 ×1.3', max: Infinity, baseCost: 1500, costGrowth: 30 },
   { id: 'gild', name: '镀金印刷', icon: '🪙', desc: '所有奖金 ×1.3', max: Infinity, baseCost: 5000, costGrowth: 45 },
@@ -240,7 +257,7 @@ export const TALENTS: TalentDef[] = [
   { id: 'lucky', name: '招财体质', icon: '🍀', desc: '好运铃铛上限 +5 级，中奖率上限 80% → 90%', cost: 6 },
   { id: 'dream', name: '美梦成真', icon: '💤', desc: '离线收益效率 60% → 100%，上限 ×2', cost: 6 },
   { id: 'goldmaster', name: '金卡大师', icon: '🌟', desc: '金卡奖金 ×7 → ×15', cost: 8 },
-  { id: 'tier10', name: '九命宾果', icon: '🍣', desc: '解锁第 10 种卡「九命宾果」', cost: 10, requires: 'tier9' },
+  { id: 'tier10', name: '九命宾果', icon: '🔢', desc: '解锁第 10 种卡「九命宾果」', cost: 10, requires: 'tier9' },
   { id: 'handofgold', name: '点金爪', icon: '🫳', desc: '亲手刮卡的奖金和猫咪助威再 ×3', cost: 25 },
   { id: 'school2', name: '猫咪大学', icon: '🏛️', desc: '所有猫咪速度再 ×3', cost: 40, requires: 'school1' },
   { id: 'tier11', name: '金喵集字', icon: '🐾', desc: '解锁第 11 种卡「金喵集字」', cost: 80, requires: 'tier10' },
@@ -316,13 +333,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     [500, '猫咪帝国', '同时拥有 500 只猫'],
     [2000, '喵星殖民', '同时拥有 2000 只猫'],
   ]),
-  ...ach('lifetimeEarned', '💰', [
+  ...ach('lifetimeEarned', '💴', [
     [1e3, '小有积蓄', '累计赚到 1000 金币'],
     [1e6, '百万富喵', '累计赚到 100 万金币'],
     [1e9, '十亿身家', '累计赚到 10 亿金币'],
-    [1e12, '富可敌国', '累计赚到 1 兆金币'],
-    [1e15, '富甲一方', '累计赚到 1000 兆金币'],
-    [1e18, '财神转世', '累计赚到 100 京金币'],
+    [1e12, '富可敌国', '累计赚到 1 万亿金币'],
+    [1e15, '富甲一方', '累计赚到 1000 万亿金币'],
+    [1e18, '财神转世', '累计赚到 100 亿亿金币'],
     [1e24, '宇宙首富', '累计赚到 1 秭金币'],
   ]),
   ...ach('bestMult', '🎯', [
@@ -365,5 +382,5 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   ...ach('giftsMade', '🎁', [[1, '心意送达', '做 1 张送人的刮刮卡'], [5, '惊喜制造机', '做 5 张送人的刮刮卡']]).map((a) => ({ ...a, badge: true })),
   ...ach('giftsOpened', '💌', [[1, '收到惊喜', '刮开 1 张别人送你的卡']]).map((a) => ({ ...a, badge: true })),
   ...ach('challenges', '🏅', [[1, '迎难而上', '完成 1 个挑战'], [4, '身经百战', '完成 4 个挑战'], [8, '挑战大师', '完成全部 8 个挑战']]),
-  ...ach('dailyClaims', '📅', [[1, '每日福袋', '领取 1 次每日福袋'], [7, '常来坐坐', '领取 7 次每日福袋']]),
+  ...ach('dailyClaims', '👛', [[1, '每日福袋', '领取 1 次每日福袋'], [7, '常来坐坐', '领取 7 次每日福袋']]),
 ];

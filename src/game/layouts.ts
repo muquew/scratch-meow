@@ -498,7 +498,7 @@ export function winningLines(layout: Layout): number[] {
 export function chancesToWin(mechanic: Mechanic): number {
   switch (mechanic) {
     case 'match3':
-      return 7;
+      return 1; // one 3×3 game: three alike wins
     case 'numbers':
       return 6;
     case 'treasure':
@@ -516,9 +516,9 @@ export function chancesToWin(mechanic: Mechanic): number {
     case 'blackjack':
       return BJ_HANDS;
     case 'bingo':
-      return BINGO_PATTERNS.length;
+      return 1; // only the highest pattern pays
     case 'words':
-      return WORD_COUNT;
+      return 1; // one prize, by how many words are made
     case 'combo':
       return COMBO_MINE + BONUS_CELLS;
   }

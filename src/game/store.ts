@@ -31,6 +31,7 @@ export type Modal =
   | { kind: 'about' }
   | { kind: 'rules'; tier: number }
   | { kind: 'challenge'; id: ChallengeId }
+  | { kind: 'abandon' }
   | { kind: 'break'; minutes: number }
   | { kind: 'ending' }
   | { kind: 'tutorial' };
@@ -53,6 +54,8 @@ export interface UiState {
   ready: boolean;
   /** this sitting: when it started and where the counters stood, for the session summary */
   session: SessionInfo;
+  /** bumped when the current tab is tapped again */
+  retap: number;
 }
 
 export interface SessionInfo {
@@ -213,6 +216,7 @@ function summarize(r: L.RevealResult): RevealSummary {
     level: r.card.level,
     units: r.card.units,
     base: r.base,
+    bonus: r.bonus,
     prize: r.prize,
     cheer: r.cheer,
     manual: r.manual,
@@ -242,7 +246,7 @@ export const useStore = create<Store>()(
       game: initialState(Date.now()),
       settings: defaultSettings(),
       gifts: { made: [], received: [] },
-      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false, session: { start: 0, handCards: 0, earned: 0, lastBreak: 0 } },
+      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false, session: { start: 0, handCards: 0, earned: 0, lastBreak: 0 }, retap: 0 },
 
       load(save, now) {
         set((s) => {
@@ -259,6 +263,8 @@ export const useStore = create<Store>()(
 
       setTab(tab) {
         set((s) => {
+          // tapping the tab you're on starts that screen afresh (e.g. back to the 送卡 editor)
+          if (s.ui.tab === tab) s.ui.retap++;
           s.ui.tab = tab;
         });
       },
@@ -315,7 +321,7 @@ export const useStore = create<Store>()(
         const card = mutate((g) => L.claimDaily(g, Date.now(), defaultRng));
         if (card) {
           bus.emit({ type: 'daily' });
-          push({ icon: '📅', title: '每日福袋已放进待刮区', body: `一张必中的「${tierDef(card.tier).name}」，奖金 ×3`, tone: 'good' });
+          push({ icon: '👛', title: '每日福袋已放进待刮区', body: `一张必中的「${tierDef(card.tier).name}」，奖金 ×3`, tone: 'good' });
         }
       },
 
@@ -348,7 +354,7 @@ export const useStore = create<Store>()(
         if (!wasUnlocked && get().game.tiers[tier - 1].unlocked) {
           const def = tierDef(tier);
           bus.emit({ type: 'purchase', what: 'unlock' });
-          push({ icon: def.symbols[7], title: `新卡上架：「${def.name}」`, body: def.slogan, tone: 'good' });
+          push({ icon: def.icon, title: `新卡上架：「${def.name}」`, body: def.slogan, tone: 'good' });
           mutate((g) => {
             g.manualTier = tier;
           });
@@ -381,7 +387,9 @@ export const useStore = create<Store>()(
       },
 
       abandonChallenge() {
+        const id = get().game.challenge;
         mutate((g) => L.abandonChallenge(g));
+        if (id) push({ icon: '🏳️', title: `已放弃挑战「${L.challengeDef(id).name}」`, body: '限制已解除，这一轮照常继续；随时可以再开', tone: 'info' });
       },
 
       prestige() {

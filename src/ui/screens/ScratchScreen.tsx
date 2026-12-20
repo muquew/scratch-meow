@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TIERS } from '../../game/config';
-import { brushFraction, canEverUnlock, hasTalent, price, prizeMult, probsFor, revealThreshold, tierDef, unlockCost } from '../../game/economy';
+import { brushFraction, canEverUnlock, hasTalent, price, probsFor, revealThreshold, tierDef, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
 import { challengeDef, challengeProgress, dailyAvailable, freeCardAvailable } from '../../game/logic';
 import { challengeGoalText } from './UpgradesScreen';
@@ -42,7 +42,7 @@ function TierStrip() {
             onClick={() => setManualTier(def.id)}
             style={coins < price(def.id) ? { opacity: 0.7 } : undefined}
           >
-            <span className="sym">{def.symbols[7]}</span>
+            <span className="sym">{def.icon}</span>
             <span className="meta">
               {def.name}
               <small className="num">{fmt(price(def.id))} 一张</small>
@@ -69,9 +69,10 @@ function TierStrip() {
 function CardBack({ tier }: { tier: number }) {
   const def = tierDef(tier);
   const layout = useMemo(() => generateLayout(def.mechanic, 0, seeded(tier)), [def.mechanic, tier]);
-  const painter = useMemo(() => foilPainter({ kind: 'silver', label: '刮开有奖', sub: def.name, seed: tier * 13 }), [def.name, tier]);
-  const unit = useStore((s) => price(tier) * prizeMult(s.game, tier));
-  const winRate = useStore((s) => 1 - probsFor(s.game)[0]);
+  const painter = useMemo(() => foilPainter({ kind: 'silver', label: '刮开有奖', sub: `${def.name} · 先买一张再刮`, seed: tier * 13 }), [def.name, tier]);
+  // tickets print plain amounts (the player's bonuses apply when a card pays out)
+  const unit = price(tier);
+  const winRate = useStore((s) => 1 - probsFor(s.game, tier)[0]);
   const [paper, accent, onAccent] = def.colors;
   return (
     <div className="gcard" style={{ '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties} data-testid="card-back">
@@ -95,7 +96,7 @@ function CardBack({ tier }: { tier: number }) {
 function ChallengeBanner() {
   const fmt = useFmt();
   const game = useStore((s) => s.game);
-  const abandon = useStore((s) => s.abandonChallenge);
+  const openModal = useStore((s) => s.openModal);
   if (!game.challenge) return null;
   const c = challengeDef(game.challenge);
   const pct = Math.round(challengeProgress(game) * 100);
@@ -111,7 +112,7 @@ function ChallengeBanner() {
             {left !== null && ` · 还剩 ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`}
           </div>
         </div>
-        <button className="btn small" onClick={abandon} data-testid="abandon-challenge">
+        <button className="btn small" onClick={() => openModal({ kind: 'abandon' })} data-testid="abandon-challenge">
           放弃
         </button>
       </div>
@@ -127,7 +128,6 @@ export function ScratchScreen() {
   const game = useStore((s) => s.game);
   const settings = useStore((s) => s.settings);
   const lastReveal = useStore((s) => s.ui.lastReveal);
-  const winRate = 1 - probsFor(game)[0];
   const buyCard = useStore((s) => s.buyCard);
   const reveal = useStore((s) => s.reveal);
   const selectPending = useStore((s) => s.selectPending);
@@ -137,6 +137,7 @@ export function ScratchScreen() {
   const now = useGameNow();
 
   const card = game.current;
+  const winRate = 1 - probsFor(game, card?.tier ?? game.manualTier)[0];
   const tier = card && !card.revealed ? card.tier : game.manualTier;
   const p = price(game.manualTier);
   const canAfford = game.coins >= p;
@@ -190,7 +191,8 @@ export function ScratchScreen() {
   const buyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!card || card.revealed) return;
-    stageRef.current?.querySelector('[data-testid=game-card] .scratch-wrap')?.scrollIntoView({ block: 'nearest' });
+    // instantly, before the card is painted: nothing moves under a finger that is about to scratch
+    stageRef.current?.querySelector('[data-testid=game-card] .scratch-wrap')?.scrollIntoView({ block: 'nearest', behavior: 'instant' as ScrollBehavior });
     // the effect is for a new card only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.uid]);
@@ -226,7 +228,8 @@ export function ScratchScreen() {
           <CardBack tier={tier} />
         )}
 
-        <div className="buybar" ref={buyRef}>
+        {/* with no card in play the buy bar stays on screen, so 买一张 is never below the fold */}
+        <div className={`buybar ${card ? '' : 'sticky'}`} ref={buyRef}>
           {free ? (
             <button className="btn big primary block" onClick={takeFreeCard} data-testid="free-card">
               <Icon name="gift" /> 金币不够了？领一张免费卡
@@ -245,7 +248,7 @@ export function ScratchScreen() {
               ) : (
                 <>
                   <Icon name="ticket" />
-                  {card?.revealed ? '再来一张' : '买一张'}
+                  {card?.revealed && card.tier === game.manualTier ? '再来一张' : '买一张'}
                   <span className="cost">
                     <CoinIcon />
                     {fmt(p)}
@@ -270,7 +273,7 @@ export function ScratchScreen() {
             )}
             {game.pending.map((c) => (
               <button key={c.uid} className="btn primary" onClick={() => selectPending(c.uid)} data-testid="pending-card">
-                {c.kind === 'golden' ? '🌟 金卡' : c.kind === 'daily' ? '📅 福袋' : '🎫 待刮'} · {tierDef(c.tier).name}
+                {c.kind === 'golden' ? '🌟 金卡' : c.kind === 'daily' ? '👛 福袋' : '🎫 待刮'} · {tierDef(c.tier).name}
               </button>
             ))}
           </div>

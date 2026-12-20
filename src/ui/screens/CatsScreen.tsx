@@ -94,6 +94,11 @@ export function CatsScreen() {
 
   return (
     <>
+      {(game.challenge === 'nocats' || game.challenge === 'onetier') && (
+        <div className="panel muted" data-testid="challenge-rule-cats">
+          挑战中：{game.challenge === 'nocats' ? '这一轮不能雇猫。' : '这一轮只经营第 1 种卡，不能解锁新卡。'}放弃挑战就能恢复（刮卡页顶部的「放弃」）。
+        </div>
+      )}
       <div className="panel" style={{ display: 'grid', gap: 8 }}>
         <div className="row">
           <div className="grow">
@@ -182,11 +187,6 @@ export function CatsScreen() {
         );
       })}
 
-      {(game.challenge === 'nocats' || game.challenge === 'onetier') && (
-        <div className="panel muted" data-testid="challenge-rule-cats">
-          挑战中：{game.challenge === 'nocats' ? '这一轮不能雇猫。' : '这一轮只经营第 1 种卡，不能解锁新卡。'}放弃挑战就能恢复（在刮卡页顶部）。
-        </div>
-      )}
       <div className="muted" style={{ color: '#fff3e3', textAlign: 'center', padding: '4px 10px' }}>
         越往后的卡越贵、刮得越慢，但奖金高得多。猫咪雇满 10、25、50、100… 只时整个柜台速度翻倍。
       </div>

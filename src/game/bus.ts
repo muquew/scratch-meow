@@ -8,6 +8,7 @@ export interface RevealSummary {
   level: number;
   units: number;
   base: number;
+  bonus: number;
   prize: number;
   cheer: number;
   manual: number;

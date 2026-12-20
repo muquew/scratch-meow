@@ -42,7 +42,8 @@ export const defaultSettings = (): Settings => ({
   tapReveal: false,
   buyMode: 1,
   notify: false,
-  breakReminder: 0,
+  // a gentle note after an hour of continuous play (can be turned off in 设置)
+  breakReminder: 60,
 });
 
 export interface GiftBook {

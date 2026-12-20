@@ -49,8 +49,9 @@ function manualIncome(s: GameState, now: number): number {
   if (!ACTIVE) return 0;
   const t = bestManualTier(s);
   const ev = evFor(s) * prizeMult(s, t) * manualMult(s) * comboMult(6);
-  const cheer = totalIncome(s, now, false) * ECON.CHEER_SECONDS.normal * comboMult(6) * (s.talents.handofgold ? 3 : 1);
-  return ((ev - 1) * price(t) + cheer) / cardSeconds(s);
+  // 猫咪助威: an active player keeps the cats' boost going the whole time
+  const cheer = totalIncome(s, now, false) * ECON.CHEER_BOOST * (s.talents.handofgold ? 3 : 1);
+  return ((ev - 1) * price(t)) / cardSeconds(s) + cheer;
 }
 
 function income(s: GameState, now: number) {

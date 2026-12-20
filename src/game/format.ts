@@ -1,10 +1,14 @@
 export type NumberFormat = 'cn' | 'en' | 'sci';
 
-const CN_UNITS = ['', '万', '亿', '兆', '京', '垓', '秭', '穰', '沟', '涧', '正', '载'];
+/** Units as mainland money is written: 万, 亿, 万亿 (10¹²), 亿亿 (10¹⁶); beyond that, scientific. (兆 reads as
+ *  "million" to many mainland players, so it isn't used.) */
+const CN_UNITS = ['', '万', '亿', '万亿', '亿亿'];
 const EN_UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
 
+/** Fixed-point without trailing zeros after the decimal point (1.50 -> 1.5, 1000 stays 1000). */
 function trimFixed(n: number, digits: number): string {
-  return n.toFixed(digits).replace(/\.?0+$/, '');
+  const s = n.toFixed(digits);
+  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
 }
 
 /** Keep ~4 significant digits, rounding DOWN so the display never shows more than you have:

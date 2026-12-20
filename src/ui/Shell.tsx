@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ECON, LEVEL_NAMES, PRIZE_MULTS, TALENTS, UPGRADES } from '../game/config';
-import { catCost, comboMax, evFor, fuBonusPer, goldenMult, offlineEfficiency, price, prizeMult, probsFor, tierDef, totalIncome } from '../game/economy';
+import { ECON, LEVEL_NAMES, PRIZE_MULTS, RISK_NAMES, TALENTS, UPGRADES } from '../game/config';
+import { catCost, cheerBoost, cheering, evFor, manualMult, fuBonusPer, goldenMult, offlineEfficiency, price, prizeMult, probsFor, tierDef, totalIncome } from '../game/economy';
 import { chancesToWin, generateLayout } from '../game/layouts';
 import { seeded } from '../game/rng';
 import { ruleText } from './components/Faces';
@@ -46,6 +46,12 @@ export function Hud() {
         <div className="hud-rate num">
           +{fmt(income)}/秒
           {frenzyLeft > 0 && <span className="frenzy"> · 猫咪加班 ×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s</span>}
+          {cheering(game, now) && income > 0 && (
+            <span className="frenzy" data-testid="cheering">
+              {' '}
+              · 助威中 +{Math.round(cheerBoost(game) * 100)}%
+            </span>
+          )}
         </div>
       </div>
       <div className="hud-right">
@@ -128,7 +134,8 @@ export function Toasts() {
   const toasts = useStore((s) => s.ui.toasts);
   return (
     <div className="toasts" aria-live="polite">
-      {toasts.map((t) => (
+      {/* at most two at a time, so a result is never buried under a stack of news */}
+      {toasts.slice(-2).map((t) => (
         <div key={t.id} className={`toast ${t.tone}`} role="status">
           <span className="ic">{t.icon}</span>
           <div>
@@ -154,7 +161,8 @@ export function Envelope() {
     <button
       key={ev.id}
       className="envelope"
-      style={{ left: `${ev.x}%`, top: `${ev.y}%` }}
+      // it lands in the header band, never over a card, its result or the gift editor
+      style={{ left: `${42 + (Math.min(100, Math.max(0, ev.x)) / 100) * 36}%` }}
       onClick={(e) => {
         sfx.unlock();
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -255,6 +263,7 @@ export function Modals() {
   const game = useStore((s) => s.game);
   const prestige = useStore((s) => s.prestige);
   const startChallenge = useStore((s) => s.startChallenge);
+  const abandonChallenge = useStore((s) => s.abandonChallenge);
   const resetAll = useStore((s) => s.resetAll);
   const selectPending = useStore((s) => s.selectPending);
   const toast = useStore((s) => s.toast);
@@ -400,10 +409,11 @@ export function Modals() {
           </div>
           <div className="breakdown">
             {s.prize > 0 && <span>{PRIZE_MULTS[s.level]} 倍奖</span>}
+            {s.prize > 0 && s.bonus > 1 && <span>加成 ×{fmt(s.bonus)}</span>}
             {s.prize > 0 && s.manual > 1 && <span>手刮 ×{s.manual}</span>}
             {s.kindMult > 1 && <span>{s.kind === 'golden' ? '金卡' : '福袋'} ×{s.kindMult}</span>}
             {s.comboMult > 1 && <span>连刮 ×{s.comboMult.toFixed(2)}</span>}
-            {s.cheer > 0 && <span>猫咪助威 +{fmt(s.cheer)}</span>}
+            {s.cheer > 0 && <span>{s.kind === 'golden' ? '金卡' : '福袋'}红利 +{fmt(s.cheer)}</span>}
           </div>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="bigwin-ok">
@@ -511,6 +521,32 @@ export function Modals() {
         </>
       );
       break;
+    case 'abandon': {
+      const c = game.challenge ? L.challengeDef(game.challenge) : null;
+      body = c ? (
+        <>
+          <div className="hero">🏳️</div>
+          <h2>放弃挑战「{c.name}」？</h2>
+          <p>限制会立刻解除，这一轮照常继续：金币、猫咪、升级都不受影响。这个挑战以后随时可以再开。</p>
+          <div className="actions">
+            <button
+              className="btn red big"
+              onClick={() => {
+                close();
+                abandonChallenge();
+              }}
+              data-testid="confirm-abandon"
+            >
+              放弃挑战
+            </button>
+            <button className="btn" onClick={close}>
+              继续挑战
+            </button>
+          </div>
+        </>
+      ) : null;
+      break;
+    }
     case 'challenge': {
       const c = L.challengeDef(modal.id);
       const gain = prestigeGain(game);
@@ -529,7 +565,7 @@ export function Modals() {
           </p>
           <p>
             <b>奖励：</b>
-            {c.reward}（永久）
+            {c.reward}
           </p>
           <p className="muted">
             开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${gain} 点福气照常领取` : ''}。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。
@@ -559,8 +595,8 @@ export function Modals() {
     }
     case 'rules': {
       const def = tierDef(modal.tier);
-      const unit = price(modal.tier) * prizeMult(game, modal.tier);
-      const p = probsFor(game);
+      const unit = price(modal.tier); // printed amounts; bonuses below
+      const p = probsFor(game, modal.tier);
       const winRate = 1 - p[0];
       const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
       body = (
@@ -568,7 +604,10 @@ export function Modals() {
           <h2>{def.name} · 玩法与奖级</h2>
           <p>{ruleText(generateLayout(def.mechanic, 0, seeded(modal.tier)))}</p>
           <p className="muted">
-            每张 {fmt(price(modal.tier))} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
+            每张 {fmt(price(modal.tier))} · {RISK_NAMES[def.risk]} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
+          </p>
+          <p className="muted">
+            下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{fmt(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
           </p>
           <dl className="stats-list" data-testid="rules-table">
             {PRIZE_MULTS.map((m, i) =>
@@ -587,7 +626,7 @@ export function Modals() {
             </div>
             <div style={{ display: 'contents' }}>
               <dt>平均每张返还（按票价）</dt>
-              <dd>{Math.round(evFor(game) * 100)}%</dd>
+              <dd>{Math.round(evFor(game, modal.tier) * 100)}%</dd>
             </div>
           </dl>
           <p className="muted" style={{ fontSize: 13 }}>
@@ -608,27 +647,19 @@ export function Modals() {
           <h2>怎么玩</h2>
           <ol style={{ paddingLeft: 20, margin: '6px 0', display: 'grid', gap: 6 }}>
             <li>
-              <b>买卡、刮卡：</b>用手指来回抹（点一下不算）。卡上的每个图案、号码、金额都要刮出来（露出一半就算），全都刮出来这张卡才算刮完，剩下的涂层会自己褪去；只刮空白处不算。亲手刮的卡奖金翻倍。
+              <b>买卡、刮卡：</b>用手指来回抹（点一下不算）。卡上的图案、号码、金额都刮出来，这张卡就刮完了。亲手刮的奖金翻倍。
             </li>
             <li>
-              <b>连刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮下一张，连刮层数越高奖金越多（最高 {comboMax(game)} 层）。
+              <b>连着刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内刮下一张，奖金一层层往上加。
             </li>
             <li>
-              <b>雇猫：</b>猫咪会自动买卡、刮卡，奖金归你。你亲手刮卡时，猫咪还会额外助威 {ECON.CHEER_SECONDS.normal} 秒的收入。
+              <b>雇猫咪：</b>猫咪会自己买卡刮卡，奖金都归你；你在刮的时候它们干得更快。
             </li>
             <li>
-              <b>红包：</b>屏幕上时不时飘来红包，快点抢：金卡、猫咪加班或一笔金币。
-            </li>
-            <li>
-              <b>升级与新卡：</b>越贵的卡奖金越高。好运铃铛提高中奖率，镀金印刷提高奖金。
-            </li>
-            <li>
-              <b>转运：</b>赚够钱后关店重开，换福气。福气永久提高奖金，还能点亮天赋、解锁新卡种。
-            </li>
-            <li>
-              <b>送卡：</b>做一张写着你心里话的刮刮卡，发链接给朋友亲手刮开。
+              <b>抢红包：</b>顶上时不时飘来红包，点一下就是你的。
             </li>
           </ol>
+          <p className="muted" style={{ margin: '6px 0 0' }}>升级、新卡、转运、挑战和送卡，玩到了会一个个告诉你。每张卡的玩法点卡头的「?」就能看。</p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="tutorial-ok">
               开刮！
@@ -657,8 +688,10 @@ export function FxBridge({ rootRef }: { rootRef: React.RefObject<HTMLDivElement 
   useEffect(() => {
     sfx.setEnabled(settings.sound);
     setHapticsEnabled(settings.haptics);
-    fx.reduced = settings.reduceMotion;
-    rootRef.current?.classList.toggle('reduce-motion', settings.reduceMotion);
+    // the phone's own "reduce motion" always counts, whatever the in-game switch says
+    const system = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    fx.reduced = settings.reduceMotion || system;
+    rootRef.current?.classList.toggle('reduce-motion', settings.reduceMotion || system);
   }, [settings.sound, settings.haptics, settings.reduceMotion, rootRef]);
 
   useEffect(() => {

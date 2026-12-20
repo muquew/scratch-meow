@@ -32,7 +32,10 @@ test('start 徒手开店, cats can’t be hired, then give up and carry on', asy
   await store(page, `(s) => s.setState((st) => ({ game: { ...st.game, coins: 1e6 } }))`);
   await page.getByTestId('tab-scratch').click();
   await page.getByTestId('abandon-challenge').click();
+  await expect(page.locator('.modal')).toContainText('放弃挑战');
+  await page.getByTestId('confirm-abandon').click();
   await expect(page.getByTestId('challenge-banner')).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: '已放弃挑战' })).toBeVisible();
   expect(await store<number>(page, '(s) => s.getState().game.coins')).toBeGreaterThanOrEqual(1e6);
   await page.getByTestId('tab-cats').click();
   await expect(page.getByTestId('buy-cat-1')).toBeEnabled();

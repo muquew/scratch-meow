@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CHALLENGES, ECON, TALENTS, UPGRADES, type ChallengeDef, type UpgradeId } from '../../game/config';
+import { CHALLENGES, TALENTS, UPGRADES, type ChallengeDef, type UpgradeId } from '../../game/config';
 import {
   brushFraction, catSpeedMult, earnedForFu, evFor, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
   revealThreshold, upgradeCost, upgradeMax, GILD_STEP, probsFor, challengeDone, tierDef,
@@ -20,7 +20,7 @@ function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [s
     case 'paw':
       return [`手刮奖金 ×${manualMult(g)}`, `×${manualMult(next)}`];
     case 'blade':
-      return [`刮头 ${Math.round(brushFraction(g) * 100)}% · 每个信息露出 ${Math.round(revealThreshold(g) * 100)}% 即算`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
+      return [`刮痕宽 ${Math.round(brushFraction(g) * 100)}% 卡宽 · 每个图案刮出 ${Math.round(revealThreshold(g) * 100)}% 就算`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
     case 'luck': {
       const w = (x: GameState) => Math.round((1 - probsFor(x)[0]) * 100);
       return [`中奖率 ${w(g)}% · 期望 ${evFor(g).toFixed(2)} 倍`, `${w(next)}% · ${evFor(next).toFixed(2)} 倍`];
@@ -177,7 +177,7 @@ function Prestige() {
       </div>
       <Challenges />
       <div className="muted" style={{ color: '#fff3e3', margin: '12px 4px' }}>
-        福气 = ⌊(本轮赚的金币 ÷ {fmt(ECON.PRESTIGE_DIVISOR)})^(1/3)⌋{challengeDone(game, 'speedrun') ? ' × 1.2' : ''}。转运后前面的卡会飞快重来，新的卡种需要天赋解锁。
+        本轮赚得越多福气越多：赚到 {fmt(earnedForFu(1))} 得 1 点、{fmt(earnedForFu(2))} 得 2 点、{fmt(earnedForFu(3))} 得 3 点……（多赚 8 倍，福气翻倍{challengeDone(game, 'speedrun') ? '；闪电转运奖励再 ×1.2' : ''}）。转运后前面的卡会飞快重来，新的卡种需要天赋解锁。
       </div>
     </>
   );
@@ -198,7 +198,6 @@ function Challenges() {
   const fmt = useFmt();
   const game = useStore((s) => s.game);
   const openModal = useStore((s) => s.openModal);
-  const abandon = useStore((s) => s.abandonChallenge);
   const done = Object.keys(game.challengesDone).length;
   return (
     <>
@@ -234,7 +233,7 @@ function Challenges() {
                 </p>
                 {!isDone &&
                   (active ? (
-                    <button className="btn small" onClick={abandon} data-testid={`abandon-${c.id}`}>
+                    <button className="btn small" onClick={() => openModal({ kind: 'abandon' })} data-testid={`abandon-${c.id}`}>
                       放弃挑战
                     </button>
                   ) : (

@@ -122,6 +122,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   padding: 12px 14px calc(var(--tabbar-h) + var(--safe-bottom) + 18px);
+  /* the tab bar covers the bottom of this scroll area: "in view" means above it */
+  scroll-padding: 8px 0 calc(var(--tabbar-h) + var(--safe-bottom) + 8px);
   scroll-behavior: smooth;
 }
 
@@ -377,6 +379,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 .buybar { width: 100%; max-width: 400px; display: grid; grid-template-columns: 1fr; gap: 10px; }
+.buybar.sticky { position: sticky; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 8px); z-index: 6; }
+.buybar.sticky .btn { box-shadow: 0 6px 18px rgba(30, 8, 6, 0.35), var(--shadow); }
 .tray { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; max-width: 400px; }
 .tray .btn { flex: 1 1 auto; }
 .feed { width: 100%; max-width: 400px; color: #fff5e8; font-size: 13px; font-weight: 700; display: grid; gap: 4px; }
@@ -519,11 +523,12 @@ textarea.input { min-height: 84px; resize: vertical; }
 @keyframes toast-in { from { transform: translateY(-16px); opacity: 0; } }
 
 .envelope {
-  position: absolute; z-index: 50; width: 66px; height: 84px; border: 0; padding: 0; background: none; cursor: pointer;
+  position: absolute; z-index: 50; top: calc(var(--safe-top) + 4px); width: 50px; height: 64px; border: 0; padding: 0; background: none; cursor: pointer;
   animation: env-float 2.2s ease-in-out infinite, env-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
   filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
 }
-.envelope .tag { position: absolute; left: 50%; top: -24px; transform: translateX(-50%); background: var(--gold); color: #3a2000; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; border: 2px solid var(--line); white-space: nowrap; }
+.envelope svg { width: 100%; height: 100%; }
+.envelope .tag { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); background: var(--gold); color: #3a2000; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; border: 2px solid var(--line); white-space: nowrap; }
 .envelope .timer { position: absolute; left: 6px; right: 6px; bottom: -10px; height: 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.3); overflow: hidden; }
 .envelope .timer i { display: block; height: 100%; background: var(--gold); }
 @keyframes env-float { 50% { transform: translateY(-8px) rotate(4deg); } }
@@ -574,3 +579,12 @@ textarea.input { min-height: 84px; resize: vertical; }
 .challenge-banner { margin: 0 0 10px; padding: 10px 12px; display: grid; gap: 8px; }
 .challenge-banner .ic { font-size: 24px; }
 .challenge-banner .muted { font-size: 12px; }
+
+/* published odds, one column per risk profile */
+.odds-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.odds-table th, .odds-table td { padding: 4px 2px; text-align: right; border-bottom: 1px dashed rgba(43, 26, 20, 0.15); }
+.odds-table th:first-child, .odds-table td:first-child { text-align: left; font-weight: 800; }
+.odds-table th { font-size: 12px; color: var(--ink-2); }
+.odds-table tr.sum td { font-weight: 900; border-bottom: 0; }
+.coll-row .syms .lvname { font-size: 13px; font-weight: 900; }
+.gcard-kind + .gcard-head .rules-btn { margin-right: 34px; }

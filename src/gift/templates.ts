@@ -37,6 +37,10 @@ export interface GiftTemplate {
   /** placeholder hints for the editor */
   headlineHint?: string;
   messageHint?: string;
+  /** the prefilled message is only a prompt: the card can't be sent until it says more */
+  messageRequired?: string;
+  /** random cards: may the receiver scratch again for another answer? (not for 谁洗碗) */
+  redraw?: boolean;
 }
 
 export const GIFT_TEMPLATES: GiftTemplate[] = [
@@ -58,15 +62,15 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
   {
     id: 'redpacket', name: '红包口令', icon: '🧧', desc: '把红包口令藏起来', theme: 'gold', mode: 'fixed',
     cover: '刮开领红包', headline: '恭喜发财', message: '口令：', emoji: '🧧',
-    headlineHint: '一句吉利话', messageHint: '把红包口令写在这里',
+    headlineHint: '一句吉利话', messageHint: '把红包口令写在这里', messageRequired: '把红包口令写上再发吧',
   },
   {
     id: 'food', name: '今天吃什么', icon: '🍜', desc: '每刮一次随机一个答案', theme: 'mint', mode: 'random',
-    cover: '今天吃什么？刮！', options: ['火锅', '烧烤', '麻辣烫', '寿司', '炸鸡', '螺蛳粉', '饺子', '汉堡'], emoji: '🍜',
+    cover: '今天吃什么？刮！', options: ['火锅', '烧烤', '麻辣烫', '寿司', '炸鸡', '螺蛳粉', '饺子', '汉堡'], emoji: '🍜', redraw: true,
   },
   {
     id: 'lottery', name: '随机抽签', icon: '🎲', desc: '谁洗碗？刮了就知道', theme: 'sky', mode: 'random',
-    cover: '天意如此，刮开认命', options: ['你洗碗', '我洗碗', '一起洗', '明天再说'], emoji: '🎲',
+    cover: '天意如此，刮开认命', options: ['你洗碗', '我洗碗', '一起洗', '明天再说'], emoji: '🎲', redraw: false,
   },
   {
     id: 'thanks', name: '感谢卡', icon: '🌷', desc: '给帮过你的人一个惊喜', theme: 'mint', mode: 'fixed',

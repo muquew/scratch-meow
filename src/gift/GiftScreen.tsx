@@ -46,6 +46,11 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
 
   const create = () => {
     const clean = sanitizePayload(p);
+    // a prefilled prompt like "口令：" alone isn't a message yet
+    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/^\s*口令[:：]?\s*/, '').trim() === '') {
+      setError(tpl.messageRequired);
+      return;
+    }
     if (!clean) {
       setError(tpl.mode === 'random' ? '至少要有 2 个选项' : '刮开后的大字不能为空');
       return;

@@ -8,7 +8,7 @@
  * can daub squares and light up characters as each one is scratched open.
  */
 import type { ReactElement, ReactNode } from 'react';
-import { LEVEL_NAMES, PRIZE_MULTS } from '../../game/config';
+import { LEVEL_NAMES, PRIZE_MULTS, RISK_NAMES } from '../../game/config';
 import { tierDef } from '../../game/economy';
 import {
   BINGO_FREE,
@@ -142,7 +142,7 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
           {layout.amounts.map((a, i) => (
             <div key={i} className={`amt ${cls(i)}`}>
               <span className="zi" data-zone>
-                <span style={{ fontSize: 26 }}>{a > 0 ? '💰' : '🥣'}</span>
+                <span style={{ fontSize: 26 }}>{a > 0 ? '💴' : '🥣'}</span>
                 <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
               </span>
             </div>
@@ -459,7 +459,9 @@ export function TicketFooter({ tier, uid, winRate }: { tier: number; uid: string
       <Barcode value={no} />
       <div className="tf-text">
         <span className="num">票号 {no}</span>
-        <span>{chancesToWin(tierDef(tier).mechanic)} 次中奖机会</span>
+        <span>
+          {RISK_NAMES[tierDef(tier).risk]} · {chancesToWin(tierDef(tier).mechanic)} 次中奖机会
+        </span>
         <span>中奖率约 1:{(1 / winRate).toFixed(2)}</span>
         <span>游戏道具 · 无现金价值</span>
       </div>

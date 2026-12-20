@@ -17,6 +17,7 @@ function giftCodeFromHash(): string | null {
 /** `onShown`: called once the first screen has been committed and painted. */
 export function App({ onShown }: { onShown?: () => void } = {}) {
   const tab = useStore((s) => s.ui.tab);
+  const retap = useStore((s) => s.ui.retap);
   const setTab = useStore((s) => s.setTab);
   const rootRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLElement>(null);
@@ -88,7 +89,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
             {tab === 'scratch' && <ScratchScreen />}
             {tab === 'cats' && <CatsScreen />}
             {tab === 'upgrades' && <UpgradesScreen />}
-            {tab === 'gift' && <GiftScreen />}
+            {tab === 'gift' && <GiftScreen key={retap} />}
             {tab === 'me' && <MeScreen />}
           </main>
           <Envelope />

@@ -1,7 +1,7 @@
 /** Pure economy formulas. Shared by the game store, the UI and the balance simulator. */
 import {
   ACHIEVEMENTS, BASE_WIN_PROBS, ECON, LUCK_STEP, LUCKY_MIN_LOSE_PROB, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES,
-  type ChallengeId, type TalentId, type UpgradeDef, type UpgradeId,
+  RISK_WEIGHTS, type ChallengeId, type RiskProfile, type TalentId, type UpgradeDef, type UpgradeId,
 } from './config';
 import type { GameState } from './state';
 
@@ -76,14 +76,42 @@ export const hasTalent = (state: GameState, id: TalentId) => !!state.talents[id]
 
 /* ---------- odds ---------- */
 
-/** Probabilities for each prize level given luck points (sums to 1). */
-export function levelProbs(luck: number, minLose = MIN_LOSE_PROB): number[] {
+const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+const evOf = (wins: number[]) => wins.reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
+
+/** Re-shape a prize table by per-level weights, keeping its expected prize exactly. */
+function reshape(wins: number[], weights: readonly number[]): number[] {
+  const w = wins.map((p, i) => p * weights[i]);
+  const k = evOf(wins) / evOf(w);
+  return w.map((p) => p * k);
+}
+
+/**
+ * Probabilities for each prize level given luck points (sums to 1). `risk` shapes the table like
+ * real tickets differ: 稳健 wins more often with smaller tops, 刺激 less often with bigger ones —
+ * always with the same average return as 均衡 at the same luck.
+ */
+export function levelProbs(luck: number, minLose = MIN_LOSE_PROB, risk: RiskProfile = 'balanced'): number[] {
   const scale = 1 + LUCK_STEP * luck;
-  const wins = BASE_WIN_PROBS.map((p, i) => (i === 0 ? 0 : p * scale));
-  let winSum = wins.reduce((a, b) => a + b, 0);
+  const base = BASE_WIN_PROBS.map((p, i) => (i === 0 ? 0 : p * scale));
   const maxWin = 1 - minLose;
+  // past the floor even for 均衡 (very high luck): every profile uses the same capped table
+  let wins = risk === 'balanced' || sum(base) > maxWin ? base : reshape(base, RISK_WEIGHTS[risk]);
+  if (sum(wins) > maxWin && sum(base) <= maxWin) {
+    // a 稳健 table near the losing-chance floor: blend toward the 均衡 shape (same expected prize)
+    // just enough to respect the floor, instead of scaling every prize down
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 50; i++) {
+      const t = (lo + hi) / 2;
+      if (sum(wins.map((p, j) => p * (1 - t) + base[j] * t)) > maxWin) lo = t;
+      else hi = t;
+    }
+    wins = wins.map((p, j) => p * (1 - hi) + base[j] * hi);
+  }
+  let winSum = wins.reduce((a, b) => a + b, 0);
   if (winSum > maxWin) {
-    const k = maxWin / winSum;
+    const k = maxWin / winSum; // (only when even the 均衡 table would pass the floor)
     for (let i = 1; i < wins.length; i++) wins[i] *= k;
     winSum = maxWin;
   }
@@ -92,17 +120,19 @@ export function levelProbs(luck: number, minLose = MIN_LOSE_PROB): number[] {
 }
 
 /** Expected prize as a multiple of the price (no bonuses). */
-export function expectedMult(luck: number, minLose = MIN_LOSE_PROB): number {
-  return levelProbs(luck, minLose).reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
+export function expectedMult(luck: number, minLose = MIN_LOSE_PROB, risk: RiskProfile = 'balanced'): number {
+  return levelProbs(luck, minLose, risk).reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
 }
+
+export const riskOf = (tier?: number): RiskProfile => (tier ? TIERS[tier - 1].risk : 'balanced');
 
 export const luckPoints = (state: GameState) => (inChallenge(state, 'noluck') ? 0 : state.upgrades.luck);
 
 /** The 招财体质 talent lowers the floor on the losing chance, so its extra luck levels really count. */
 export const minLoseProb = (state: GameState) => (hasTalent(state, 'lucky') ? LUCKY_MIN_LOSE_PROB : MIN_LOSE_PROB);
 /** The odds the game actually rolls with for this player. */
-export const probsFor = (state: GameState) => levelProbs(luckPoints(state), minLoseProb(state));
-export const evFor = (state: GameState) => expectedMult(luckPoints(state), minLoseProb(state));
+export const probsFor = (state: GameState, tier?: number) => levelProbs(luckPoints(state), minLoseProb(state), riskOf(tier));
+export const evFor = (state: GameState, tier?: number) => expectedMult(luckPoints(state), minLoseProb(state), riskOf(tier));
 
 /* ---------- multipliers ---------- */
 
@@ -141,6 +171,15 @@ export function manualMult(state: GameState): number {
   return (ECON.MANUAL_BASE + state.upgrades.paw) * (hasTalent(state, 'handofgold') ? 3 : 1) * (challengeDone(state, 'nocats') ? 1.5 : 1);
 }
 
+/** 猫咪助威: cats work faster while the player is scratching by hand (a hand reveal in the last 12 s). */
+export function cheering(state: GameState, now: number): boolean {
+  return state.lastRevealAt > 0 && now >= state.lastRevealAt && now - state.lastRevealAt <= ECON.COMBO_WINDOW_MS;
+}
+
+export function cheerBoost(state: GameState): number {
+  return ECON.CHEER_BOOST * (hasTalent(state, 'handofgold') ? 3 : 1);
+}
+
 /** Most combo layers (慢工细活 adds five). */
 export function comboMax(state: GameState): number {
   return ECON.COMBO_MAX + (challengeDone(state, 'nocombo') ? 5 : 0);
@@ -155,6 +194,7 @@ export function catSpeedMult(state: GameState, now: number, includeBuffs = true)
   if (hasTalent(state, 'school1')) m *= 2;
   if (hasTalent(state, 'school2')) m *= 3;
   if (challengeDone(state, 'onetier')) m *= 1.5;
+  if (includeBuffs && cheering(state, now)) m *= 1 + cheerBoost(state);
   if (includeBuffs && state.frenzyUntil > now) m *= ECON.FRENZY_MULT;
   return m;
 }
@@ -173,7 +213,7 @@ export function tierCardsPerSec(state: GameState, t: number, now: number, includ
 export function tierIncome(state: GameState, t: number, now: number, includeBuffs = true): number {
   const cps = tierCardsPerSec(state, t, now, includeBuffs);
   if (cps === 0) return 0;
-  return cps * price(t) * evFor(state) * prizeMult(state, t);
+  return cps * price(t) * evFor(state, t) * prizeMult(state, t);
 }
 
 export function totalIncome(state: GameState, now: number, includeBuffs = true): number {

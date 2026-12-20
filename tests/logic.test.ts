@@ -31,13 +31,33 @@ describe('buying and revealing cards', () => {
     expect(L.revealCurrent(s, T0)).toBeNull(); // cannot reveal twice
   });
 
-  it('cats cheer: a hand-scratched card adds seconds of cat income', () => {
+  it('cats cheer: while the player scratches by hand, cats work faster — but a card pays only what it prints', () => {
     const s = withCats(fresh(), 1, 10);
     const rng = seeded(2);
     L.buyCard(s, 1, rng);
-    const income = totalIncome(s, T0, false); // measured before the reveal unlocks any achievements
+    expect(totalIncome(s, T0)).toBeCloseTo(totalIncome(s, T0, false), 6); // not scratching yet: no boost
     const r = L.revealCurrent(s, T0)!;
-    expect(r.cheer).toBeCloseTo(income * ECON.CHEER_SECONDS.normal, 6);
+    expect(r.cheer).toBe(0); // an ordinary card brings no lump: a loss is a loss
+    expect(r.payout).toBeCloseTo(r.card.units * r.card.unit * r.bonus * r.manual * r.comboMult, 6);
+    const idle = totalIncome(s, T0 + 1000, false);
+    expect(totalIncome(s, T0 + 1000)).toBeCloseTo(idle * (1 + ECON.CHEER_BOOST), 6); // boost while scratching
+    expect(totalIncome(s, T0 + ECON.COMBO_WINDOW_MS + 1)).toBeCloseTo(idle, 6); // and it fades after the window
+    expect(totalIncome(s, T0 + 1000, false)).toBeCloseTo(idle, 6); // never counted for offline time
+  });
+
+  it('cards print plain amounts (multiples of the price); the bonus is applied at payout', () => {
+    const s = fresh();
+    s.fuTotal = 10;
+    s.coins = 1e6;
+    const rng = seeded(5);
+    for (let i = 0; i < 30; i++) {
+      const c = L.buyCard(s, 1, rng)!;
+      expect(c.unit).toBe(price(1));
+      expect(c.printed).toBe(true);
+      const r = L.revealCurrent(s, T0 + i * 60_000)!;
+      expect(r.bonus).toBeGreaterThan(1);
+      if (r.prize > 0) expect(r.prize).toBeCloseTo(c.units * price(1) * r.bonus * r.manual * r.comboMult * r.kindMult, 6);
+    }
   });
 
   it('combo grows within the window and resets after it', () => {

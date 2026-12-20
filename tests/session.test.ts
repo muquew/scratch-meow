@@ -24,9 +24,11 @@ function play(from: number, minutes: number) {
   }
 }
 
-describe('break note (opt-in)', () => {
-  it('off by default; when on, it comes after that long of continuous play, never mid-card', () => {
+describe('break note', () => {
+  it('every hour by default, can be turned off, and comes after that long of continuous play', () => {
     fresh();
+    expect(useStore.getState().settings.breakReminder).toBe(60);
+    fresh((s) => (s.settings.breakReminder = 0));
     play(T0, 90);
     expect(useStore.getState().ui.modal).toBeNull();
 
@@ -65,13 +67,14 @@ describe('break note (opt-in)', () => {
     expect(g.stats.lifetimeEarned - s.earned).toBe(0);
   });
 
-  it('settings survive a save round trip; nonsense values fall back to off', () => {
+  it('settings survive a save round trip; nonsense values fall back to the defaults', () => {
     const ok = normalizeSave({ settings: { notify: true, breakReminder: 60 } }, T0).settings;
     expect(ok.notify).toBe(true);
     expect(ok.breakReminder).toBe(60);
     const bad = normalizeSave({ settings: { notify: 'yes', breakReminder: 5 } }, T0).settings;
     expect(bad.notify).toBe(false);
-    expect(bad.breakReminder).toBe(0);
+    expect(bad.breakReminder).toBe(60);
+    expect(normalizeSave({ settings: { breakReminder: 0 } }, T0).settings.breakReminder).toBe(0);
   });
 });
 

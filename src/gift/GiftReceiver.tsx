@@ -64,7 +64,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
       <div className="sub">{tpl.mode === 'random' ? '刮开看看老天怎么说' : '用手指把银色涂层刮开'}</div>
       <GiftCard payload={payload} round={round} onReveal={onReveal} tapReveal={tapReveal} />
       <div className="actions">
-        {result !== undefined && tpl.mode === 'random' && (
+        {result !== undefined && tpl.mode === 'random' && tpl.redraw && (
           <button
             className="btn big primary block"
             disabled={!armed}

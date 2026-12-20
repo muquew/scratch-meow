@@ -104,8 +104,35 @@ describe('number formatting', () => {
     expect(formatNumber(9999)).toBe('9999');
     expect(formatNumber(12345)).toBe('1.234万');
     expect(formatNumber(1.5e8)).toBe('1.5亿');
-    expect(formatNumber(3e12)).toBe('3兆');
+    expect(formatNumber(3e12)).toBe('3万亿');
+    expect(formatNumber(2.5e17)).toBe('25亿亿');
     expect(formatNumber(-12345)).toBe('-1.234万');
+    expect(formatNumber(2e21)).toBe('2e21');
+  });
+  it('never drops the zeros of a whole number (1000万 is not 1万)', () => {
+    expect(formatNumber(1e7)).toBe('1000万');
+    expect(formatNumber(1.26e7)).toBe('1260万');
+    expect(formatNumber(5e7)).toBe('5000万');
+    expect(formatNumber(1e11)).toBe('1000亿');
+    expect(formatNumber(1.5e11)).toBe('1500亿');
+    expect(formatNumber(5e11)).toBe('5000亿');
+    expect(formatNumber(1e15)).toBe('1000万亿');
+    expect(formatNumber(10_000)).toBe('1万');
+    expect(formatNumber(100_000)).toBe('10万');
+    expect(formatNumber(1500)).toBe('1500');
+    expect(formatNumber(20_000_000, 'en')).toBe('20M');
+    expect(formatNumber(100e9, 'en')).toBe('100B');
+    expect(formatNumber(1000e9, 'en')).toBe('1T');
+    expect(formatNumber(5e9, 'sci')).toBe('5e9');
+  });
+  it('rounds every price exactly: tier prices print as they are charged', () => {
+    for (let t = 0; t < 12; t++) {
+      const p = 5 * 10 ** t;
+      const shown = formatNumber(p);
+      const [, num, unit] = shown.match(/^([\d.]+)(.*)$/)!;
+      const mult = { '': 1, 万: 1e4, 亿: 1e8, 万亿: 1e12, 亿亿: 1e16 }[unit]!;
+      expect(Number(num) * mult).toBeCloseTo(p, -Math.floor(Math.log10(p)) + 3);
+    }
   });
   it('supports K/M and scientific', () => {
     expect(formatNumber(12345, 'en')).toBe('12.34K');

@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { PRIZE_MULTS, LEVEL_NAMES } from '../../game/config';
+import { LEVEL_NAMES } from '../../game/config';
 import { tierDef } from '../../game/economy';
 import { useStore } from '../../game/store';
 import type { CardInstance } from '../../game/state';
@@ -32,7 +32,7 @@ export function CardHead({ tier, price, kindLabel }: { tier: number; price: numb
   const openModal = useStore((s) => s.openModal);
   return (
     <div className="gcard-head">
-      <span style={{ fontSize: 30, lineHeight: 1 }}>{def.symbols[7]}</span>
+      <span style={{ fontSize: 30, lineHeight: 1 }}>{def.icon}</span>
       <div>
         <div className="title">{def.name}</div>
         <div className="slogan">{def.slogan}</div>
@@ -112,16 +112,17 @@ function ResultBadge({ r }: { r: RevealSummary }) {
     return (
       <div className="result lose" data-testid="result">
         <div className="big">这张没中</div>
-        <div className="why">{r.cheer > 0 ? `猫咪助威照常 +${fmt(r.cheer)}` : '下一张是新的一张，和这张无关'}</div>
+        <div className="why">下一张是新的一张，和这张无关</div>
       </div>
     );
   }
   const parts: string[] = [];
-  parts.push(`${PRIZE_MULTS[r.level]}倍奖`);
+  parts.push(`票面 ${fmt(r.base)}`);
+  if (r.bonus > 1) parts.push(`加成×${fmt(r.bonus)}`);
   if (r.manual > 1) parts.push(`手刮×${r.manual}`);
   if (r.kindMult > 1) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}×${r.kindMult}`);
   if (r.comboMult > 1) parts.push(`连刮×${r.comboMult.toFixed(2)}`);
-  if (r.cheer > 0) parts.push(`猫咪助威+${fmt(r.cheer)}`);
+  if (r.cheer > 0) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}红利+${fmt(r.cheer)}`);
   return (
     <div className="result" data-testid="result">
       <div className="lvl">{LEVEL_NAMES[r.level]}</div>

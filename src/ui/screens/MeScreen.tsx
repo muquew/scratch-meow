@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ACHIEVEMENTS, ECON, LEVEL_NAMES, PRIZE_MULTS, TIERS } from '../../game/config';
+import { ACHIEVEMENTS, ECON, LEVEL_NAMES, PRIZE_MULTS, RISK_NAMES, TIERS, type RiskProfile } from '../../game/config';
 import { achievementCount, bonusAchievementCount, collectionComplete, evFor, probsFor, totalCats } from '../../game/economy';
 import { formatDuration, type NumberFormat } from '../../game/format';
 import { statValue } from '../../game/logic';
@@ -9,33 +9,52 @@ import { useFmt, useGameNow } from '../components/Num';
 import { copyText, isNative, requestReminderPermission, storageGet, storageRemove } from '../../platform/native';
 import { BACKUP_KEY } from '../../game/save';
 
-/** Published odds: exactly what the game rolls, at the player's current luck. */
+/** Published odds: exactly what the game rolls, at the player's current luck, for each risk profile. */
 function Odds() {
   const game = useStore((s) => s.game);
   const luck = game.upgrades.luck;
-  const p = probsFor(game);
+  const profiles: RiskProfile[] = ['steady', 'balanced', 'volatile'];
+  const tierOf = (r: RiskProfile) => TIERS.find((t) => t.risk === r)!.id;
+  const tables = profiles.map((r) => probsFor(game, tierOf(r)));
   const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
   return (
     <div className="panel">
       <h2>概率公示</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        所有卡种、你和猫咪刮的卡都用同一张概率表（当前好运铃铛 Lv.{luck}）。结果在买卡时就已决定，刮的过程只是揭晓；没中的卡面完全随机生成，不会刻意做成“差一点就中”。
+        当前好运铃铛 Lv.{luck}。你和猫咪刮的卡用同一套概率；结果在买卡时就已决定，刮的过程只是揭晓。没中的卡面完全随机生成，不会刻意做成“差一点就中”。三种卡型的平均返还完全相同，只是奖金分布不同。
       </p>
-      <dl className="stats-list" data-testid="odds">
-        {p.map((x, i) => (
-          <div key={i} style={{ display: 'contents' }}>
-            <dt>
-              {LEVEL_NAMES[i]}
-              {i > 0 ? ` · ${PRIZE_MULTS[i]} 倍` : ''}
-            </dt>
-            <dd>{pct(x)}</dd>
-          </div>
-        ))}
-        <div style={{ display: 'contents' }}>
-          <dt>平均每张返还</dt>
-          <dd>{evFor(game).toFixed(2)} 倍票价</dd>
-        </div>
-      </dl>
+      <table className="odds-table" data-testid="odds">
+        <thead>
+          <tr>
+            <th>奖级</th>
+            {profiles.map((r) => (
+              <th key={r}>{RISK_NAMES[r]}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {PRIZE_MULTS.map((m, i) => (
+            <tr key={i}>
+              <td>
+                {LEVEL_NAMES[i]}
+                {i > 0 ? ` ${m}倍` : ''}
+              </td>
+              {tables.map((p, j) => (
+                <td key={j}>{pct(p[i])}</td>
+              ))}
+            </tr>
+          ))}
+          <tr className="sum">
+            <td>平均返还</td>
+            {profiles.map((r) => (
+              <td key={r}>{evFor(game, tierOf(r)).toFixed(2)} 倍</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+      <p className="muted" style={{ marginBottom: 0, fontSize: 12 }}>
+        {profiles.map((r) => `${RISK_NAMES[r]}：${TIERS.filter((t) => t.risk === r).map((t) => t.name).join('、')}`).join('；')}
+      </p>
     </div>
   );
 }
@@ -67,7 +86,8 @@ function Collection() {
                   const on = (ts.found & (1 << l)) !== 0;
                   return (
                     <span key={l} className={on ? '' : 'off'} title={`${LEVEL_NAMES[l]} ${PRIZE_MULTS[l]}倍`}>
-                      {seen ? t.symbols[l] : '?'}
+                      {/* symbols stand for prize levels only on 三连 and 寻宝 cards; elsewhere show the prize itself */}
+                      {seen ? t.mechanic === 'match3' || t.mechanic === 'treasure' ? t.symbols[l] : <b className="lvname">{LEVEL_NAMES[l]}</b> : '?'}
                       <small>{PRIZE_MULTS[l]}×</small>
                     </span>
                   );

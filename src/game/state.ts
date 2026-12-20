@@ -11,8 +11,10 @@ export interface CardInstance {
   level: number;
   /** printed units this face pays (multiple of the card price) */
   units: number;
-  /** coins per printed unit at purchase time (price × prize multiplier) */
+  /** coins per printed unit: the card price (older saves: price × the bonus at purchase time) */
   unit: number;
+  /** true: printed amounts are plain and the bonus applies at payout */
+  printed?: boolean;
   /** price paid (0 for free cards) */
   paid: number;
   layout: Layout;

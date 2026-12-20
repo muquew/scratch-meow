@@ -5,7 +5,7 @@ import {
   upgradeCost, totalIncome, tierIncome, evFor, probsFor,
 } from '../src/game/economy';
 import { initialState } from '../src/game/state';
-import { rollLevel } from '../src/game/logic';
+import { makeCard, rollLevel } from '../src/game/logic';
 import { seeded } from '../src/game/rng';
 
 describe('odds', () => {
@@ -129,5 +129,45 @@ describe('income', () => {
     expect(totalIncome(s, 0)).toBeCloseTo(tierIncome(s, 1, 0) + tierIncome(s, 2, 0), 9);
     s.frenzyUntil = 10_000;
     expect(totalIncome(s, 0)).toBeCloseTo(totalIncome(s, 0, false) * ECON.FRENZY_MULT, 6);
+  });
+});
+
+describe('risk profiles: different spreads, same average return', () => {
+  const profiles = ['steady', 'balanced', 'volatile'] as const;
+  it('every profile returns the same on average, at every luck level, and keeps the losing floor', () => {
+    for (const minLose of [MIN_LOSE_PROB, LUCKY_MIN_LOSE_PROB]) {
+      for (let luck = 0; luck <= 20; luck++) {
+        const evs = profiles.map((r) => expectedMult(luck, minLose, r));
+        for (const ev of evs) expect(ev).toBeCloseTo(evs[1], 9);
+        for (const r of profiles) {
+          const p = levelProbs(luck, minLose, r);
+          expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+          expect(p[0]).toBeGreaterThanOrEqual(minLose - 1e-12);
+          p.forEach((x) => expect(x).toBeGreaterThanOrEqual(0));
+        }
+      }
+    }
+  });
+
+  it('稳健 wins most often, 刺激 least; 刺激 has the most frequent top prize', () => {
+    const [s, b, v] = profiles.map((r) => levelProbs(0, MIN_LOSE_PROB, r));
+    expect(1 - s[0]).toBeGreaterThan(1 - b[0]);
+    expect(1 - b[0]).toBeGreaterThan(1 - v[0]);
+    expect(v[7]).toBeGreaterThan(b[7]);
+    expect(b[7]).toBeGreaterThan(s[7]);
+    // the shape is real: win rates differ by more than ten points
+    expect(1 - s[0] - (1 - v[0])).toBeGreaterThan(0.2);
+  });
+
+  it('cards are rolled with their own tier’s table', () => {
+    const st = initialState(0);
+    const rng = seeded(77);
+    const N = 30000;
+    for (const t of [2, 4]) {
+      let wins = 0;
+      for (let i = 0; i < N; i++) if (makeCard(st, t, 'normal', rng).level > 0) wins++;
+      expect(wins / N).toBeCloseTo(1 - probsFor(st, t)[0], 2);
+    }
+    expect(TIERS.map((t) => t.risk)).toContain('volatile');
   });
 });

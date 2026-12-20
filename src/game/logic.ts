@@ -25,10 +25,13 @@ export type GameEvent =
 
 export interface RevealResult {
   card: CardInstance;
+  /** the printed prize */
   base: number;
-  /** prize part (base × bonuses) */
+  /** the player's prize bonus applied to it (福, 镀金, 成就, 图鉴, 挑战) */
+  bonus: number;
+  /** prize part (printed prize × every bonus) */
   prize: number;
-  /** cats' cheering bonus part */
+  /** 红利 of a special card (金卡 / 福袋), 0 for ordinary cards */
   cheer: number;
   manual: number;
   combo: number;
@@ -51,14 +54,17 @@ export function rollLevel(rng: Rng, probs: readonly number[], minLevel = 0): num
 }
 
 export function makeCard(s: GameState, tier: number, kind: CardKind, rng: Rng, minLevel = 0): CardInstance {
-  const level = rollLevel(rng, probsFor(s), minLevel);
+  const level = rollLevel(rng, probsFor(s, tier), minLevel);
   return {
     uid: uid(rng),
     tier,
     kind,
     level,
     units: PRIZE_MULTS[level],
-    unit: price(tier) * prizeMult(s, tier),
+    // the ticket prints plain amounts (multiples of the price, like a real one); the player's
+    // bonuses are applied when it pays out, and listed separately
+    unit: price(tier),
+    printed: true,
     paid: kind === 'normal' ? price(tier) : 0,
     layout: generateLayout(tierDef(tier).mechanic, level, rng),
     revealed: false,
@@ -94,8 +100,10 @@ export function hasUnrevealedCurrent(s: GameState): boolean {
 /* ---------------- manual play ---------------- */
 
 /** Coins the cats chip in when you scratch a card by hand (seconds of their income). */
+/** 红利: the lump of income a must-win special card (金卡 / 福袋) brings. Ordinary cards bring none:
+ *  what a card pays is exactly what is printed on it (times the player's bonuses). */
 export function cheerBonus(s: GameState, kind: CardKind, now: number): number {
-  const secs = ECON.CHEER_SECONDS[kind] ?? 0;
+  const secs = ECON.BONUS_SECONDS[kind] ?? 0;
   const talent = hasTalent(s, 'handofgold') ? 3 : 1;
   return totalIncome(s, now, false) * secs * talent;
 }
@@ -145,10 +153,12 @@ export function revealCurrent(s: GameState, now: number): RevealResult | null {
   s.stats.bestCombo = Math.max(s.stats.bestCombo, s.combo);
 
   const base = card.units * card.unit;
+  // cards dealt before prizes were printed plain already had the bonus folded into their unit
+  const bonus = card.printed ? prizeMult(s, card.tier) : 1;
   const manual = manualMult(s);
   const cm = comboMult(s.combo);
   const kindMult = card.kind === 'golden' ? goldenMult(s) : card.kind === 'daily' ? ECON.DAILY_MULT : 1;
-  const prize = base > 0 ? base * manual * cm * kindMult : 0;
+  const prize = base > 0 ? base * bonus * manual * cm * kindMult : 0;
   const cheer = cheerBonus(s, card.kind, now) * cm;
   const payout = prize + cheer;
 
@@ -167,7 +177,7 @@ export function revealCurrent(s: GameState, now: number): RevealResult | null {
     }
   }
   events.push(...checkAchievements(s, now));
-  return { card, base, prize, cheer, manual, combo: s.combo, comboMult: cm, kindMult, payout, events };
+  return { card, base, bonus, prize, cheer, manual, combo: s.combo, comboMult: cm, kindMult, payout, events };
 }
 
 /* ---------------- cats, tiers, upgrades, talents ---------------- */
@@ -416,7 +426,6 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
     s.event = { id: now, until: now + ECON.EVENT_LIFETIME_S * 1000, x: randInt(rng, 8, 72), y: randInt(rng, 18, 62) };
   }
 
-  const probs = probsFor(s);
   // cats' wins are only "news" when they are worth a real chunk of income
   const notableAt = totalIncome(s, now, false) * FEED_MIN_SECONDS;
   for (let t = 1; t <= TIERS.length; t++) {
@@ -427,6 +436,7 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
     ts.acc = x - k;
     if (k <= 0) continue;
 
+    const probs = probsFor(s, t); // each card type has its own prize spread
     const hits = new Array<number>(probs.length).fill(0);
     if (k <= 40) {
       for (let i = 0; i < k; i++) hits[weightedIndex(rng, probs)]++;
