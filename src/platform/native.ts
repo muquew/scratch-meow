@@ -203,3 +203,42 @@ export function onBackButton(handler: () => boolean): void {
 }
 
 export const APP_SCHEME = 'guaguamiao';
+
+/* ---------------- reminders (apps only, opt-in) ---------------- */
+
+export interface Reminder {
+  id: number;
+  at: number;
+  title: string;
+  body: string;
+}
+
+/** Ask once, when the player switches reminders on. Browsers: not offered. */
+export async function requestReminderPermission(): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    const r = await LocalNotifications.requestPermissions();
+    return r.display === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** Replace any scheduled reminders with these (an empty list just clears them). */
+export async function setReminders(list: Reminder[]): Promise<void> {
+  if (!isNative) return;
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    const pending = await LocalNotifications.getPending();
+    if (pending.notifications.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+    const future = list.filter((r) => r.at > Date.now() + 60_000);
+    if (future.length) {
+      await LocalNotifications.schedule({
+        notifications: future.map((r) => ({ id: r.id, title: r.title, body: r.body, schedule: { at: new Date(r.at), allowWhileIdle: false } })),
+      });
+    }
+  } catch {
+    /* permission withdrawn in system settings, or plugin unavailable: reminders are a nicety */
+  }
+}

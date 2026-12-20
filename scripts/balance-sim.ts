@@ -6,15 +6,16 @@
  *
  *   npm run balance            # active player, 3 runs
  *   npm run balance -- idle    # mostly idle player
+ *   npm run balance -- challenge   # how long each challenge takes after the 1st and 2nd 转运
  */
-import { ECON, TALENTS, TIERS, UPGRADES, type TalentId, type UpgradeId } from '../src/game/config';
+import { CHALLENGES, ECON, TALENTS, TIERS, UPGRADES, type ChallengeId, type TalentId, type UpgradeId } from '../src/game/config';
 import {
   catCost, comboMult, evFor, expectedMult, manualMult, price, prizeMult, totalIncome, unlockCost,
   upgradeCost, upgradeMax,
 } from '../src/game/economy';
 import {
-  buyCard, buyCats, buyTalent, buyUpgrade, canBuyTalent, catchEvent, prestige, prestigeGain, revealCurrent,
-  tick, unlockTier, canUnlockTier,
+  buyCard, buyCats, buyTalent, buyUpgrade, canBuyTalent, canBuyUpgrade, catchEvent, prestige, prestigeGain, revealCurrent,
+  startChallenge, tick, unlockTier, canUnlockTier,
 } from '../src/game/logic';
 import { seeded } from '../src/game/rng';
 import { initialState, type GameState } from '../src/game/state';
@@ -23,6 +24,7 @@ import { formatNumber } from '../src/game/format';
 if (process.env.ECON) Object.assign(ECON, JSON.parse(process.env.ECON));
 const mode = process.argv[2] ?? 'active';
 const ACTIVE = mode !== 'idle';
+const CHALLENGE_MODE = mode === 'challenge';
 const RUNS = Number(process.argv[3] ?? 4);
 const RUN_LIMIT_S = Number(process.argv[4] ?? 3 * 3600);
 const rng = seeded(42);
@@ -61,8 +63,9 @@ function options(s: GameState): Option[] {
   const out: Option[] = [];
   for (let t = 1; t <= TIERS.length; t++) {
     const ts = s.tiers[t - 1];
-    if (ts.unlocked) out.push({ label: `buycat:${t}`, cost: catCost(t, ts.cats, 1), apply: (x) => buyCats(x, t, 1) });
-    else if (t >= 2 && s.tiers[t - 2].unlocked) {
+    if (ts.unlocked) {
+      if (s.challenge !== 'nocats') out.push({ label: `buycat:${t}`, cost: catCost(t, ts.cats, 1), apply: (x) => buyCats(x, t, 1) });
+    } else if (t >= 2 && s.tiers[t - 2].unlocked && s.challenge !== 'onetier') {
       const cost = unlockCost(t) + catCost(t, 0, 1);
       out.push({
         label: `unlock${t}`,
@@ -71,6 +74,7 @@ function options(s: GameState): Option[] {
           x.coins += 1e300; // evaluate as if affordable
           unlockTier(x, t);
           buyCats(x, t, 1);
+          if (x.challenge === 'nocats') x.manualTier = t; // value the new tier through hand scratching
           x.coins -= 1e300;
         },
       });
@@ -79,7 +83,8 @@ function options(s: GameState): Option[] {
   for (const u of UPGRADES) {
     if (u.id === 'radar' || u.id === 'pillow') continue;
     if (s.upgrades[u.id] >= upgradeMax(s, u.id)) continue;
-    out.push({ label: u.id, cost: upgradeCost(u.id, s.upgrades[u.id]), apply: (x) => { x.upgrades[u.id as UpgradeId]++; } });
+    if (s.challenge === 'noupgrades' || (u.id === 'luck' && s.challenge === 'noluck')) continue;
+    out.push({ label: u.id, cost: upgradeCost(u.id, s.upgrades[u.id], s), apply: (x) => { x.upgrades[u.id as UpgradeId]++; } });
   }
   return out;
 }
@@ -173,6 +178,49 @@ function runOnce(s: GameState, runIdx: number, startNow: number) {
   return { now, log, unlockedAt, prestigeAt };
 }
 
+/** Play one challenge from a fresh state copy; returns seconds to finish it, or null. */
+function challengeRun(base: GameState, id: ChallengeId, startNow: number): number | null {
+  const s = clone(base);
+  let now = startNow;
+  startChallenge(s, id, now);
+  let manualTimer = 0;
+  for (let sec = 1; sec <= 3 * 3600; sec++) {
+    now += 1000;
+    tick(s, 1000, now, rng);
+    if (s.challengesDone[id]) return sec;
+    if (!s.challenge) return null; // ran out of time
+    if (s.event) {
+      const r = catchEvent(s, now, rng);
+      if (r?.kind === 'golden') {
+        s.current = s.pending.pop() ?? null;
+        revealCurrent(s, now);
+      }
+    }
+    manualTimer += 1;
+    while (manualTimer >= cardSeconds(s)) {
+      manualTimer -= cardSeconds(s);
+      const t = bestManualTier(s);
+      if (s.coins < price(t)) break;
+      buyCard(s, t, rng);
+      revealCurrent(s, now);
+    }
+    for (let guard = 0; guard < 50; guard++) {
+      const o = decide(s, now);
+      if (!o || o.cost > s.coins) break;
+      if (o.label.startsWith('unlock')) {
+        const t = Number(o.label.slice(6));
+        if (!canUnlockTier(s, t)) break;
+        unlockTier(s, t);
+        buyCats(s, t, 1);
+        s.manualTier = t;
+      } else if (o.label.startsWith('buycat:')) buyCats(s, Number(o.label.slice(7)), 1);
+      else if (canBuyUpgrade(s, o.label as UpgradeId)) buyUpgrade(s, o.label as UpgradeId);
+      else break;
+    }
+  }
+  return null;
+}
+
 const TALENT_ORDER: TalentId[] = [
   'starter', 'school1', 'tier9', 'autonext', 'rain', 'keeper', 'lucky', 'veterans', 'dream', 'goldmaster',
   'tier10', 'handofgold', 'school2', 'tier11', 'fortune', 'tier12',
@@ -194,5 +242,12 @@ for (let r = 0; r < RUNS; r++) {
   if (gain < 1) break;
   prestige(s, now);
   for (const id of TALENT_ORDER) if (canBuyTalent(s, id)) buyTalent(s, id);
+  if (CHALLENGE_MODE && r < 2) {
+    console.log(`\n  challenges after 转运 ${r + 1} (福 total ${s.fuTotal}):`);
+    for (const c of CHALLENGES) {
+      const t = challengeRun(s, c.id, now);
+      console.log(`    ${c.name.padEnd(6)} ${t === null ? 'not done in 3h' : mmss(t)}`);
+    }
+  }
 }
 void TALENTS;

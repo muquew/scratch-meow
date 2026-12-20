@@ -248,12 +248,43 @@ export const TALENTS: TalentDef[] = [
   { id: 'tier12', name: '福满乾坤', icon: '🪭', desc: '解锁第 12 种卡「福满乾坤」', cost: 400, requires: 'tier11' },
 ];
 
+/* ---------------- challenges (restricted runs with permanent rewards; never expire) ---------------- */
+
+export type ChallengeId = 'nocats' | 'noluck' | 'noenvelopes' | 'onetier' | 'speedrun' | 'nocombo' | 'noupgrades' | 'notalents';
+
+export type ChallengeGoal =
+  | { kind: 'tier'; tier: number } // unlock this tier
+  | { kind: 'earn'; coins: number } // earn this much this run
+  | { kind: 'fu'; minutes: number }; // within this many minutes, reach a 转运 worth ¾ of your 福 (at least 3)
+
+export interface ChallengeDef {
+  id: ChallengeId;
+  name: string;
+  icon: string;
+  /** the restriction while the challenge runs */
+  rule: string;
+  goal: ChallengeGoal;
+  /** the permanent reward, in words */
+  reward: string;
+}
+
+export const CHALLENGES: ChallengeDef[] = [
+  { id: 'nocats', name: '徒手开店', icon: '✋', rule: '这一轮不能雇猫，全靠亲手刮', goal: { kind: 'tier', tier: 5 }, reward: '亲手刮的奖金永久 ×1.5' },
+  { id: 'noluck', name: '不信运气', icon: '🔕', rule: '好运铃铛不起作用，也不能买', goal: { kind: 'earn', coins: 3e11 }, reward: '所有奖金永久 ×1.25' },
+  { id: 'noenvelopes', name: '红包绝缘', icon: '🚫', rule: '这一轮不会飘来红包', goal: { kind: 'tier', tier: 6 }, reward: '红包出现得更勤（间隔 ×0.8）' },
+  { id: 'onetier', name: '一心一意', icon: '1️⃣', rule: '只能经营第 1 种卡，不能解锁新卡', goal: { kind: 'earn', coins: 4e8 }, reward: '所有猫咪速度永久 ×1.5' },
+  { id: 'speedrun', name: '闪电转运', icon: '⚡', rule: '限时：从开始算起 30 分钟内', goal: { kind: 'fu', minutes: 30 }, reward: '转运获得的福气永久 ×1.2' },
+  { id: 'nocombo', name: '慢工细活', icon: '🐢', rule: '这一轮没有连刮加成', goal: { kind: 'earn', coins: 3e11 }, reward: '连刮上限 +5 层' },
+  { id: 'noupgrades', name: '白手起家', icon: '🧺', rule: '这一轮不能买升级', goal: { kind: 'tier', tier: 5 }, reward: '所有升级永久 8 折' },
+  { id: 'notalents', name: '从头再来', icon: '🌀', rule: '这一轮所有天赋都不起作用', goal: { kind: 'tier', tier: 6 }, reward: '离线收益上限永久 +2 小时' },
+];
+
 /* ---------------- achievements (permanent, each +2% prizes) ---------------- */
 
 export type StatKey =
   | 'handCards' | 'catCards' | 'catsOwned' | 'lifetimeEarned' | 'bestMult' | 'tiersUnlocked'
   | 'prestiges' | 'goldenCards' | 'giftsMade' | 'giftsOpened' | 'collectionsDone' | 'bestCombo'
-  | 'eventsCaught' | 'jackpots' | 'dailyClaims';
+  | 'eventsCaught' | 'jackpots' | 'dailyClaims' | 'challenges';
 
 export interface AchievementDef {
   id: string;
@@ -333,5 +364,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   // gift-card achievements are keepsakes: making or opening a gift never earns coins or bonuses
   ...ach('giftsMade', '🎁', [[1, '心意送达', '做 1 张送人的刮刮卡'], [5, '惊喜制造机', '做 5 张送人的刮刮卡']]).map((a) => ({ ...a, badge: true })),
   ...ach('giftsOpened', '💌', [[1, '收到惊喜', '刮开 1 张别人送你的卡']]).map((a) => ({ ...a, badge: true })),
+  ...ach('challenges', '🏅', [[1, '迎难而上', '完成 1 个挑战'], [4, '身经百战', '完成 4 个挑战'], [8, '挑战大师', '完成全部 8 个挑战']]),
   ...ach('dailyClaims', '📅', [[1, '每日福袋', '领取 1 次每日福袋'], [7, '常来坐坐', '领取 7 次每日福袋']]),
 ];

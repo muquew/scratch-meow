@@ -5,8 +5,8 @@ import { formatDuration, type NumberFormat } from '../../game/format';
 import { statValue } from '../../game/logic';
 import { useStore } from '../../game/store';
 import { Icon } from '../components/Icon';
-import { useFmt } from '../components/Num';
-import { copyText, isNative, storageGet, storageRemove } from '../../platform/native';
+import { useFmt, useGameNow } from '../components/Num';
+import { copyText, isNative, requestReminderPermission, storageGet, storageRemove } from '../../platform/native';
 import { BACKUP_KEY } from '../../game/save';
 
 /** Published odds: exactly what the game rolls, at the player's current luck. */
@@ -132,6 +132,13 @@ function Achievements() {
 function Stats() {
   const fmt = useFmt();
   const g = useStore((s) => s.game);
+  const session = useStore((s) => s.ui.session);
+  const now = useGameNow();
+  const sessionRows: [string, string][] = [
+    ['这次玩了', formatDuration(Math.max(0, now - session.start) / 1000)],
+    ['这次亲手刮', `${fmt(g.stats.handCards - session.handCards)} 张`],
+    ['这次赚到', fmt(g.stats.lifetimeEarned - session.earned)],
+  ];
   const rows: [string, string][] = [
     ['累计赚到', fmt(g.stats.lifetimeEarned)],
     ['本轮赚到', fmt(g.runEarned)],
@@ -148,18 +155,27 @@ function Stats() {
     ['游戏时长', formatDuration(g.stats.timePlayedMs / 1000)],
     ['做过的卡', `${g.stats.giftsMade} 张`],
   ];
+  const list = (r: [string, string][]) => (
+    <dl className="stats-list">
+      {r.map(([k, v]) => (
+        <div key={k} style={{ display: 'contents' }}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   return (
-    <div className="panel">
-      <h2>统计</h2>
-      <dl className="stats-list">
-        {rows.map(([k, v]) => (
-          <div key={k} style={{ display: 'contents' }}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <>
+      <div className="panel" data-testid="session-stats">
+        <h2>这次游玩</h2>
+        {list(sessionRows)}
+      </div>
+      <div className="panel">
+        <h2>统计</h2>
+        {list(rows)}
+      </div>
+    </>
   );
 }
 
@@ -214,6 +230,7 @@ function BrokenSaveBackup() {
 
 function Settings() {
   const settings = useStore((s) => s.settings);
+  const toast = useStore((s) => s.toast);
   const setSetting = useStore((s) => s.setSetting);
   const openModal = useStore((s) => s.openModal);
   return (
@@ -224,6 +241,38 @@ function Settings() {
         <Toggle id="set-haptics" label="震动反馈" hint={isNative ? undefined : '网页版仅部分安卓浏览器支持'} checked={settings.haptics} onChange={(v) => setSetting('haptics', v)} />
         <Toggle id="set-motion" label="减少动效" hint="减少粒子和晃动" checked={settings.reduceMotion} onChange={(v) => setSetting('reduceMotion', v)} />
         <Toggle id="set-tap" label="轻点揭晓" hint="不方便刮的时候，点一下卡面就能揭晓" checked={settings.tapReveal} onChange={(v) => setSetting('tapReveal', v)} />
+        {isNative && (
+          <Toggle
+            id="set-notify"
+            label="离开时的提醒"
+            hint="离线收益攒满、每日福袋可领时提醒一次；默认关闭"
+            checked={settings.notify}
+            onChange={async (v) => {
+              if (v && !(await requestReminderPermission())) {
+                toast({ icon: '🔕', title: '没有通知权限', body: '可以在系统设置里允许「刮刮喵」发通知后再打开', tone: 'info' });
+                return;
+              }
+              setSetting('notify', v);
+            }}
+          />
+        )}
+        <div className="setting">
+          <label htmlFor="set-break">
+            休息提醒
+            <small>连续玩一段时间后轻轻提醒一下</small>
+          </label>
+          <select
+            id="set-break"
+            className="input"
+            style={{ width: 'auto', minHeight: 40 }}
+            value={settings.breakReminder}
+            onChange={(e) => setSetting('breakReminder', Number(e.target.value) as 0 | 30 | 60)}
+          >
+            <option value={0}>不提醒</option>
+            <option value={30}>每 30 分钟</option>
+            <option value={60}>每 60 分钟</option>
+          </select>
+        </div>
         <div className="setting">
           <label htmlFor="set-format">
             数字显示

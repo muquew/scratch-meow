@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { useStore } from './game/store';
 import { BACKUP_KEY, normalizeSave, parseSave, SAVE_KEY, serialize, type SaveFile } from './game/save';
-import { isNative, onAppActiveChange, onDeepLink, storageGet, storageSet } from './platform/native';
+import { isNative, onAppActiveChange, onDeepLink, setReminders, storageGet, storageSet, type Reminder } from './platform/native';
+import { offlineCapSeconds, totalIncome } from './game/economy';
 import { extractGiftCode } from './gift/codec';
 import { sfx } from './engine/audio';
 import { App } from './ui/App';
@@ -20,6 +21,21 @@ const TICK_MS = 200;
 const SAVE_MS = 5000;
 
 const onGiftRoute = () => location.hash.startsWith('#/g/');
+
+/** Opt-in reminders while away (apps only): purely informational, never "come back or lose out". */
+function awayReminders(now: number): Reminder[] {
+  const g = useStore.getState().game;
+  const list: Reminder[] = [];
+  if (totalIncome(g, now, false) > 0) {
+    const hours = offlineCapSeconds(g) / 3600;
+    list.push({ id: 1, at: now + offlineCapSeconds(g) * 1000, title: '猫咪的离线收益攒满了', body: `离开期间最多攒 ${hours} 小时的收益，有空回来收一下就好。` });
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(10, 0, 0, 0);
+  list.push({ id: 2, at: tomorrow.getTime(), title: '今天的福袋可以领了', body: '每天一张必中卡，哪天想起来再领都行。' });
+  return list;
+}
 
 /** One line for the native smoke tests in CI (logcat / simulator log): the UI is on screen. */
 function announceReady() {
@@ -120,10 +136,12 @@ async function boot() {
       sfx.resume();
       if (!stale) useStore.getState().tick(Date.now());
       start();
+      if (isNative) void setReminders([]); // back in the app: no reminders needed
     } else {
       stop();
       sfx.suspend();
       void persist(true);
+      if (isNative && useStore.getState().settings.notify) void setReminders(awayReminders(Date.now()));
     }
   });
   window.addEventListener('beforeunload', () => void persist(true));

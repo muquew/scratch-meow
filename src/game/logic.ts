@@ -2,9 +2,9 @@
  * Game actions. Every function mutates the given state in place (the store wraps them in
  * immer, the simulator calls them on plain objects) and returns what the UI needs to animate.
  */
-import { ACHIEVEMENTS, ECON, PRIZE_MULTS, TALENTS, TIERS, type TalentId, type UpgradeId } from './config';
+import { ACHIEVEMENTS, CHALLENGES, ECON, PRIZE_MULTS, TALENTS, TIERS, type ChallengeId, type TalentId, type UpgradeId } from './config';
 import {
-  canEverUnlock, catCost, collectionComplete, comboMult, eventIntervalRange, fuForEarned, goldenMult,
+  canEverUnlock, catCost, challengeDone, collectionComplete, comboMax, comboMult, eventIntervalRange, fuForEarned, goldenMult, inChallenge,
   hasTalent, highestUnlocked, manualMult, milestonesReached, offlineCapSeconds, probsFor,
   offlineEfficiency, price, prizeMult, tierCardsPerSec, tierDef, totalCats, totalIncome, unlockCost,
   unlockedCount, upgradeCost, upgradeMax,
@@ -20,7 +20,8 @@ export type GameEvent =
   | { type: 'achievement'; id: string }
   | { type: 'collection'; tier: number }
   | { type: 'bigwin'; tier: number; level: number; amount: number; by: 'cat' | 'hand' }
-  | { type: 'milestone'; tier: number; cats: number };
+  | { type: 'milestone'; tier: number; cats: number }
+  | { type: 'challenge'; id: ChallengeId; result: 'done' | 'failed' };
 
 export interface RevealResult {
   card: CardInstance;
@@ -138,7 +139,8 @@ export function revealCurrent(s: GameState, now: number): RevealResult | null {
   if (!card || card.revealed) return null;
   const events: GameEvent[] = [];
 
-  s.combo = s.combo > 0 && now - s.lastRevealAt <= ECON.COMBO_WINDOW_MS ? Math.min(ECON.COMBO_MAX, s.combo + 1) : 1;
+  // 慢工细活: no combo this run
+  s.combo = !inChallenge(s, 'nocombo') && s.combo > 0 && now - s.lastRevealAt <= ECON.COMBO_WINDOW_MS ? Math.min(comboMax(s), s.combo + 1) : 1;
   s.lastRevealAt = now;
   s.stats.bestCombo = Math.max(s.stats.bestCombo, s.combo);
 
@@ -172,7 +174,7 @@ export function revealCurrent(s: GameState, now: number): RevealResult | null {
 
 export function buyCats(s: GameState, tier: number, count: number): GameEvent[] {
   const ts = s.tiers[tier - 1];
-  if (!ts?.unlocked || count <= 0) return [];
+  if (!ts?.unlocked || count <= 0 || inChallenge(s, 'nocats')) return [];
   const cost = catCost(tier, ts.cats, count);
   if (s.coins < cost) return [];
   const before = milestonesReached(ts.cats);
@@ -186,7 +188,7 @@ export function buyCats(s: GameState, tier: number, count: number): GameEvent[] 
 }
 
 export function canUnlockTier(s: GameState, tier: number): boolean {
-  if (tier < 2 || tier > TIERS.length) return false;
+  if (tier < 2 || tier > TIERS.length || inChallenge(s, 'onetier')) return false;
   const ts = s.tiers[tier - 1];
   return !ts.unlocked && s.tiers[tier - 2].unlocked && canEverUnlock(s, tier) && s.coins >= unlockCost(tier);
 }
@@ -200,13 +202,14 @@ export function unlockTier(s: GameState, tier: number): GameEvent[] {
 }
 
 export function canBuyUpgrade(s: GameState, id: UpgradeId): boolean {
+  if (inChallenge(s, 'noupgrades') || (id === 'luck' && inChallenge(s, 'noluck'))) return false;
   const lvl = s.upgrades[id];
-  return lvl < upgradeMax(s, id) && s.coins >= upgradeCost(id, lvl);
+  return lvl < upgradeMax(s, id) && s.coins >= upgradeCost(id, lvl, s);
 }
 
 export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   if (!canBuyUpgrade(s, id)) return false;
-  s.coins -= upgradeCost(id, s.upgrades[id]);
+  s.coins -= upgradeCost(id, s.upgrades[id], s);
   s.upgrades[id]++;
   return true;
 }
@@ -232,18 +235,29 @@ export function buyTalent(s: GameState, id: TalentId): boolean {
 /* ---------------- prestige ---------------- */
 
 export function prestigeGain(s: GameState): number {
-  return fuForEarned(s.runEarned);
+  // 闪电转运's reward: 20% more 福
+  return Math.floor(fuForEarned(s.runEarned) * (challengeDone(s, 'speedrun') ? 1.2 : 1) + 1e-9);
 }
 
 export function prestige(s: GameState, now: number): number {
   const gain = prestigeGain(s);
   if (gain < 1) return 0;
+  creditFu(s, gain);
+  s.challenge = null; // a normal 转运 ends any challenge
+  resetRun(s, now);
+  return gain;
+}
+
+function creditFu(s: GameState, gain: number) {
   s.fu += gain;
   s.fuTotal += gain;
   s.prestiges++;
   s.stats.prestiges++;
   s.stats.totalFuEarned += gain;
+}
 
+/** Start a fresh run (what 转运 does after crediting 福). Talents apply unless the run's challenge turns them off. */
+function resetRun(s: GameState, now: number) {
   const kept = emptyUpgrades();
   if (hasTalent(s, 'keeper')) {
     kept.blade = s.upgrades.blade;
@@ -253,9 +267,12 @@ export function prestige(s: GameState, now: number): number {
   s.upgrades = kept;
   const starter = hasTalent(s, 'starter');
   const veterans = hasTalent(s, 'veterans');
+  // a challenge's rule wins over talents: no head-start cats in 徒手开店, no extra counters in 一心一意
+  const oneTier = inChallenge(s, 'onetier');
+  const noCats = inChallenge(s, 'nocats');
   s.tiers.forEach((ts, i) => {
-    ts.unlocked = i === 0 || (starter && i === 1) || (veterans && i === 2);
-    ts.cats = veterans && i < 3 ? 10 : 0;
+    ts.unlocked = i === 0 || (!oneTier && ((starter && i === 1) || (veterans && i === 2)));
+    ts.cats = !noCats && ts.unlocked && veterans && i < 3 ? 10 : 0;
     ts.acc = 0;
   });
   s.coins = starter ? 2000 : 50;
@@ -270,7 +287,62 @@ export function prestige(s: GameState, now: number): number {
   s.runStartedAt = now;
   s.stats.catsOwned = Math.max(s.stats.catsOwned, totalCats(s));
   // achievements are picked up (and announced) by the next tick
+}
+
+/* ---------------- challenges ---------------- */
+
+export const challengeDef = (id: ChallengeId) => CHALLENGES.find((c) => c.id === id)!;
+
+/** Challenges open up after the first 转运; each can be completed once. */
+export function canStartChallenge(s: GameState, id: ChallengeId): boolean {
+  return s.prestiges > 0 && !s.challengesDone[id] && s.challenge !== id;
+}
+
+/**
+ * Start a challenge: like 转运 (any 福 this run is worth is credited), then a fresh run under the
+ * challenge's rule. Returns the 福 credited.
+ */
+export function startChallenge(s: GameState, id: ChallengeId, now: number): number {
+  if (!canStartChallenge(s, id)) return 0;
+  const gain = prestigeGain(s);
+  if (gain >= 1) creditFu(s, gain);
+  s.challenge = id;
+  s.challengeStartedAt = now;
+  s.challengeTarget = id === 'speedrun' ? speedrunTarget(s.fuTotal) : 0;
+  resetRun(s, now);
   return gain;
+}
+
+/** 闪电转运: a 转运 worth ¾ of the 福 collected so far (at least 3), within the time limit. */
+export const speedrunTarget = (fuTotal: number) => Math.max(3, Math.ceil(fuTotal * 0.75));
+
+/** Give up: the rule lifts and the run simply carries on. Nothing is lost. */
+export function abandonChallenge(s: GameState) {
+  s.challenge = null;
+}
+
+/** Progress toward the running challenge's goal, 0..1. */
+export function challengeProgress(s: GameState): number {
+  if (!s.challenge) return 0;
+  const g = challengeDef(s.challenge).goal;
+  if (g.kind === 'tier') return s.tiers[g.tier - 1].unlocked ? 1 : Math.min(0.99, highestUnlocked(s) / g.tier);
+  if (g.kind === 'earn') return Math.min(1, s.runEarned / g.coins);
+  return Math.min(1, prestigeGain(s) / Math.max(1, s.challengeTarget));
+}
+
+export function checkChallenge(s: GameState, now: number): GameEvent[] {
+  const id = s.challenge;
+  if (!id) return [];
+  const g = challengeDef(id).goal;
+  if (g.kind === 'fu' && now - s.challengeStartedAt > g.minutes * 60_000) {
+    s.challenge = null;
+    return [{ type: 'challenge', id, result: 'failed' }];
+  }
+  if (challengeProgress(s) < 1) return [];
+  s.challengesDone[id] = now;
+  s.stats.challenges = Object.keys(s.challengesDone).length;
+  s.challenge = null;
+  return [{ type: 'challenge', id, result: 'done' }, ...checkAchievements(s, now)];
 }
 
 /* ---------------- red envelopes & daily ---------------- */
@@ -338,7 +410,7 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
   if (s.event && now > s.event.until) {
     s.event = null;
     scheduleEvent(s, now, rng);
-  } else if (!s.event && now >= s.eventNextAt) {
+  } else if (!s.event && now >= s.eventNextAt && !inChallenge(s, 'noenvelopes')) {
     s.event = { id: now, until: now + ECON.EVENT_LIFETIME_S * 1000, x: randInt(rng, 8, 72), y: randInt(rng, 18, 62) };
   }
 
@@ -377,6 +449,7 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
       }
     }
   }
+  events.push(...checkChallenge(s, now));
   return events;
 }
 

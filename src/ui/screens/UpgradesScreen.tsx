@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ECON, TALENTS, UPGRADES, type UpgradeId } from '../../game/config';
+import { CHALLENGES, ECON, TALENTS, UPGRADES, type ChallengeDef, type UpgradeId } from '../../game/config';
 import {
   brushFraction, catSpeedMult, earnedForFu, evFor, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
-  revealThreshold, upgradeCost, upgradeMax, GILD_STEP, probsFor,
+  revealThreshold, upgradeCost, upgradeMax, GILD_STEP, probsFor, challengeDone, tierDef,
 } from '../../game/economy';
-import { canBuyTalent, prestigeGain } from '../../game/logic';
+import { canBuyTalent, prestigeGain, speedrunTarget } from '../../game/logic';
 import type { GameState } from '../../game/state';
 import { useStore } from '../../game/store';
 import { formatDuration } from '../../game/format';
@@ -47,8 +47,9 @@ function Upgrades() {
         const lv = game.upgrades[u.id];
         const max = upgradeMax(game, u.id);
         const maxed = lv >= max;
-        const cost = upgradeCost(u.id, lv);
+        const cost = upgradeCost(u.id, lv, game);
         const [now, next] = effectText(game, u.id, fmt);
+        const barred = game.challenge === 'noupgrades' || (u.id === 'luck' && game.challenge === 'noluck');
         return (
           <div key={u.id} className="panel upg" data-testid={`upg-${u.id}`}>
             <div className="ic" aria-hidden>
@@ -65,8 +66,8 @@ function Upgrades() {
               </div>
             </div>
             <button
-              className={`btn small ${game.coins >= cost && !maxed ? 'primary' : ''}`}
-              disabled={maxed || game.coins < cost}
+              className={`btn small ${game.coins >= cost && !maxed && !barred ? 'primary' : ''}`}
+              disabled={maxed || barred || game.coins < cost}
               onClick={() => buyUpgrade(u.id)}
               aria-label={maxed ? `${u.name} 已满级` : `升级 ${u.name} ${fmt(cost)}`}
             >
@@ -174,9 +175,78 @@ function Prestige() {
           );
         })}
       </div>
+      <Challenges />
       <div className="muted" style={{ color: '#fff3e3', margin: '12px 4px' }}>
-        福气 = ⌊(本轮赚的金币 ÷ {fmt(ECON.PRESTIGE_DIVISOR)})^(1/3)⌋。转运后前面的卡会飞快重来，新的卡种需要天赋解锁。
+        福气 = ⌊(本轮赚的金币 ÷ {fmt(ECON.PRESTIGE_DIVISOR)})^(1/3)⌋{challengeDone(game, 'speedrun') ? ' × 1.2' : ''}。转运后前面的卡会飞快重来，新的卡种需要天赋解锁。
       </div>
+    </>
+  );
+}
+
+/** Goal of a challenge in words (闪电转运's target depends on the 福 collected so far). */
+export function challengeGoalText(c: ChallengeDef, game: GameState, fmt: (n: number) => string): string {
+  const g = c.goal;
+  if (g.kind === 'tier') return `解锁第 ${g.tier} 种卡「${tierDef(g.tier).name}」`;
+  if (g.kind === 'earn') return `这一轮赚到 ${fmt(g.coins)} 金币`;
+  // before it starts, count the 福 that starting it credits (it starts like a 转运)
+  const gain = prestigeGain(game);
+  const target = game.challenge === c.id ? game.challengeTarget : speedrunTarget(game.fuTotal + (gain >= 1 ? gain : 0));
+  return `${g.minutes} 分钟内，让这一轮可转运的福气达到 ${target} 点`;
+}
+
+function Challenges() {
+  const fmt = useFmt();
+  const game = useStore((s) => s.game);
+  const openModal = useStore((s) => s.openModal);
+  const abandon = useStore((s) => s.abandonChallenge);
+  const done = Object.keys(game.challengesDone).length;
+  return (
+    <>
+      <div className="section-title">
+        挑战{' '}
+        <span className="muted">
+          有限制的一轮，完成目标得永久奖励 · {done}/{CHALLENGES.length}
+        </span>
+      </div>
+      {game.prestiges === 0 ? (
+        <div className="panel muted">第一次转运之后开放。挑战不限时开放、不会过期，随时可以放弃。</div>
+      ) : (
+        <div className="challenges">
+          {CHALLENGES.map((c) => {
+            const isDone = challengeDone(game, c.id);
+            const active = game.challenge === c.id;
+            return (
+              <div key={c.id} className={`panel challenge ${isDone ? 'done' : ''} ${active ? 'active' : ''}`} data-testid={`challenge-${c.id}`}>
+                <div className="top">
+                  <span className="ic">{c.icon}</span>
+                  <b>{c.name}</b>
+                  {isDone && <span className="tag">✔ 已完成</span>}
+                  {active && <span className="tag on">进行中</span>}
+                </div>
+                <p>
+                  <b>规则</b> {c.rule}
+                </p>
+                <p>
+                  <b>目标</b> {challengeGoalText(c, game, fmt)}
+                </p>
+                <p>
+                  <b>奖励</b> {c.reward}
+                </p>
+                {!isDone &&
+                  (active ? (
+                    <button className="btn small" onClick={abandon} data-testid={`abandon-${c.id}`}>
+                      放弃挑战
+                    </button>
+                  ) : (
+                    <button className="btn small primary" onClick={() => openModal({ kind: 'challenge', id: c.id })} data-testid={`start-${c.id}`}>
+                      开始挑战
+                    </button>
+                  ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }

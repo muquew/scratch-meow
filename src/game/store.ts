@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import { ACHIEVEMENTS, TIERS, UPGRADES, type TalentId, type UpgradeId } from './config';
+import { ACHIEVEMENTS, TIERS, UPGRADES, type ChallengeId, type TalentId, type UpgradeId } from './config';
 import { bus, type RevealSummary } from './bus';
-import { catCost, maxAffordableCats, tierDef, totalCats, totalIncome, unlockCost, upgradeCost, upgradeMax } from './economy';
+import { catCost, collectionComplete, maxAffordableCats, tierDef, totalCats, totalIncome, unlockCost, upgradeCost, upgradeMax } from './economy';
 import { formatNumber } from './format';
 import * as L from './logic';
 import { defaultRng } from './rng';
@@ -30,6 +30,9 @@ export type Modal =
   | { kind: 'reset' }
   | { kind: 'about' }
   | { kind: 'rules'; tier: number }
+  | { kind: 'challenge'; id: ChallengeId }
+  | { kind: 'break'; minutes: number }
+  | { kind: 'ending' }
   | { kind: 'tutorial' };
 
 export interface UiState {
@@ -48,7 +51,20 @@ export interface UiState {
   /** achievements the player has looked at (for the red dot) */
   seenAchievements: number;
   ready: boolean;
+  /** this sitting: when it started and where the counters stood, for the session summary */
+  session: SessionInfo;
 }
+
+export interface SessionInfo {
+  start: number;
+  handCards: number;
+  earned: number;
+  /** last break (a pause of 5+ minutes, or the break note) */
+  lastBreak: number;
+}
+
+/** A pause this long counts as a break. */
+const BREAK_GAP_MS = 5 * 60_000;
 
 export interface Store {
   game: GameState;
@@ -69,6 +85,8 @@ export interface Store {
   buyUpgrade(id: UpgradeId): void;
   buyTalent(id: TalentId): void;
   prestige(): number;
+  startChallenge(id: ChallengeId): number;
+  abandonChallenge(): void;
   catchEvent(): void;
   tick(now: number): void;
   applyOffline(now: number): void;
@@ -108,7 +126,7 @@ function handleGameEvents(
     switch (e.type) {
       case 'achievement': {
         const a = ACHIEVEMENTS.find((x) => x.id === e.id);
-        if (a) push({ icon: a.icon, title: `成就达成：${a.name}`, body: `${a.desc} · 奖金永久 +2%`, tone: 'gold' });
+        if (a) push({ icon: a.icon, title: `成就达成：${a.name}`, body: a.badge ? `${a.desc} · 纪念徽章` : `${a.desc} · 奖金永久 +2%`, tone: 'gold' });
         bus.emit({ type: 'achievement', id: e.id });
         break;
       }
@@ -116,6 +134,16 @@ function handleGameEvents(
         const def = tierDef(e.tier);
         push({ icon: '📖', title: `集齐「${def.name}」全部奖级`, body: '这种卡的奖金永久 ×1.5', tone: 'gold' });
         bus.emit({ type: 'collection', tier: e.tier });
+        break;
+      }
+      case 'challenge': {
+        const def = L.challengeDef(e.id);
+        if (e.result === 'done') {
+          push({ icon: def.icon, title: `挑战完成：${def.name}`, body: `${def.reward}；限制已解除，这一轮照常继续`, tone: 'gold' });
+          bus.emit({ type: 'achievement', id: `challenge_${e.id}` });
+        } else {
+          push({ icon: '⏱️', title: `挑战「${def.name}」时间到了`, body: '没关系，这一轮照常继续；随时可以再试', tone: 'info' });
+        }
         break;
       }
       case 'milestone': {
@@ -162,7 +190,7 @@ const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id
   },
   {
     key: 'nudgeUpgrade',
-    when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && UPGRADES.some((u) => upgradeMax(g, u.id) > 0 && g.coins >= upgradeCost(u.id, 0)),
+    when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && UPGRADES.some((u) => upgradeMax(g, u.id) > 0 && g.coins >= upgradeCost(u.id, 0, g)),
     toast: { icon: '⬆️', title: '可以买第一个升级了', body: '去「升级」页看看，比如让亲手刮的奖金更高', tone: 'good' },
   },
   {
@@ -209,7 +237,7 @@ export const useStore = create<Store>()(
       game: initialState(Date.now()),
       settings: defaultSettings(),
       gifts: { made: [], received: [] },
-      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false },
+      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false, session: { start: 0, handCards: 0, earned: 0, lastBreak: 0 } },
 
       load(save, now) {
         set((s) => {
@@ -218,6 +246,7 @@ export const useStore = create<Store>()(
           s.gifts = save.gifts;
           s.ui.seenAchievements = Object.keys(save.game.achievements).length;
           s.ui.ready = true;
+          s.ui.session = { start: now, handCards: save.game.stats.handCards, earned: save.game.stats.lifetimeEarned, lastBreak: now };
         });
         lastTick = now;
       },
@@ -335,6 +364,20 @@ export const useStore = create<Store>()(
         }
       },
 
+      startChallenge(id) {
+        const gain = mutate((g) => L.startChallenge(g, id, Date.now()));
+        set((s) => {
+          s.ui.lastReveal = null;
+          s.ui.tab = 'scratch';
+        });
+        bus.emit({ type: 'prestige', gain });
+        return gain;
+      },
+
+      abandonChallenge() {
+        mutate((g) => L.abandonChallenge(g));
+      },
+
       prestige() {
         const gain = mutate((g) => L.prestige(g, Date.now()));
         if (gain > 0) {
@@ -359,6 +402,11 @@ export const useStore = create<Store>()(
         const dt = lastTick ? now - lastTick : 0;
         lastTick = now;
         if (dt <= 0) return;
+        if (dt >= BREAK_GAP_MS) {
+          set((s) => {
+            s.ui.session.lastBreak = now; // they were away: that was a break
+          });
+        }
         if (dt > 60_000) {
           get().applyOffline(now);
           return;
@@ -376,12 +424,32 @@ export const useStore = create<Store>()(
               break; // one at a time
             }
           }
+          // the ending: every prize of every card collected (shown once; the game goes on)
+          if (!g.hints.ending && TIERS.every((t) => collectionComplete(g, t.id))) {
+            get().markHint('ending');
+            get().openModal({ kind: 'ending' });
+          }
+          // an optional, gentle note after long continuous play (never while a card is being scratched)
+          const every = get().settings.breakReminder;
+          const ui = get().ui;
+          if (every > 0 && !ui.modal && now - ui.session.lastBreak >= every * 60_000 && !(g.current && !g.current.revealed)) {
+            set((s) => {
+              s.ui.session.lastBreak = now;
+            });
+            get().openModal({ kind: 'break', minutes: Math.round((now - ui.session.lastBreak) / 60_000) });
+          }
         }
       },
 
       applyOffline(now) {
         const report = mutate((g) => L.applyOffline(g, now, defaultRng));
         lastTick = now;
+        // money made while away isn't part of "this sitting" in the session summary
+        if (report && report.earned > 0) {
+          set((s) => {
+            s.ui.session.earned += report.earned;
+          });
+        }
         if (report && report.earned > 0) get().openModal({ kind: 'offline', report });
       },
 

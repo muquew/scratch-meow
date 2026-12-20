@@ -1,4 +1,4 @@
-import { TIERS, UPGRADES, type StatKey, type TalentId, type UpgradeId } from './config';
+import { TIERS, UPGRADES, type ChallengeId, type StatKey, type TalentId, type UpgradeId } from './config';
 import type { Layout } from './layouts';
 
 export type CardKind = 'normal' | 'golden' | 'daily' | 'free';
@@ -84,6 +84,13 @@ export interface GameState {
   createdAt: number;
   /** tutorial steps already shown */
   hints: Record<string, true>;
+  /** the challenge this run is playing (null = a normal run) */
+  challenge: ChallengeId | null;
+  challengeStartedAt: number;
+  /** for 闪电转运: the 福 this run must be worth */
+  challengeTarget: number;
+  /** challenge id -> completion timestamp (permanent) */
+  challengesDone: Partial<Record<ChallengeId, number>>;
 }
 
 export const SAVE_VERSION = 1;
@@ -92,7 +99,7 @@ export function emptyStats(): Stats {
   return {
     handCards: 0, catCards: 0, catsOwned: 0, lifetimeEarned: 0, bestMult: 0, tiersUnlocked: 1,
     prestiges: 0, goldenCards: 0, giftsMade: 0, giftsOpened: 0, collectionsDone: 0, bestCombo: 0,
-    eventsCaught: 0, jackpots: 0, dailyClaims: 0,
+    eventsCaught: 0, jackpots: 0, dailyClaims: 0, challenges: 0,
     handBought: 0, timePlayedMs: 0, biggestWin: 0, totalFuEarned: 0,
   };
 }
@@ -129,5 +136,9 @@ export function initialState(now: number): GameState {
     runStartedAt: now,
     createdAt: now,
     hints: {},
+    challenge: null,
+    challengeStartedAt: 0,
+    challengeTarget: 0,
+    challengesDone: {},
   };
 }

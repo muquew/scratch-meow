@@ -1,7 +1,7 @@
 /** Pure economy formulas. Shared by the game store, the UI and the balance simulator. */
 import {
   ACHIEVEMENTS, BASE_WIN_PROBS, ECON, LUCK_STEP, LUCKY_MIN_LOSE_PROB, MIN_LOSE_PROB, PRIZE_MULTS, TIERS, UPGRADES,
-  type TalentId, type UpgradeDef, type UpgradeId,
+  type ChallengeId, type TalentId, type UpgradeDef, type UpgradeId,
 } from './config';
 import type { GameState } from './state';
 
@@ -60,12 +60,19 @@ export function upgradeMax(state: GameState, id: UpgradeId): number {
   return def.max;
 }
 
-export function upgradeCost(id: UpgradeId, level: number): number {
+/** Cost of the next level; pass the state so permanent discounts (白手起家) apply. */
+export function upgradeCost(id: UpgradeId, level: number, state?: GameState): number {
   const def = upgradeDef(id);
-  return def.baseCost * def.costGrowth ** level;
+  return def.baseCost * def.costGrowth ** level * (state && challengeDone(state, 'noupgrades') ? 0.8 : 1);
 }
 
-export const hasTalent = (state: GameState, id: TalentId) => !!state.talents[id];
+/* ---------- challenges ---------- */
+
+export const inChallenge = (state: GameState, id: ChallengeId) => state.challenge === id;
+export const challengeDone = (state: GameState, id: ChallengeId) => !!state.challengesDone[id];
+
+/** Talents count, except during the 从头再来 challenge. */
+export const hasTalent = (state: GameState, id: TalentId) => !!state.talents[id] && state.challenge !== 'notalents';
 
 /* ---------- odds ---------- */
 
@@ -89,7 +96,7 @@ export function expectedMult(luck: number, minLose = MIN_LOSE_PROB): number {
   return levelProbs(luck, minLose).reduce((a, p, i) => a + p * PRIZE_MULTS[i], 0);
 }
 
-export const luckPoints = (state: GameState) => state.upgrades.luck;
+export const luckPoints = (state: GameState) => (inChallenge(state, 'noluck') ? 0 : state.upgrades.luck);
 
 /** The 招财体质 talent lowers the floor on the losing chance, so its extra luck levels really count. */
 export const minLoseProb = (state: GameState) => (hasTalent(state, 'lucky') ? LUCKY_MIN_LOSE_PROB : MIN_LOSE_PROB);
@@ -124,13 +131,19 @@ export function prizeMult(state: GameState, t: number): number {
     GILD_STEP ** state.upgrades.gild *
     (1 + fuBonusPer(state) * state.fuTotal) *
     (1 + ECON.ACHIEVEMENT_BONUS * bonusAchievementCount(state)) *
-    (collectionComplete(state, t) ? 1 + ECON.COLLECTION_BONUS : 1)
+    (collectionComplete(state, t) ? 1 + ECON.COLLECTION_BONUS : 1) *
+    (challengeDone(state, 'noluck') ? 1.25 : 1)
   );
 }
 
 /** Extra multiplier for hand-scratched cards. */
 export function manualMult(state: GameState): number {
-  return (ECON.MANUAL_BASE + state.upgrades.paw) * (hasTalent(state, 'handofgold') ? 3 : 1);
+  return (ECON.MANUAL_BASE + state.upgrades.paw) * (hasTalent(state, 'handofgold') ? 3 : 1) * (challengeDone(state, 'nocats') ? 1.5 : 1);
+}
+
+/** Most combo layers (慢工细活 adds five). */
+export function comboMax(state: GameState): number {
+  return ECON.COMBO_MAX + (challengeDone(state, 'nocombo') ? 5 : 0);
 }
 
 export function comboMult(combo: number): number {
@@ -141,6 +154,7 @@ export function catSpeedMult(state: GameState, now: number, includeBuffs = true)
   let m = CATFOOD_STEP ** state.upgrades.catfood;
   if (hasTalent(state, 'school1')) m *= 2;
   if (hasTalent(state, 'school2')) m *= 3;
+  if (challengeDone(state, 'onetier')) m *= 1.5;
   if (includeBuffs && state.frenzyUntil > now) m *= ECON.FRENZY_MULT;
   return m;
 }
@@ -204,7 +218,7 @@ export function earnedForFu(fu: number): number {
 /* ---------- offline / events / scratching ---------- */
 
 export function offlineCapSeconds(state: GameState): number {
-  const hours = ECON.OFFLINE_BASE_H + state.upgrades.pillow;
+  const hours = ECON.OFFLINE_BASE_H + state.upgrades.pillow + (challengeDone(state, 'notalents') ? 2 : 0);
   return hours * 3600 * (hasTalent(state, 'dream') ? 2 : 1);
 }
 
@@ -215,6 +229,7 @@ export function offlineEfficiency(state: GameState): number {
 export function eventIntervalRange(state: GameState): [number, number] {
   let k = 0.88 ** state.upgrades.radar;
   if (hasTalent(state, 'rain')) k *= 0.6;
+  if (challengeDone(state, 'noenvelopes')) k *= 0.8;
   return [ECON.EVENT_MIN_S * k, ECON.EVENT_MAX_S * k];
 }
 

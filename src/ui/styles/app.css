@@ -558,3 +558,19 @@ textarea.input { min-height: 84px; resize: vertical; }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+
+/* challenges */
+.challenges { display: grid; gap: 10px; }
+.challenge { margin-bottom: 0; }
+.challenge .top { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.challenge .top .ic { font-size: 22px; }
+.challenge .tag { margin-left: auto; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.06); }
+.challenge .tag.on { background: var(--gold); color: #4a2a00; }
+.challenge p { margin: 4px 0; font-size: 13px; }
+.challenge p b { color: var(--red-text); margin-right: 4px; }
+.challenge.done { opacity: 0.75; }
+.challenge.active { box-shadow: 0 0 0 3px var(--gold), var(--shadow); }
+.challenge .btn { margin-top: 6px; }
+.challenge-banner { margin: 0 0 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.challenge-banner .ic { font-size: 24px; }
+.challenge-banner .muted { font-size: 12px; }

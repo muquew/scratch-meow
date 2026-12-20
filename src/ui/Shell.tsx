@@ -5,7 +5,9 @@ import { chancesToWin, generateLayout } from '../game/layouts';
 import { seeded } from '../game/rng';
 import { ruleText } from './components/Faces';
 import { formatDuration } from '../game/format';
+import * as L from '../game/logic';
 import { canBuyTalent, dailyAvailable, prestigeGain } from '../game/logic';
+import { challengeGoalText } from './screens/UpgradesScreen';
 import { exportCode, importCode } from '../game/save';
 import { useStore, type Tab } from '../game/store';
 import { bus } from '../game/bus';
@@ -90,7 +92,7 @@ export function TabBar() {
       g.tiers.some((t, i) => t.unlocked && g.coins >= catCost(i + 1, t.cats, 1)) ||
       g.tiers.some((t, i) => !t.unlocked && i > 0 && g.tiers[i - 1].unlocked && canEverUnlock(g, i + 1) && g.coins >= unlockCost(i + 1)),
     upgrades:
-      UPGRADES.some((u) => g.upgrades[u.id] < upgradeMax(g, u.id) && g.coins >= upgradeCost(u.id, g.upgrades[u.id])) ||
+      UPGRADES.some((u) => g.upgrades[u.id] < upgradeMax(g, u.id) && g.coins >= upgradeCost(u.id, g.upgrades[u.id], g)) ||
       prestigeGain(g) >= Math.max(5, g.fuTotal) ||
       TALENTS.some((t) => canBuyTalent(g, t.id)),
     me: Object.keys(g.achievements).length > seen,
@@ -251,6 +253,7 @@ export function Modals() {
   const close = useStore((s) => s.closeModal);
   const game = useStore((s) => s.game);
   const prestige = useStore((s) => s.prestige);
+  const startChallenge = useStore((s) => s.startChallenge);
   const resetAll = useStore((s) => s.resetAll);
   const selectPending = useStore((s) => s.selectPending);
   const toast = useStore((s) => s.toast);
@@ -456,6 +459,95 @@ export function Modals() {
         </>
       );
       break;
+    case 'break': {
+      const session = useStore.getState().ui.session;
+      body = (
+        <>
+          <div className="hero">🍵</div>
+          <h2>歇一会儿吧</h2>
+          <p>你已经连续玩了 {modal.minutes} 分钟。起来走走、喝口水，猫咪会帮你看店，离开期间的收益照常累积。</p>
+          <p className="muted">
+            这次一共亲手刮了 {fmt(game.stats.handCards - session.handCards)} 张，赚到 {fmt(game.stats.lifetimeEarned - session.earned)} 金币。提醒间隔可以在「我的 › 设置」里改或关掉。
+          </p>
+          <div className="actions">
+            <button className="btn primary" onClick={close} data-testid="break-ok">
+              好的
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+    case 'ending':
+      body = (
+        <>
+          <div className="hero">🏆</div>
+          <h2>大结局：十二金卡老店</h2>
+          <p>
+            十二种刮刮卡的每一个奖级，都被你和猫咪们刮出来过了。小小的刮卡铺，成了远近闻名的老店。谢谢你一路刮到这里！
+          </p>
+          <dl className="stats-list">
+            <dt>游戏时长</dt>
+            <dd>{formatDuration(game.stats.timePlayedMs / 1000)}</dd>
+            <dt>亲手刮开</dt>
+            <dd>{fmt(game.stats.handCards)} 张</dd>
+            <dt>猫咪刮开</dt>
+            <dd>{fmt(game.stats.catCards)} 张</dd>
+            <dt>转运</dt>
+            <dd>{game.prestiges} 次</dd>
+            <dt>完成挑战</dt>
+            <dd>{Object.keys(game.challengesDone).length} 个</dd>
+          </dl>
+          <p className="muted">游戏会继续：没完成的挑战、成就和更大的数字都还在。想休息也完全可以，店会一直在这里。</p>
+          <div className="actions">
+            <button className="btn primary big" onClick={close} data-testid="ending-ok">
+              继续经营
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case 'challenge': {
+      const c = L.challengeDef(modal.id);
+      const gain = prestigeGain(game);
+      body = (
+        <>
+          <div className="hero">{c.icon}</div>
+          <h2>挑战「{c.name}」</h2>
+          <p>
+            <b>规则：</b>
+            {c.rule}
+          </p>
+          <p>
+            <b>目标：</b>
+            {challengeGoalText(c, game, fmt)}
+          </p>
+          <p>
+            <b>奖励：</b>
+            {c.reward}（永久）
+          </p>
+          <p className="muted">
+            开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${gain} 点福气照常领取` : ''}。挑战中随时可以放弃，放弃后限制解除、这一轮照常继续，不会损失任何东西。
+          </p>
+          <div className="actions">
+            <button
+              className="btn primary big"
+              onClick={() => {
+                close();
+                startChallenge(c.id);
+              }}
+              data-testid="confirm-challenge"
+            >
+              开始挑战
+            </button>
+            <button className="btn" onClick={close}>
+              再想想
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
     case 'rules': {
       const def = tierDef(modal.tier);
       const unit = price(modal.tier) * prizeMult(game, modal.tier);

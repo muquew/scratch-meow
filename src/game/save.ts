@@ -1,6 +1,6 @@
 /** Save format, migration and validation. */
 import LZString from 'lz-string';
-import { ACHIEVEMENTS, PRIZE_LEVELS, TALENTS, TIERS, UPGRADES } from './config';
+import { ACHIEVEMENTS, CHALLENGES, PRIZE_LEVELS, TALENTS, TIERS, UPGRADES, type ChallengeId } from './config';
 import { emptyStats, initialState, SAVE_VERSION, type CardInstance, type FeedItem, type GameState } from './state';
 import {
   BEAT_ROWS,
@@ -28,6 +28,10 @@ export interface Settings {
   /** accessibility: tap the card to reveal it instead of scratching */
   tapReveal: boolean;
   buyMode: 1 | 10 | 'max';
+  /** apps only, opt-in: a reminder when the offline earnings are full / the daily gift is ready */
+  notify: boolean;
+  /** minutes of continuous play before a gentle "take a break" note (0 = off) */
+  breakReminder: 0 | 30 | 60;
 }
 
 export const defaultSettings = (): Settings => ({
@@ -37,6 +41,8 @@ export const defaultSettings = (): Settings => ({
   numberFormat: 'cn',
   tapReveal: false,
   buyMode: 1,
+  notify: false,
+  breakReminder: 0,
 });
 
 export interface GiftBook {
@@ -210,6 +216,12 @@ export function normalizeGame(raw: unknown, now: number): GameState {
   out.stats = stats;
   out.hints = {};
   if (isObj(g.hints)) for (const k of Object.keys(g.hints)) if (g.hints[k] === true) out.hints[k] = true;
+  out.challengesDone = {};
+  if (isObj(g.challengesDone)) for (const c of CHALLENGES) if (isNum(g.challengesDone[c.id])) out.challengesDone[c.id] = g.challengesDone[c.id];
+  out.stats.challenges = Object.keys(out.challengesDone).length;
+  out.challenge = CHALLENGES.some((c) => c.id === g.challenge) && !out.challengesDone[g.challenge as ChallengeId] ? (g.challenge as ChallengeId) : null;
+  out.challengeStartedAt = isNum(g.challengeStartedAt) ? g.challengeStartedAt : 0;
+  out.challengeTarget = isNum(g.challengeTarget) ? Math.max(0, g.challengeTarget) : 0;
   out.feed = Array.isArray(g.feed) ? g.feed.filter(validFeed).slice(0, 30) : [];
   out.pending = Array.isArray(g.pending) ? g.pending.filter(validCard).slice(0, 50) : [];
   out.current = validCard(g.current) ? g.current : null;
@@ -223,7 +235,8 @@ export function normalizeGame(raw: unknown, now: number): GameState {
 function normalizeSettings(raw: unknown): Settings {
   const d = defaultSettings();
   if (!isObj(raw)) return d;
-  for (const k of ['sound', 'haptics', 'reduceMotion', 'tapReveal'] as const) if (typeof raw[k] === 'boolean') d[k] = raw[k] as boolean;
+  for (const k of ['sound', 'haptics', 'reduceMotion', 'tapReveal', 'notify'] as const) if (typeof raw[k] === 'boolean') d[k] = raw[k] as boolean;
+  if (raw.breakReminder === 0 || raw.breakReminder === 30 || raw.breakReminder === 60) d.breakReminder = raw.breakReminder;
   if (raw.numberFormat === 'cn' || raw.numberFormat === 'en' || raw.numberFormat === 'sci') d.numberFormat = raw.numberFormat;
   if (raw.buyMode === 1 || raw.buyMode === 10 || raw.buyMode === 'max') d.buyMode = raw.buyMode;
   return d;

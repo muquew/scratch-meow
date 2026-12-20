@@ -38,7 +38,7 @@ for (let sec = 0; sec < minutes * 60; sec++) {
     });
     for (const u of UPGRADES) {
       if (s.upgrades[u.id] >= upgradeMax(s, u.id)) continue;
-      const c = upgradeCost(u.id, s.upgrades[u.id]) * 1.5;
+      const c = upgradeCost(u.id, s.upgrades[u.id], s) * 1.5;
       if (c < bestCost) { bestCost = c; best = () => buyUpgrade(s, u.id); }
     }
     if (!best || bestCost > s.coins - price(1) * 2) break;

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSPrope
 import { TIERS } from '../../game/config';
 import { brushFraction, canEverUnlock, hasTalent, price, prizeMult, probsFor, revealThreshold, tierDef, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
-import { dailyAvailable, freeCardAvailable } from '../../game/logic';
+import { challengeDef, challengeProgress, dailyAvailable, freeCardAvailable } from '../../game/logic';
+import { challengeGoalText } from './UpgradesScreen';
 import { useStore } from '../../game/store';
 import { foilPainter } from '../../engine/foil';
 import { CardHead, GameCard } from '../components/GameCard';
@@ -90,6 +91,38 @@ function CardBack({ tier }: { tier: number }) {
   );
 }
 
+/** While a challenge runs: its rule, goal and progress, and a way out. */
+function ChallengeBanner() {
+  const fmt = useFmt();
+  const game = useStore((s) => s.game);
+  const abandon = useStore((s) => s.abandonChallenge);
+  const now = useGameNow();
+  if (!game.challenge) return null;
+  const c = challengeDef(game.challenge);
+  const pct = Math.round(challengeProgress(game) * 100);
+  const left = c.goal.kind === 'fu' ? Math.max(0, c.goal.minutes * 60_000 - (now - game.challengeStartedAt)) : null;
+  return (
+    <div className="panel challenge-banner" data-testid="challenge-banner">
+      <div className="row">
+        <span className="ic">{c.icon}</span>
+        <div className="grow">
+          <b>挑战中：{c.name}</b>
+          <div className="muted">
+            {left === null ? `${c.rule} · ` : ''}目标：{challengeGoalText(c, game, fmt)}
+            {left !== null && ` · 还剩 ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`}
+          </div>
+        </div>
+        <button className="btn small" onClick={abandon} data-testid="abandon-challenge">
+          放弃
+        </button>
+      </div>
+      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="挑战进度">
+        <i style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function ScratchScreen() {
   const fmt = useFmt();
   const game = useStore((s) => s.game);
@@ -173,6 +206,7 @@ export function ScratchScreen() {
 
   return (
     <>
+      {game.challenge && <ChallengeBanner />}
       <TierStrip />
       <div className="stage" ref={stageRef}>
         {card ? (
