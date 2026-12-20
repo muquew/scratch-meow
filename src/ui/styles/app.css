@@ -594,3 +594,4 @@ textarea.input { min-height: 84px; resize: vertical; }
 /* no smooth scrolling when motion is reduced (system setting or the in-game switch) */
 .reduce-motion .screen { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) { .screen { scroll-behavior: auto; } }
+.poster { display: block; width: 100%; max-width: 320px; margin: 0 auto; border-radius: 14px; border: 3px solid var(--line); box-shadow: var(--shadow); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }

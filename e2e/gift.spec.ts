@@ -73,3 +73,34 @@ test('pasting a share message opens the card', async ({ page }) => {
   await page.getByRole('button', { name: '打开', exact: true }).click();
   await expect(page.getByTestId('receiver')).toBeVisible();
 });
+
+test('share poster: a 750×1200 image whose QR code opens the same card', async ({ page }) => {
+  await boot(page);
+  await dismissTutorial(page);
+  await page.getByTestId('tab-gift').click();
+  await page.getByTestId('tpl-birthday').click();
+  await page.locator('#g-to').fill('小雨');
+  await page.locator('#g-from').fill('阿杰');
+  await page.getByTestId('gift-create').click();
+  const link = (await page.getByTestId('share-link').textContent())!.trim();
+  await page.getByTestId('poster-make').click();
+  const poster = page.getByTestId('poster');
+  await expect(poster).toBeVisible();
+  const size = await poster.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
+  expect(size).toEqual([750, 1200]);
+  // decode the QR code inside the picture: it must be exactly the share link
+  await page.addScriptTag({ path: 'node_modules/jsqr/dist/jsQR.js' });
+  const decoded = await poster.evaluate((img: HTMLImageElement) => {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height);
+    const r = (window as unknown as { jsQR: (a: Uint8ClampedArray, w: number, h: number) => { data: string } | null }).jsQR(d.data, c.width, c.height);
+    return r?.data ?? null;
+  });
+  expect(decoded).toBe(link);
+  // the answer is never printed on the poster in plain sight: the card part is covered foil
+  await expect(page.getByTestId('poster-panel')).toContainText('长按图片');
+});

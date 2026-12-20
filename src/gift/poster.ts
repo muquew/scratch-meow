@@ -1,0 +1,116 @@
+/**
+ * Share poster: a picture of the gift card's foil cover with a big QR code. In WeChat a link
+ * pasted into a chat is often folded or blocked, while a picture is always delivered, and a long
+ * press on an <img> saves it — so the poster is the reliable way to send a card there.
+ */
+import { foilPainter } from '../engine/foil';
+import type { GiftPayload } from './codec';
+import { themeById } from './templates';
+
+const W = 750;
+const H = 1200;
+
+/** The two end colours of a theme's CSS gradient. */
+function gradientColors(css: string): [string, string] {
+  const hex = css.match(/#[0-9a-fA-F]{6}/g) ?? [];
+  return [hex[0] ?? '#FF7A59', hex[hex.length - 1] ?? hex[0] ?? '#FF7A59'];
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Text shrunk to fit a width (single line). */
+function fitText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, size: number, weight = 900) {
+  let s = size;
+  do {
+    ctx.font = `${weight} ${s}px "PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",sans-serif`;
+    if (ctx.measureText(text).width <= maxW || s <= 18) break;
+    s -= 2;
+  } while (s > 18);
+  ctx.fillText(text, x, y);
+}
+
+/**
+ * Draw the poster; returns a PNG data URL. `qrText` is what the QR code opens (the card's link).
+ * Nothing on the poster gives the hidden content away: only the cover is shown.
+ */
+export async function makePoster(p: GiftPayload, qrText: string): Promise<string> {
+  const theme = themeById(p.th);
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas unavailable');
+
+  // background
+  const [c0, c1] = gradientColors(theme.bg);
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, c0);
+  bg.addColorStop(1, c1);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // headline
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(0,0,0,0.18)';
+  ctx.shadowOffsetY = 3;
+  fitText(ctx, p.fr ? `${p.fr} 送你一张刮刮卡` : '送你一张刮刮卡', W / 2, 108, W - 100, 54);
+  ctx.shadowColor = 'transparent';
+  if (p.to) fitText(ctx, `给 ${p.to}`, W / 2, 168, W - 120, 34, 800);
+
+  // the card with its foil cover
+  const cx = 70;
+  const cy = 200;
+  const cw = W - 140;
+  const ch = 520;
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  roundRect(ctx, cx, cy + 10, cw, ch, 36);
+  ctx.fill();
+  ctx.fillStyle = theme.paper;
+  roundRect(ctx, cx, cy, cw, ch, 36);
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#2b1a14';
+  ctx.stroke();
+  const foil = document.createElement('canvas');
+  const fw = cw - 60;
+  const fh = ch - 60;
+  foil.width = fw;
+  foil.height = fh;
+  const fctx = foil.getContext('2d');
+  if (fctx) {
+    const kind = p.th === 'gold' ? 'gold' : p.th === 'violet' || p.th === 'night' ? 'holo' : 'silver';
+    foilPainter({ kind, label: p.c, sub: '刮开有惊喜', seed: 7 })(fctx, fw, fh);
+    ctx.save();
+    roundRect(ctx, cx + 30, cy + 30, fw, fh, 22);
+    ctx.clip();
+    ctx.drawImage(foil, cx + 30, cy + 30);
+    ctx.restore();
+  }
+
+  // QR code
+  const QRCode = (await import('qrcode')).default;
+  const qr = document.createElement('canvas');
+  await QRCode.toCanvas(qr, qrText, { margin: 1, width: 260, errorCorrectionLevel: 'M' });
+  const qx = W / 2 - 150;
+  const qy = 765;
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, qx, qy, 300, 300, 24);
+  ctx.fill();
+  ctx.drawImage(qr, qx + 20, qy + 20, 260, 260);
+
+  ctx.fillStyle = '#ffffff';
+  fitText(ctx, '长按识别二维码，用手指刮开', W / 2, qy + 352, W - 80, 32, 800);
+  ctx.globalAlpha = 0.85;
+  fitText(ctx, '刮刮喵 · 卡片内容只存在链接里', W / 2, H - 22, W - 80, 22, 700);
+  ctx.globalAlpha = 1;
+  return canvas.toDataURL('image/png');
+}

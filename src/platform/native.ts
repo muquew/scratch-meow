@@ -128,7 +128,7 @@ export async function readClipboard(): Promise<string> {
   }
 }
 
-export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
+export type ShareOutcome = 'shared' | 'copied' | 'saved' | 'cancelled' | 'failed';
 
 /** System share sheet when available, otherwise copy to clipboard. */
 export async function shareText(opts: { title: string; text: string; url?: string }): Promise<ShareOutcome> {
@@ -146,6 +146,38 @@ export async function shareText(opts: { title: string; text: string; url?: strin
     if (e instanceof Error && /abort|cancel/i.test(e.name + e.message)) return 'cancelled';
   }
   return (await copyText(full)) ? 'copied' : 'failed';
+}
+
+/** Share (or save) a picture. Apps: the system share sheet with the image file. Browsers: the share
+ *  sheet with a file where supported, otherwise a download. Inside WeChat neither works — there the
+ *  page shows the picture so a long press can save it. */
+export async function shareImage(dataUrl: string, fileName: string, title: string): Promise<ShareOutcome> {
+  try {
+    const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    if (isNative) {
+      const { Filesystem, Directory } = await import('@capacitor/filesystem');
+      const { uri } = await Filesystem.writeFile({ path: fileName, data: base64, directory: Directory.Cache });
+      await Share.share({ title, files: [uri], dialogTitle: title });
+      return 'shared';
+    }
+    // decode synchronously: Safari only lets navigator.share run while the tap's activation is fresh
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], fileName, { type: 'image/png' });
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+      await navigator.share({ title, files: [file] });
+      return 'shared';
+    }
+    const a = document.createElement('a');
+    a.download = fileName;
+    a.href = dataUrl;
+    a.click();
+    return 'saved';
+  } catch (e) {
+    if (e instanceof Error && /abort|cancel/i.test(e.name + e.message)) return 'cancelled';
+    return 'failed';
+  }
 }
 
 /* ---------------- app lifecycle & deep links ---------------- */

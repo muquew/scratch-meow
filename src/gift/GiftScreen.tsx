@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import { useStore } from '../game/store';
 import { Icon } from '../ui/components/Icon';
-import { copyText, isNative, readClipboard, shareText, APP_SCHEME } from '../platform/native';
+import { copyText, isNative, readClipboard, shareImage, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
 import { decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, type GiftPayload, type GiftRecord } from './codec';
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, templateById, type GiftTemplateId } from './templates';
@@ -229,9 +228,37 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
   const canDownload = !isNative && !isFramed();
 
   useEffect(() => {
-    // drawn large so the saved PNG stays sharp; CSS shows it at 200px
-    if (qrRef.current) void QRCode.toCanvas(qrRef.current, info.qrText, { margin: 2, width: 600, errorCorrectionLevel: 'L' }).catch(() => {});
+    // drawn large so the saved PNG stays sharp; CSS shows it at 200px (the QR library loads on demand)
+    let alive = true;
+    void import('qrcode')
+      .then(({ default: QRCode }) => (alive && qrRef.current ? QRCode.toCanvas(qrRef.current, info.qrText, { margin: 2, width: 600, errorCorrectionLevel: 'L' }) : undefined))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [info.qrText]);
+
+  // 分享图: the cover and a QR code in one picture — in WeChat a picture always gets through
+  const [poster, setPoster] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+  const inWeChat = typeof navigator !== 'undefined' && /MicroMessenger/i.test(navigator.userAgent);
+  const makeImage = async () => {
+    setMaking(true);
+    try {
+      const { makePoster } = await import('./poster');
+      setPoster(await makePoster(record.payload, info.qrText));
+    } catch {
+      toast({ icon: '⚠️', title: '分享图生成失败', body: '可以先用链接或二维码发送', tone: 'info' });
+    } finally {
+      setMaking(false);
+    }
+  };
+  const savePoster = async () => {
+    if (!poster) return;
+    const r = await shareImage(poster, '刮刮卡.png', '送你一张刮刮卡');
+    if (r === 'saved') toast({ icon: '🖼️', title: '图片已保存', tone: 'good' });
+    if (r === 'failed') toast({ icon: '⚠️', title: '保存失败，请长按图片保存', tone: 'info' });
+  };
 
   const share = async () => {
     const r = await shareText({ title: '送你一张刮刮卡', text: info.text, url: info.url ?? undefined });
@@ -290,6 +317,25 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
           </button>
         </div>
         <p className="muted" style={{ margin: 0 }}>卡片内容全部写在链接里，不经过任何服务器。懂技术的人可以从链接解出内容，别放真正的秘密。</p>
+      </div>
+      <div className="panel share-box" data-testid="poster-panel">
+        <h2 style={{ margin: 0 }}>发微信更稳：分享图</h2>
+        <p className="muted" style={{ margin: 0 }}>链接在微信里有时会被折叠。生成一张带二维码的图片发过去，对方长按识别就能刮。</p>
+        {poster ? (
+          <>
+            <img className="poster" src={poster} alt="分享图：刮刮卡封面和二维码" data-testid="poster" />
+            <p style={{ margin: 0, fontWeight: 800, textAlign: 'center' }}>长按图片，保存或直接发给朋友</p>
+            {!inWeChat && (
+              <button className="btn big block" onClick={savePoster} data-testid="poster-save">
+                <Icon name="download" /> {isNative ? '分享图片' : '保存图片'}
+              </button>
+            )}
+          </>
+        ) : (
+          <button className="btn big block" onClick={makeImage} disabled={making} data-testid="poster-make">
+            <Icon name="share" /> {making ? '正在生成…' : '生成分享图'}
+          </button>
+        )}
       </div>
     </>
   );
