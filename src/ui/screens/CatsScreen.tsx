@@ -93,8 +93,12 @@ export function CatsScreen() {
   // arriving from the locked card in the 刮卡 strip: bring the card to unlock into view
   useEffect(() => {
     if (jump !== 'unlock') return;
-    clearJump();
-    document.querySelector<HTMLElement>('[data-testid=screen-cats] .counter.locked')?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+    // after the app has put the new tab at the top (its effect runs after this one): next frame
+    const id = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[data-testid=screen-cats] .counter.locked')?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+      clearJump();
+    });
+    return () => cancelAnimationFrame(id);
   }, [jump, clearJump]);
   const income = totalIncome(game, now);
   const frenzy = game.frenzyUntil > now;
@@ -189,7 +193,7 @@ export function CatsScreen() {
             affordable={!noCats && game.coins >= cost}
             income={tierIncome(game, t, now, false)}
             cps={tierCardsPerSec(game, t, now, false)}
-            perCat={catSpeedBase(t) * catSpeedMult(game, now)}
+            perCat={catSpeedBase(t) * catSpeedMult(game, now, false)}
             onBuy={buyCats}
           />
         );

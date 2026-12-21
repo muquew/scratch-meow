@@ -3,9 +3,10 @@ import { useStore } from '../game/store';
 import { Icon } from '../ui/components/Icon';
 import { copyText, isNative, readClipboard, shareImage, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
-import { decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, type GiftPayload, type GiftRecord } from './codec';
+import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, tidyLines, type GiftPayload, type GiftRecord } from './codec';
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, PICK_BOXES, templateById, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
+import { setInnerBack } from '../ui/nav';
 
 function fromTemplate(id: GiftTemplateId): GiftPayload {
   const t = templateById(id);
@@ -98,6 +99,16 @@ function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPaylo
   return { ...p, h: p.h || '（写点什么）', o: p.o && p.o.length >= 2 ? p.o : ['选项一', '选项二'] };
 }
 
+/**
+ * A field's text after a keystroke: held to its limit as a person counts characters (an emoji is one,
+ * and is never cut in half), and a message to a few lines. While an input method is still composing
+ * (pinyin and the like) the text is left alone until the characters are chosen.
+ */
+function fit(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>, limit: number, lines = false): string {
+  const v = lines ? tidyLines(e.target.value) : e.target.value;
+  return (e.nativeEvent as InputEvent).isComposing ? v : clipText(v, limit);
+}
+
 function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r: GiftRecord): void; onCancel(): void }) {
   const [p, setP] = useState<GiftPayload>(initial);
   const [round, setRound] = useState(0);
@@ -120,7 +131,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
   const optionsFull = (p.o?.length ?? 0) >= LIMITS.options;
 
   const addOption = () => {
-    const v = [...newOpt.trim()].slice(0, LIMITS.option).join('');
+    const v = clipText(newOpt.trim(), LIMITS.option);
     if (!v || optionsFull) return;
     if (p.o?.includes(v)) {
       setNewOpt('');
@@ -137,7 +148,8 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       return;
     }
     // a prefilled prompt like "口令：" alone isn't a message yet: prompt words and punctuation don't count
-    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/红包|口令|密码|[\s\p{P}\p{S}]/gu, '') === '') {
+    // a red packet needs the code itself, not just the words around it ("支付宝口令：")
+    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/支付宝|微信|淘宝|吱|QQ|红包|口令|密码|领取|复制|打开|[\s\p{P}\p{S}]/giu, '') === '') {
       setError(tpl.messageRequired);
       return;
     }
@@ -175,13 +187,13 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <label htmlFor="g-to">
             送给 <small>{LIMITS.name} 字内，可不填</small>
           </label>
-          <input id="g-to" className="input" value={p.to ?? ''} maxLength={LIMITS.name} placeholder="TA 的名字" onChange={(e) => set({ to: e.target.value })} />
+          <input id="g-to" className="input" value={p.to ?? ''} placeholder="TA 的名字" onChange={(e) => set({ to: fit(e, LIMITS.name) })} />
         </div>
         <div className="field">
           <label htmlFor="g-cover">
             涂层上的字 <small>刮开前就能看到</small>
           </label>
-          <input id="g-cover" className="input" value={p.c} maxLength={LIMITS.cover} onChange={(e) => set({ c: e.target.value })} />
+          <input id="g-cover" className="input" value={p.c} onChange={(e) => set({ c: fit(e, LIMITS.cover) })} />
         </div>
         {tpl.mode === 'pick' ? (
           <>
@@ -194,11 +206,10 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
                   id={`g-o${i}`}
                   className="input"
                   value={p.o?.[i] ?? ''}
-                  maxLength={LIMITS.option}
                   placeholder={['奶茶一杯', '按摩十分钟', '家务我包一天'][i]}
                   onChange={(e) => {
                     const o = Array.from({ length: PICK_BOXES }, (_, j) => p.o?.[j] ?? '');
-                    o[i] = e.target.value;
+                    o[i] = fit(e, LIMITS.option);
                     set({ o });
                   }}
                 />
@@ -208,7 +219,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <label htmlFor="g-m">
                 刮开后显示的话 <small>{LIMITS.message} 字内，可不填</small>
               </label>
-              <textarea id="g-m" className="input" value={p.m ?? ''} maxLength={LIMITS.message} placeholder={tpl.messageHint} onChange={(e) => set({ m: e.target.value })} />
+              <textarea id="g-m" className="input" value={p.m ?? ''} placeholder={tpl.messageHint} onChange={(e) => set({ m: fit(e, LIMITS.message, true) })} />
             </div>
           </>
         ) : tpl.mode === 'fixed' ? (
@@ -217,7 +228,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <label htmlFor="g-h">
                 刮开后的大字 <small>必填</small>
               </label>
-              <input id="g-h" className="input" value={p.h ?? ''} maxLength={LIMITS.headline} placeholder={tpl.headlineHint} onChange={(e) => set({ h: e.target.value })} />
+              <input id="g-h" className="input" value={p.h ?? ''} placeholder={tpl.headlineHint} onChange={(e) => set({ h: fit(e, LIMITS.headline) })} />
               {p.t === 'gender' && (
                 <div className="chips" style={{ marginTop: 6 }}>
                   <button className="chip" aria-pressed={p.h === '是个男孩！'} onClick={() => set(genderPick(p, 'boy'))}>
@@ -233,7 +244,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <label htmlFor="g-m">
                 补充的话 <small>{LIMITS.message} 字内</small>
               </label>
-              <textarea id="g-m" className="input" value={p.m ?? ''} maxLength={LIMITS.message} placeholder={tpl.messageHint} onChange={(e) => set({ m: e.target.value })} />
+              <textarea id="g-m" className="input" value={p.m ?? ''} placeholder={tpl.messageHint} onChange={(e) => set({ m: fit(e, LIMITS.message, true) })} />
             </div>
           </>
         ) : (
@@ -256,10 +267,9 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
                 id="g-opt"
                 className="input"
                 value={newOpt}
-                maxLength={LIMITS.option}
                 disabled={optionsFull}
                 placeholder={optionsFull ? `最多 ${LIMITS.options} 个选项` : '添加一个选项'}
-                onChange={(e) => setNewOpt(e.target.value)}
+                onChange={(e) => setNewOpt(fit(e, LIMITS.option))}
                 onKeyDown={(e) => e.key === 'Enter' && addOption()}
               />
               <button className="btn" onClick={addOption} aria-label="添加选项" disabled={optionsFull}>
@@ -290,7 +300,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <label htmlFor="g-from">
             署名 <small>可不填</small>
           </label>
-          <input id="g-from" className="input" value={p.fr ?? ''} maxLength={LIMITS.name} placeholder="你的名字" onChange={(e) => set({ fr: e.target.value })} />
+          <input id="g-from" className="input" value={p.fr ?? ''} placeholder="你的名字" onChange={(e) => set({ fr: fit(e, LIMITS.name) })} />
         </div>
       </div>
       {error && (
@@ -340,7 +350,8 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
   };
   const savePoster = async () => {
     if (!poster) return;
-    const r = await shareImage(poster, '刮刮卡.png', '送你一张刮刮卡');
+    // plain file names: some browsers turn a Chinese one into "download" with no .png
+    const r = await shareImage(poster, 'guaguamiao-card.png', '送你一张刮刮卡');
     if (r === 'saved') toast({ icon: '🖼️', title: '图片已保存', tone: 'good' });
     if (r === 'failed') toast({ icon: '⚠️', title: '保存失败，请长按图片保存', tone: 'info' });
   };
@@ -358,7 +369,7 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
     const c = qrRef.current;
     if (!c) return;
     const a = document.createElement('a');
-    a.download = '刮刮卡二维码.png';
+    a.download = 'guaguamiao-qr.png';
     a.href = c.toDataURL('image/png');
     a.click();
   };
@@ -435,8 +446,8 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
 
 export function GiftScreen({ retap = 0 }: { retap?: number }) {
   const [view, setView] = useState<{ kind: 'home' } | { kind: 'edit'; p: GiftPayload } | { kind: 'share'; r: GiftRecord }>(() => {
+    // (kept until the player moves on from that share panel: back, forward and back again still return to it)
     const back = returnToShare && useStore.getState().gifts.made.find((g) => g.code === returnToShare);
-    returnToShare = null;
     if (back) return { kind: 'share', r: back };
     const draft = loadDraft();
     return draft ? { kind: 'edit', p: draft } : { kind: 'home' };
@@ -447,6 +458,18 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
     setSeenRetap(retap);
     if (view.kind !== 'home') setView({ kind: 'home' });
   }
+  useEffect(() => {
+    if (view.kind !== 'share') returnToShare = null;
+  }, [view.kind]);
+  // the back button (browser or phone) steps from the editor or a share panel back to the template list
+  useEffect(() => {
+    setInnerBack(() => {
+      if (view.kind === 'home') return false;
+      setView({ kind: 'home' });
+      return true;
+    });
+    return () => setInnerBack(null);
+  }, [view.kind]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   useEffect(() => {
     if (!confirmDelete) return;

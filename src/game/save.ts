@@ -19,7 +19,7 @@ import {
   type Layout,
 } from './layouts';
 import type { NumberFormat } from './format';
-import { sanitizePayload, type GiftRecord } from '../gift/codec';
+import { sanitizePayload, seedFromCode, type GiftRecord } from '../gift/codec';
 
 export interface Settings {
   sound: boolean;
@@ -50,7 +50,13 @@ export const defaultSettings = (): Settings => ({
 export interface GiftBook {
   made: GiftRecord[];
   received: GiftRecord[];
+  /** every card this device ever made (its link's seed): one that dropped off the list or was deleted
+   *  is still recognised as the player's own when its link is opened here */
+  mine: string[];
 }
+
+/** How many of the player's own cards are remembered (the list itself keeps 50). */
+export const MINE_KEPT = 500;
 
 export interface SaveFile {
   v: number;
@@ -256,7 +262,12 @@ export function normalizeSave(raw: unknown, now: number): SaveFile {
     savedAt: isNum(r.savedAt) ? r.savedAt : now,
     game: normalizeGame(r.game, now),
     settings: normalizeSettings(r.settings),
-    gifts: { made: cleanGifts(gifts.made), received: cleanGifts(gifts.received) },
+    gifts: (() => {
+      const made = cleanGifts(gifts.made);
+      const listed = Array.isArray(gifts.mine) ? gifts.mine.filter((x): x is string => typeof x === 'string' && /^\d{1,10}$/.test(x)) : [];
+      const mine = [...new Set([...made.map((g) => String(seedFromCode(g.code))), ...listed])].slice(0, MINE_KEPT);
+      return { made, received: cleanGifts(gifts.received), mine };
+    })(),
   };
 }
 

@@ -7,8 +7,8 @@ import { formatNumber } from './format';
 import * as L from './logic';
 import { defaultRng } from './rng';
 import { initialState, type GameState } from './state';
-import { defaultSettings, type GiftBook, type SaveFile, type Settings } from './save';
-import type { GiftRecord } from '../gift/codec';
+import { defaultSettings, MINE_KEPT, type GiftBook, type SaveFile, type Settings } from './save';
+import { seedFromCode, type GiftRecord } from '../gift/codec';
 
 export type Tab = 'scratch' | 'cats' | 'upgrades' | 'gift' | 'me';
 
@@ -76,6 +76,8 @@ export interface SessionInfo {
 
 /** A pause this long counts as a break. */
 const BREAK_GAP_MS = 5 * 60_000;
+/** The break note waits this long after a card opens (the result, and a big-win dialog, come first). */
+const CALM_AFTER_REVEAL_MS = 4000;
 
 /** The game's tutorial waits while the player is busy making a gift card (a new player who came in
  *  through a friend's card); every other dialog may show there. */
@@ -119,7 +121,8 @@ export interface Store {
   tick(now: number): void;
   applyOffline(now: number): void;
   setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
-  toast(t: Omit<Toast, 'id'>): void;
+  /** `stillValid`: asked again when the news' turn comes (a tip about something already done is dropped) */
+  toast(t: Omit<Toast, 'id'>, stillValid?: () => boolean): void;
   dismissToast(id: number): void;
   openModal(m: Modal): void;
   closeModal(): void;
@@ -137,10 +140,11 @@ export interface Store {
 }
 
 let toastSeq = 0;
-const toastQueue: Toast[] = [];
+const toastQueue: { t: Toast; valid?: () => boolean }[] = [];
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
-/** How long one piece of news stays up. */
+/** How long one piece of news stays up (shorter while more news is waiting). */
 const TOAST_MS = 2600;
+const TOAST_BUSY_MS = 1700;
 let lastTick = 0;
 let lastInputAt = Date.now();
 /** Called on any touch/key: lets an untouched, open app count as a break. */
@@ -239,6 +243,11 @@ const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id
 ];
 
 /** A fresh start (转运, a challenge, an imported or cleared save): news about the old run is dropped. */
+/** Shows one piece of news and starts its timer. */
+let showToast: (t: Toast) => void = () => {};
+/** Shows the next waiting news that still holds, if nothing is up and no gift card is open. */
+let showNextToast: () => void = () => {};
+
 function clearNews(set: (fn: (s: Store) => void) => void) {
   for (const t of toastTimers.values()) clearTimeout(t);
   toastTimers.clear();
@@ -271,6 +280,21 @@ export const useStore = create<Store>()(
   immer((set, get) => {
     const fmt = (n: number) => formatNumber(n, get().settings.numberFormat);
     const push = (t: Omit<Toast, 'id'>) => get().toast(t);
+    showToast = (item) => {
+      set((s) => {
+        s.ui.toasts.push(item);
+      });
+      toastTimers.set(item.id, setTimeout(() => get().dismissToast(item.id), toastQueue.length ? TOAST_BUSY_MS : TOAST_MS));
+    };
+    showNextToast = () => {
+      if (get().ui.toasts.length || get().ui.holdModals) return;
+      while (toastQueue.length) {
+        const next = toastQueue.shift()!;
+        if (next.valid && !next.valid()) continue;
+        showToast(next.t);
+        return;
+      }
+    };
     /** Run a logic action on an immer draft. Results are copied out while the draft is still
      *  alive, since drafts are revoked once `set` returns. */
     const mutate = <T>(fn: (g: GameState) => T): T => {
@@ -285,7 +309,7 @@ export const useStore = create<Store>()(
     return {
       game: initialState(Date.now()),
       settings: defaultSettings(),
-      gifts: { made: [], received: [] },
+      gifts: { made: [], received: [], mine: [] },
       ui: {
         tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false,
         session: { start: 0, handCards: 0, earned: 0, lastBreak: 0 }, retap: 0, now: Date.now(), upgradesSeg: 'upg', jump: null, saveFailed: false,
@@ -382,10 +406,11 @@ export const useStore = create<Store>()(
         if (summary.level >= 5 || summary.kind === 'golden' || summary.kind === 'daily') {
           // let the card's own reveal animation play first — unless the player has already moved on to
           // the next card by then: a dialog must never land on a card that is being scratched
+          // (another dialog already up: it waits its turn behind that one, it is not lost)
           setTimeout(() => {
             const g = get().game;
             const movedOn = !!g.current && g.current.uid !== summary.uid && !g.current.revealed;
-            if (!get().ui.modal && !movedOn) get().openModal({ kind: 'bigwin', summary });
+            if (!movedOn) get().openModal({ kind: 'bigwin', summary });
           }, 900);
         }
         return summary;
@@ -408,9 +433,20 @@ export const useStore = create<Store>()(
       },
 
       setManualTier(tier) {
+        const g0 = get().game;
+        // picking another card type puts a finished card away (its result has been seen): the picked
+        // type's card is shown, ready to buy. A card still being scratched stays where it is.
+        const putAway = !!g0.current?.revealed && g0.current.tier !== tier && !!g0.tiers[tier - 1]?.unlocked;
         mutate((g) => {
-          if (g.tiers[tier - 1]?.unlocked) g.manualTier = tier;
+          if (!g.tiers[tier - 1]?.unlocked) return;
+          g.manualTier = tier;
+          if (putAway) g.current = null;
         });
+        if (putAway) {
+          set((s) => {
+            s.ui.lastReveal = null;
+          });
+        }
       },
 
       buyCats(tier, count) {
@@ -532,7 +568,7 @@ export const useStore = create<Store>()(
             if (!g.hints.firstReveal || (g.current && !g.current.revealed)) break;
             if (!g.hints[n.key] && n.when(g)) {
               get().markHint(n.key);
-              push(n.toast);
+              get().toast(n.toast, () => n.when(get().game));
               break; // one at a time
             }
           }
@@ -541,10 +577,12 @@ export const useStore = create<Store>()(
             get().markHint('ending');
             get().openModal({ kind: 'ending' });
           }
-          // an optional, gentle note after long continuous play (never while a card is being scratched)
+          // an optional, gentle note after long continuous play — at a calm moment: never while a card is
+          // being scratched, nor right after one opens (its result and any big-win dialog come first)
           const every = get().settings.breakReminder;
           const ui = get().ui;
-          if (every > 0 && !ui.modal && now - ui.session.lastBreak >= every * 60_000 && !(g.current && !g.current.revealed)) {
+          const calm = !(g.current && !g.current.revealed) && now - g.lastRevealAt > CALM_AFTER_REVEAL_MS;
+          if (every > 0 && !ui.modal && ui.queue.length === 0 && calm && now - ui.session.lastBreak >= every * 60_000) {
             set((s) => {
               s.ui.session.lastBreak = now;
             });
@@ -571,19 +609,16 @@ export const useStore = create<Store>()(
         });
       },
 
-      toast(t) {
+      toast(t, stillValid) {
         const item = { ...t, id: ++toastSeq };
-        // one on screen at a time, over the coin row; the rest wait their turn (a short line, oldest
-        // dropped first) — never stacked down over the red envelope or the card
-        if (get().ui.toasts.length >= 1) {
-          toastQueue.push(item);
+        // one at a time, beside the coin count; the rest wait their turn (a short line, oldest dropped
+        // first). While a gift card is open nothing is shown, so news waits until the player is back.
+        if (get().ui.toasts.length >= 1 || get().ui.holdModals) {
+          toastQueue.push({ t: item, valid: stillValid });
           if (toastQueue.length > 6) toastQueue.shift();
           return;
         }
-        set((s) => {
-          s.ui.toasts.push(item);
-        });
-        toastTimers.set(item.id, setTimeout(() => get().dismissToast(item.id), TOAST_MS));
+        showToast(item);
       },
 
       dismissToast(id) {
@@ -592,13 +627,7 @@ export const useStore = create<Store>()(
         set((s) => {
           s.ui.toasts = s.ui.toasts.filter((x) => x.id !== id);
         });
-        const next = toastQueue.shift();
-        if (next) {
-          set((s) => {
-            s.ui.toasts.push(next);
-          });
-          toastTimers.set(next.id, setTimeout(() => get().dismissToast(next.id), TOAST_MS));
-        }
+        showNextToast();
       },
 
       openModal(m) {
@@ -610,6 +639,9 @@ export const useStore = create<Store>()(
       },
 
       closeModal() {
+        // the tutorial, once seen, never comes back by itself (a player who only sends cards never
+        // scratches one, so "has played" can't tell)
+        if (get().ui.modal?.kind === 'tutorial') get().markHint('tutorial');
         set((s) => {
           s.ui.modal = s.ui.holdModals ? null : takeNext(s.ui);
         });
@@ -625,6 +657,8 @@ export const useStore = create<Store>()(
           }
           if (!hold && !s.ui.modal) s.ui.modal = takeNext(s.ui);
         });
+        // news that waited while a gift card was open
+        if (!hold) showNextToast();
       },
 
       setStale() {
@@ -657,6 +691,8 @@ export const useStore = create<Store>()(
         set((s) => {
           // the same card made again is the same link: one entry, moved to the top
           s.gifts.made = [r, ...s.gifts.made.filter((x) => x.code !== r.code)].slice(0, 50);
+          const seed = String(seedFromCode(r.code));
+          s.gifts.mine = [seed, ...s.gifts.mine.filter((x) => x !== seed)].slice(0, MINE_KEPT);
         });
         if (known) return;
         const events = mutate((g) => L.recordGift(g, 'made', Date.now()));
@@ -696,7 +732,7 @@ export const useStore = create<Store>()(
         const now = Date.now();
         set((s) => {
           s.game = initialState(now);
-          s.gifts = { made: [], received: [] };
+          s.gifts = { made: [], received: [], mine: [] };
           s.ui.modal = null;
           s.ui.queue = [];
           s.ui.lastReveal = null;
@@ -705,6 +741,8 @@ export const useStore = create<Store>()(
           s.ui.session = { start: now, handCards: 0, earned: 0, lastBreak: now };
         });
         lastTick = now;
+        // a fresh start, like a first visit
+        get().openModal({ kind: 'tutorial' });
       },
 
       snapshot() {

@@ -7,7 +7,7 @@ import type { RevealSummary } from '../../game/bus';
 import { foilPainter } from '../../engine/foil';
 import { ScratchCard } from './ScratchCard';
 import { CoinIcon } from './Icon';
-import { useFmt } from './Num';
+import { useFmt, useMult } from './Num';
 import { Face, FaceOpen, Legend, TicketFooter } from './Faces';
 
 interface Props {
@@ -129,6 +129,7 @@ function PlainResult({ card }: { card: CardInstance }) {
 
 function ResultBadge({ r }: { r: RevealSummary }) {
   const fmt = useFmt();
+  const mult = useMult();
   if (r.prize <= 0) {
     // a losing card stays a losing card: the cats' cheer income is noted plainly, never as a win
     return (
@@ -140,10 +141,10 @@ function ResultBadge({ r }: { r: RevealSummary }) {
   }
   const parts: string[] = [];
   parts.push(`票面 ${fmt(r.base)}`);
-  if (r.bonus > 1) parts.push(`加成×${r.bonus.toFixed(2)}`);
+  if (r.bonus > 1) parts.push(`加成×${mult(r.bonus)}`);
   if (r.manual > 1) parts.push(`手刮×${r.manual}`);
   if (r.kindMult > 1) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}×${r.kindMult}`);
-  if (r.comboMult > 1) parts.push(`连刮×${r.comboMult.toFixed(2)}`);
+  if (r.comboMult > 1) parts.push(`连刮×${mult(r.comboMult)}`);
   if (r.cheer > 0) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}红利+${fmt(r.cheer)}`);
   return (
     <div className="result" data-testid="result">

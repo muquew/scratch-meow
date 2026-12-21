@@ -102,6 +102,8 @@ export function ScratchCard(props: Props) {
   const [coverless] = useState(props.revealed);
   // canvas unavailable (e.g. out of canvas memory): fall back to a tap-to-reveal veil
   const [noCanvas, setNoCanvas] = useState(false);
+  // the canvas's pixels were dropped for a while: the face stays hidden until the foil is back
+  const [lost, setLost] = useState(false);
 
   useEffect(() => {
     if (coverless || !canvas.current || !wrap.current) return;
@@ -153,6 +155,7 @@ export function ScratchCard(props: Props) {
           hapticStrokeEnd();
           if (memoryKey && !s.isDone) saveStrokes(memoryKey, s.strokes);
         },
+        onContextLost: (l) => setLost(l),
         onComplete: () => {
           sfx.scratchStop();
           hapticStrokeEnd();
@@ -262,7 +265,7 @@ export function ScratchCard(props: Props) {
   return (
     <div
       ref={wrap}
-      className={`scratch-wrap ${props.className ?? ''} ${props.disabled ? 'locked' : ''} ${scratching ? 'is-scratching' : ''}`}
+      className={`scratch-wrap ${props.className ?? ''} ${props.disabled ? 'locked' : ''} ${scratching ? 'is-scratching' : ''} ${lost && !props.revealed ? 'lost' : ''}`}
       onPointerDown={() => sfx.unlock()}
       onClick={tap}
       tabIndex={-1}

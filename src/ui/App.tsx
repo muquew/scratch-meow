@@ -3,13 +3,14 @@ import { useStore } from '../game/store';
 import { GiftReceiver } from '../gift/GiftReceiver';
 import { GiftScreen, setReturnToShare } from '../gift/GiftScreen';
 import { extractGiftCode } from '../gift/codec';
-import { isNative, onBackButton } from '../platform/native';
+import { onBackButton } from '../platform/native';
+import { goBack, initHistory, syncHistory, takeInnerBack } from './nav';
 import { installWay } from '../platform/install';
 import { CatsScreen } from './screens/CatsScreen';
 import { MeScreen } from './screens/MeScreen';
 import { ScratchScreen } from './screens/ScratchScreen';
 import { UpgradesScreen } from './screens/UpgradesScreen';
-import { FxBridge, Hud, Modals, TabBar, Toasts } from './Shell';
+import { FxBridge, Hud, Modals, TabBar } from './Shell';
 
 /** A gift route: its code, or '-' for a route whose code is missing or unreadable (shown as a broken card). */
 function giftCodeFromHash(): string | null {
@@ -18,7 +19,7 @@ function giftCodeFromHash(): string | null {
 
 /** Leave a gift page: step back if the game opened it (no duplicate history entry), else just drop the hash. */
 function leaveGiftRoute() {
-  if ((history.state as { gift?: boolean } | null)?.gift) history.back();
+  if ((history.state as { gift?: boolean } | null)?.gift) goBack();
   else history.replaceState(null, '', location.pathname + location.search);
 }
 
@@ -75,24 +76,11 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
   const stale = useStore((s) => s.ui.stale);
   const modalOpen = useStore((s) => !!s.ui.modal);
 
-  // Browsers: the back button closes an open dialog instead of leaving the game. Each run of dialogs
-  // gets one history entry; closing them with their own buttons takes that entry back out.
+  // Browsers: the back button steps back through the game's own places first (see nav.ts)
+  useEffect(() => initHistory(), []);
   useEffect(() => {
-    if (isNative || !modalOpen) return;
-    history.pushState({ ...((history.state as object | null) ?? {}), dialog: true }, '');
-    const onPop = () => {
-      const st = useStore.getState();
-      if (!st.ui.modal) return;
-      st.closeModal();
-      // the next dialog in line (if any) gets its own entry, so back closes that one too
-      if (useStore.getState().ui.modal) history.pushState({ ...((history.state as object | null) ?? {}), dialog: true }, '');
-    };
-    window.addEventListener('popstate', onPop);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      if ((history.state as { dialog?: boolean } | null)?.dialog) history.back();
-    };
-  }, [modalOpen]);
+    syncHistory();
+  }, [modalOpen, tab, giftCode]);
 
   useEffect(() => {
     onBackButton(() => {
@@ -106,6 +94,8 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
         setGiftCode(null);
         return true;
       }
+      // 送卡: the editor or share panel steps back to the template list first
+      if (st.ui.tab === 'gift' && takeInnerBack()) return true;
       if (st.ui.tab !== 'scratch') {
         st.setTab('scratch');
         return true;
@@ -125,7 +115,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
   return (
     <div className="app" ref={rootRef}>
       {/* while a dialog is up, everything behind it is out of reach (taps, Tab, screen readers) */}
-      <div className="app-body" inert={modalOpen || stale}>
+      <div className="app-body" inert={modalOpen || (stale && !giftCode)}>
         {giftCode ? (
           <GiftReceiver key={giftCode} code={giftCode} onExit={leaveGift} />
         ) : (
@@ -143,10 +133,10 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
           </>
         )}
       </div>
-      {!giftCode && <Toasts />}
       <Modals />
       <FxBridge rootRef={rootRef} />
-      {stale && (
+      {/* a gift card doesn't depend on the game's progress: it stays usable, and the notice waits */}
+      {stale && !giftCode && (
         <div className="modal-back" style={{ zIndex: 95 }}>
           <div className="modal" role="alertdialog" aria-modal="true">
             <div className="hero">🐾</div>

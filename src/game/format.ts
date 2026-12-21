@@ -43,6 +43,14 @@ export function formatNumber(value: number, style: NumberFormat = 'cn'): string 
   return neg ? `-${out}` : out;
 }
 
+/** A multiplier as shown to the player: two decimals while it is small (×2.56, never a rounded ×2.5),
+ *  the usual units once it is big. */
+export function formatMultiplier(x: number, style: NumberFormat = 'cn'): string {
+  if (!(x < 100)) return formatNumber(x, style);
+  const s = (Math.floor(x * 100 + 1e-9) / 100).toFixed(2);
+  return s.replace(/0$/, '').replace(/\.0$/, '');
+}
+
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const h = Math.floor(s / 3600);

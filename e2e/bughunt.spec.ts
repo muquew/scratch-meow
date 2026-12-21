@@ -268,7 +268,7 @@ test('valid JSON that is not a save is kept as a backup, and the player is told'
   expect(await page.evaluate(() => localStorage.getItem('guaguamiao.save.broken'))).toBe('[]');
 });
 
-test('a 三选一 box chosen but not opened still counts as received; leaving to the game forgets the share page', async ({ page }) => {
+test('a 三选一 box chosen but not opened still counts as received', async ({ page }) => {
   await boot(page);
   await dismissTutorial(page);
   const code = encodeGift({ v: 1, t: 'pick3', th: 'sunset', c: '选一个', o: ['奶茶', '按摩', '家务全包'] });

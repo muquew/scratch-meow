@@ -163,6 +163,7 @@ test.describe('saves', () => {
     await page.getByRole('button', { name: '关闭' }).click();
     await store(page, `(s) => s.getState().resetAll()`);
     expect(await store<number>(page, '(s) => s.getState().game.coins')).toBe(50);
+    await dismissTutorial(page); // a fresh start shows the tutorial again
     await page.getByTestId('tab-me').click();
     await page.getByTestId('me-set').click();
     await page.getByText('导入存档码').click();

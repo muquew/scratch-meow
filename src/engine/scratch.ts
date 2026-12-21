@@ -36,11 +36,15 @@ export interface ScratchConfig {
   /** a key zone has just been uncovered enough to count; rect in CSS px, surface space */
   onZoneOpen?(index: number, rect: Zone): void;
   onComplete?(): void;
+  /** the browser dropped the canvas's pixels (low memory) — true — or gave them back — false */
+  onContextLost?(lost: boolean): void;
 }
 
 export type CoverPainter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const MAX_DPR = 2;
+/** Numbers per recorded stroke segment: x0, y0, x1, y1, brush. */
+export const SEG = 5;
 /** A finger must travel this far (CSS px) before it scratches: a tap, or a trembling still finger, erases nothing. */
 const TAP_SLOP = 6;
 /** Safety net only: a surface scratched almost entirely opens even if a zone was mis-measured. */
@@ -57,7 +61,9 @@ export class ScratchSurface {
   private zoneOpen: boolean[] = [];
   /** active pointers; `rubbing` turns true once the pointer has moved beyond TAP_SLOP */
   private pointers = new Map<number, { x: number; y: number; t: number; rubbing: boolean }>();
-  private segments: number[] = []; // normalised x0,y0,x1,y1 quads, replayed on resize
+  /** every stroke so far, replayed on resize: x0,y0,x1,y1 (0..1 of the surface) and the brush radius
+   *  it was made with (0..1 of the width) — an upgrade bought mid-card widens only later strokes */
+  private segments: number[] = [];
   private started = false;
   private done = false;
   private rect: DOMRect | null = null;
@@ -91,7 +97,22 @@ export class ScratchSurface {
     t.addEventListener('pointercancel', this.onUp);
     t.addEventListener('lostpointercapture', this.onUp);
     canvas.addEventListener('contextmenu', this.prevent);
+    canvas.addEventListener('contextlost', this.onLost);
+    canvas.addEventListener('contextrestored', this.onRestored);
   }
+
+  /* A phone short of memory may drop a canvas's pixels: the foil would vanish without the card
+     having been scratched. The owner hides the face meanwhile; the foil is repainted (with the
+     strokes made so far) when the canvas comes back. */
+  private onLost = (e: Event) => {
+    e.preventDefault(); // ask for the canvas back
+    this.cfg.onContextLost?.(true);
+  };
+
+  private onRestored = () => {
+    this.redraw();
+    this.cfg.onContextLost?.(false);
+  };
 
   get progress(): number {
     const c = this.cov;
@@ -103,7 +124,7 @@ export class ScratchSurface {
     return this.done;
   }
 
-  /** Every stroke so far (normalised x0,y0,x1,y1 quads), for keeping a half-scratched card. */
+  /** Every stroke so far (see `segments`: five numbers each), for keeping a half-scratched card. */
   get strokes(): readonly number[] {
     return this.segments;
   }
@@ -111,7 +132,7 @@ export class ScratchSurface {
   /** Put back strokes kept from before (see `strokes`): the foil, the judgement and the zones that
    *  were open come back as they were, before the first paint. */
   restore(segments: readonly number[]) {
-    if (this.done || !segments.length || segments.length % 4 !== 0) return;
+    if (this.done || !segments.length || segments.length % SEG !== 0) return;
     this.segments = segments.slice();
     this.started = true;
     if (this.w && this.h) this.redraw();
@@ -150,8 +171,8 @@ export class ScratchSurface {
     this.paint(ctx, this.w, this.h);
     this.cov = new CoverageGrid(this.w, this.h);
     const segs = this.segments;
-    for (let i = 0; i < segs.length; i += 4) {
-      this.erase(segs[i] * this.w, segs[i + 1] * this.h, segs[i + 2] * this.w, segs[i + 3] * this.h, false);
+    for (let i = 0; i < segs.length; i += SEG) {
+      this.erase(segs[i] * this.w, segs[i + 1] * this.h, segs[i + 2] * this.w, segs[i + 3] * this.h, false, segs[i + 4] * this.w);
     }
     this.applyZones();
   }
@@ -192,6 +213,8 @@ export class ScratchSurface {
     t.removeEventListener('lostpointercapture', this.onUp);
     t.style.touchAction = '';
     c.removeEventListener('contextmenu', this.prevent);
+    c.removeEventListener('contextlost', this.onLost);
+    c.removeEventListener('contextrestored', this.onRestored);
   }
 
   private prevent = (e: Event) => e.preventDefault();
@@ -284,9 +307,9 @@ export class ScratchSurface {
     }
   };
 
-  private erase(x0: number, y0: number, x1: number, y1: number, record: boolean) {
+  private erase(x0: number, y0: number, x1: number, y1: number, record: boolean, radius = this.cfg.brush) {
     const { ctx } = this;
-    const r = this.cfg.brush;
+    const r = radius;
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';
     ctx.lineCap = 'round';
@@ -298,7 +321,7 @@ export class ScratchSurface {
     ctx.lineTo(x1, y1);
     ctx.stroke();
     ctx.restore();
-    if (record) this.segments.push(x0 / this.w, y0 / this.h, x1 / this.w, y1 / this.h);
+    if (record) this.segments.push(x0 / this.w, y0 / this.h, x1 / this.w, y1 / this.h, r / this.w);
     this.cov?.markCapsule(x0, y0, x1, y1, r);
     if (record) this.queueProgress();
   }

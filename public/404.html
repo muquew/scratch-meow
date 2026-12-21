@@ -9,8 +9,19 @@
       // have. Put the "#" back and open the card; any other unknown address goes to the game.
       (function () {
         var path = location.pathname;
-        var m = path.match(/^(.*?\/)(?:%23|#)\/g\/([^/]+)\/?$/i);
-        if (m) return location.replace(m[1] + '#/g/' + m[2]);
+        // undo escaping, even twice over ("#/g/" may arrive as %23/g/, %23%2Fg%2F or %2523/g/)
+        var plain = path;
+        for (var i = 0; i < 3; i++) {
+          try {
+            var next = decodeURIComponent(plain);
+            if (next === plain) break;
+            plain = next;
+          } catch (e) {
+            break;
+          }
+        }
+        var m = plain.match(/^(.*?\/)#\/g\/([A-Za-z0-9+\-_$ ]+)\/?$/);
+        if (m) return location.replace(m[1] + '#/g/' + m[2].replace(/ /g, '+'));
         // a project site lives in its first folder (/scratch-meow/); a site at the root of its domain
         // has no such folder, and sending it there again would bounce forever: then go to "/"
         var first = path.match(/^\/[^/]+\//);

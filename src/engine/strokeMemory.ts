@@ -3,7 +3,11 @@
  * closed brings the card back exactly as far as it was scratched, instead of under a fresh foil.
  * Kept in memory and in localStorage (best effort: if storage is unavailable, tab switches still work).
  */
+import { SEG } from './scratch';
+
 const KEY = 'guaguamiao.strokes';
+/** stored format: strokes of SEG numbers each */
+const FORMAT = 2;
 /** a few cards (the one in play and cards swapped back into the tray) */
 const KEPT = 4;
 /** coordinates are 0..1 of the card: stored as whole numbers of this many steps */
@@ -25,7 +29,8 @@ function readAll(): Entry[] {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown;
     if (Array.isArray(raw)) {
       for (const e of raw) {
-        if (e && typeof e.k === 'string' && Array.isArray(e.s) && e.s.length % 4 === 0 && e.s.every((n: unknown) => Number.isFinite(n))) {
+        // (entries from before strokes carried their brush size have no version: they are dropped)
+        if (e && e.v === FORMAT && typeof e.k === 'string' && Array.isArray(e.s) && e.s.length % SEG === 0 && e.s.every((n: unknown) => Number.isFinite(n))) {
           cache.push({ k: e.k, s: (e.s as number[]).map((n) => n / STEPS) });
         }
       }
@@ -38,7 +43,7 @@ function readAll(): Entry[] {
 
 function writeAll() {
   try {
-    const out = (cache ?? []).filter((e) => e.s.length <= MAX_STORED).map((e) => ({ k: e.k, s: e.s.map((n) => Math.round(n * STEPS)) }));
+    const out = (cache ?? []).filter((e) => e.s.length <= MAX_STORED).map((e) => ({ v: FORMAT, k: e.k, s: e.s.map((n) => Math.round(n * STEPS)) }));
     if (out.length) localStorage.setItem(KEY, JSON.stringify(out));
     else localStorage.removeItem(KEY);
   } catch {

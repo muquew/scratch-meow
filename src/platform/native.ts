@@ -182,37 +182,67 @@ export async function shareImage(dataUrl: string, fileName: string, title: strin
 
 /* ---------------- app lifecycle & deep links ---------------- */
 
-/** Calls `cb(false)` when the app goes to the background and `cb(true)` when it returns. */
+/** Calls `cb(false)` when the app goes to the background and `cb(true)` when it returns — once per
+ *  change: the apps report it through their own app state (the page's visibility would say it again). */
 export function onAppActiveChange(cb: (active: boolean) => void): () => void {
+  if (isNative) {
+    let remove: (() => void) | undefined;
+    void App.addListener('appStateChange', ({ isActive }) => cb(isActive)).then((h) => (remove = () => void h.remove()));
+    return () => remove?.();
+  }
   const onVis = () => cb(document.visibilityState === 'visible');
   document.addEventListener('visibilitychange', onVis);
   const onHide = () => cb(false);
   window.addEventListener('pagehide', onHide);
-  let remove: (() => void) | undefined;
-  if (isNative) {
-    void App.addListener('appStateChange', ({ isActive }) => cb(isActive)).then((h) => (remove = () => void h.remove()));
-  }
   return () => {
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('pagehide', onHide);
-    remove?.();
   };
 }
 
-/** Native deep links: guaguamiao://g/<code> opens a gift card. */
+/* The link the app was started with is handled once per run of the app. Android hands the same
+   launch link back when the page reloads within that run, so it is remembered for the run (session
+   storage) — not for good: starting the app again from the same link must open that card again. */
+const LAST_LAUNCH = 'guaguamiao.launchUrl';
+const sessionGet = (k: string) => {
+  try {
+    return sessionStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const sessionSet = (k: string, v: string) => {
+  try {
+    sessionStorage.setItem(k, v);
+  } catch {
+    /* not kept: at worst the card shows again after a reload */
+  }
+};
+let launch: Promise<string | null> | null = null;
+
+/** The link the app was started with, if it is new to this run (null on the web and otherwise). */
+export function launchUrl(): Promise<string | null> {
+  if (!isNative) return Promise.resolve(null);
+  launch ??= App.getLaunchUrl()
+    .then((r) => {
+      const url = r?.url;
+      if (!url || sessionGet(LAST_LAUNCH) === url) return null;
+      sessionSet(LAST_LAUNCH, url);
+      return url;
+    })
+    .catch(() => null);
+  return launch;
+}
+
+/** Native deep links opened while the app runs: guaguamiao://g/<code> opens a gift card. (The link the
+ *  app was started with comes from launchUrl.) */
 export function onDeepLink(cb: (url: string) => void): void {
   if (!isNative) return;
-  const LAST = 'guaguamiao.launchUrl';
   void App.addListener('appUrlOpen', ({ url }) => {
-    void storageSet(LAST, url);
+    // iOS also reports the start link here: handled once
+    if (sessionGet(LAST_LAUNCH) === url) return;
+    sessionSet(LAST_LAUNCH, url);
     cb(url);
-  });
-  // Android can hand back the original launch intent when the activity is recreated;
-  // only act on a launch link we haven't handled before.
-  void App.getLaunchUrl().then(async (r) => {
-    if (!r?.url || (await storageGet(LAST)) === r.url) return;
-    await storageSet(LAST, r.url);
-    cb(r.url);
   });
 }
 

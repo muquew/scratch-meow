@@ -62,7 +62,7 @@ describe('numbers never run off to infinity', () => {
     s.current = L.makeCard(s, 1, 'daily', seeded(3), 7);
     L.revealCurrent(s, T0);
     expect(Number.isFinite(s.coins)).toBe(true);
-    const back = parseSave(serialize({ v: 1, savedAt: T0, game: s, settings: normalizeSave(null, T0).settings, gifts: { made: [], received: [] } }), T0);
+    const back = parseSave(serialize({ v: 1, savedAt: T0, game: s, settings: normalizeSave(null, T0).settings, gifts: { made: [], received: [], mine: [] } }), T0);
     expect(back.game.coins).toBe(s.coins);
   });
 
@@ -232,10 +232,10 @@ describe('small memories', () => {
 
   it('a half-scratched card keeps its strokes until it is finished', () => {
     localStorage.clear();
-    const segs = [0.1, 0.2, 0.3, 0.4, 0.5, 0.5, 0.9, 0.9];
+    const segs = [0.1, 0.2, 0.3, 0.4, 0.05, 0.5, 0.5, 0.9, 0.9, 0.08];
     saveStrokes('uid-1', segs);
     const back = loadStrokes('uid-1')!;
-    expect(back).toHaveLength(8);
+    expect(back).toHaveLength(10);
     back.forEach((v, i) => expect(v).toBeCloseTo(segs[i], 3));
     expect(JSON.parse(localStorage.getItem('guaguamiao.strokes')!)[0].k).toBe('uid-1');
     forgetStrokes('uid-1');

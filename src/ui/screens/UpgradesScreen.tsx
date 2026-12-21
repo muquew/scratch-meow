@@ -3,16 +3,15 @@ import {
   brushFraction, catSpeedMult, earnedForFu, evFor, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
   revealThreshold, upgradeCost, upgradeMax, GILD_STEP, probsFor, challengeDone, tierDef,
 } from '../../game/economy';
-import { canBuyTalent, prestigeGain, speedrunTarget } from '../../game/logic';
+import { canBuyTalent, challengeDef, prestigeGain, speedrunTarget } from '../../game/logic';
 import type { GameState } from '../../game/state';
 import { useStore } from '../../game/store';
-import { formatDuration } from '../../game/format';
+import { formatDuration, formatMultiplier } from '../../game/format';
 import { CoinIcon, FuIcon } from '../components/Icon';
 import { UpgradeIcon } from '../components/UpgradeIcon';
-import { useFmt } from '../components/Num';
+import { useFmt, useMult } from '../components/Num';
 
-/** A multiplier as written on an upgrade: two decimals while small (×1.69, not ×1.6), then the usual units. */
-const times = (x: number, fmt: (n: number) => string) => (x < 100 ? String(Math.floor(x * 100 + 1e-9) / 100) : fmt(x));
+const times = (x: number, _fmt: (n: number) => string) => formatMultiplier(x, useStore.getState().settings.numberFormat);
 
 /** Human-readable "now → next" for each upgrade. */
 function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [string, string] {
@@ -66,6 +65,11 @@ function Upgrades() {
                 {now}
                 {!maxed && <> → <b>{next}</b></>}
               </div>
+              {barred && (
+                <div className="d" style={{ color: 'var(--bad)', fontWeight: 800 }} data-testid="upg-barred">
+                  挑战「{challengeDef(game.challenge!).name}」中，这一轮不能买（放弃挑战就能恢复）
+                </div>
+              )}
             </div>
             <button
               className={`btn small ${game.coins >= cost && !maxed && !barred ? 'primary' : ''}`}
@@ -100,6 +104,7 @@ function Prestige() {
   const prevAt = earnedForFu(have);
   const pct = Math.min(100, ((game.runEarned - prevAt) / Math.max(1, nextAt - prevAt)) * 100);
   const per = Math.round(fuBonusPer(game) * 100);
+  const mult = useMult();
   const recommended = gain >= Math.max(5, game.fuTotal);
 
   return (
@@ -107,17 +112,17 @@ function Prestige() {
       <div className="panel fu-hero">
         <div className="muted">现有福气（可用于天赋）</div>
         <div className="big num">
-          <FuIcon /> {game.fu}
+          <FuIcon /> {fmt(game.fu)}
         </div>
         <div className="muted">
-          累计获得 {game.fuTotal} 点 · 每点让所有奖金永久 +{per}%（当前 ×{fmt(1 + fuBonusPer(game) * game.fuTotal)}）
+          累计获得 {fmt(game.fuTotal)} 点 · 每点让所有奖金永久 +{per}%（当前 ×{mult(1 + fuBonusPer(game) * game.fuTotal)}）
         </div>
       </div>
 
       <div className="panel">
         <h2>转运</h2>
         <p className="muted" style={{ marginTop: 0 }}>
-          关店重开：金币、猫咪、升级和卡种清零，换来福气。成就、图鉴、天赋和福气永久保留。本轮赚得越多，福气越多。
+          关店重开：{resetCleared(game)}清零，换来福气。成就、图鉴、天赋和福气永久保留。本轮赚得越多，福气越多。
         </p>
         <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900 }}>
           <span>本轮已赚</span>
@@ -142,7 +147,7 @@ function Prestige() {
         >
           {gain < 1 ? `本轮赚到 ${fmt(earnedForFu(1))} 才能转运` : recommended ? `转运！获得 ${fmt(gain)} 点福气` : `转运（可得 ${fmt(gain)} 点福气）`}
         </button>
-        {gain >= 1 && !recommended && <div className="muted" style={{ marginTop: 6 }}>小提示：福气能翻倍时再转运最划算（至少 {Math.max(5, game.fuTotal)} 点）。</div>}
+        {gain >= 1 && !recommended && <div className="muted" style={{ marginTop: 6 }}>小提示：福气能翻倍时再转运最划算（至少 {fmt(Math.max(5, game.fuTotal))} 点）。</div>}
       </div>
 
       <div className="section-title">
@@ -167,7 +172,7 @@ function Prestige() {
               </div>
               <p>{t.desc}</p>
               <div className="cost">
-                {owned ? '✔ 已点亮' : locked ? `需先点亮「${TALENTS.find((x) => x.id === t.requires)?.name}」` : (
+                {owned ? (game.challenge === 'notalents' ? '已点亮 · 挑战中暂停' : '✔ 已点亮') : locked ? `需先点亮「${TALENTS.find((x) => x.id === t.requires)?.name}」` : (
                   <>
                     <FuIcon /> {t.cost}
                   </>
@@ -185,6 +190,17 @@ function Prestige() {
   );
 }
 
+/** What a 转运 clears, in words — with what the player's talents keep or hand back straight away. */
+export function resetCleared(game: GameState): string {
+  const t = game.talents; // a 转运 ends any challenge first, so every talent applies afterwards
+  return [
+    t.starter ? '金币（之后自带 2000）' : '金币',
+    t.veterans ? '猫咪（前三个柜台各自带 10 只）' : '猫咪',
+    t.keeper ? '升级（金刚刮片、红包雷达、午睡软垫保留）' : '升级',
+    t.veterans ? '已解锁的卡（前三种直接解锁）' : t.starter ? '已解锁的卡（幸运号码直接解锁）' : '已解锁的卡',
+  ].join('、');
+}
+
 /** Goal of a challenge in words (闪电转运's target depends on the 福 collected so far). */
 export function challengeGoalText(c: ChallengeDef, game: GameState, fmt: (n: number) => string): string {
   const g = c.goal;
@@ -193,7 +209,7 @@ export function challengeGoalText(c: ChallengeDef, game: GameState, fmt: (n: num
   // before it starts, count the 福 that starting it credits (it starts like a 转运)
   const gain = prestigeGain(game);
   const target = game.challenge === c.id ? game.challengeTarget : speedrunTarget(game.fuTotal + (gain >= 1 ? gain : 0));
-  return `${g.minutes} 分钟内，让这一轮可转运的福气达到 ${target} 点`;
+  return `${g.minutes} 分钟内，让这一轮可转运的福气达到 ${fmt(target)} 点`;
 }
 
 function Challenges() {

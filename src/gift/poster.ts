@@ -9,6 +9,9 @@ import { headInk, templateById, themeById } from './templates';
 
 const W = 750;
 const H = 1200;
+/** QR code side on the poster: the usual size, and the most a long link may take (the poster grows). */
+const QR_MIN = 260;
+const QR_MAX = 440;
 
 /** The two end colours of a theme's CSS gradient. */
 function gradientColors(css: string): [string, string] {
@@ -43,19 +46,24 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, x: number, y: numb
  */
 export async function makePoster(p: GiftPayload, qrText: string): Promise<string> {
   const theme = themeById(p.th);
+  // the QR code gets at least ~4 px per module (a long link has many): a bigger code makes a taller poster
+  const QRCode = (await import('qrcode')).default;
+  const modules = QRCode.create(qrText, { errorCorrectionLevel: 'L' }).modules.size + 2;
+  const qrSize = Math.min(QR_MAX, Math.max(QR_MIN, Math.ceil((modules * 4) / 10) * 10));
+  const height = H + qrSize - QR_MIN;
   const canvas = document.createElement('canvas');
   canvas.width = W;
-  canvas.height = H;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas unavailable');
 
   // background
   const [c0, c1] = gradientColors(theme.bg);
-  const bg = ctx.createLinearGradient(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, W, height);
   bg.addColorStop(0, c0);
   bg.addColorStop(1, c1);
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, W, height);
 
   // headline
   ctx.textAlign = 'center';
@@ -123,23 +131,23 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
   }
 
   // QR code
-  const QRCode = (await import('qrcode')).default;
   const qr = document.createElement('canvas');
   // low error correction = fewer, bigger modules: scans better after chat apps shrink the picture
-  await QRCode.toCanvas(qr, qrText, { margin: 1, width: 260, errorCorrectionLevel: 'L' });
-  const qx = W / 2 - 150;
+  await QRCode.toCanvas(qr, qrText, { margin: 1, width: qrSize, errorCorrectionLevel: 'L' });
+  const box = qrSize + 40;
+  const qx = W / 2 - box / 2;
   const qy = 765;
   ctx.fillStyle = '#ffffff';
-  roundRect(ctx, qx, qy, 300, 300, 24);
+  roundRect(ctx, qx, qy, box, box, 24);
   ctx.fill();
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(qr, qx + 20, qy + 20, 260, 260);
+  ctx.drawImage(qr, qx + 20, qy + 20, qrSize, qrSize);
   ctx.imageSmoothingEnabled = true;
 
   ctx.fillStyle = ink;
-  fitText(ctx, '长按识别二维码，用手指刮开', W / 2, qy + 352, W - 80, 32, 800);
+  fitText(ctx, '长按识别二维码，用手指刮开', W / 2, qy + box + 52, W - 80, 32, 800);
   ctx.globalAlpha = 0.85;
-  fitText(ctx, '刮刮喵 · 卡片内容只存在链接里', W / 2, H - 22, W - 80, 22, 700);
+  fitText(ctx, '刮刮喵 · 卡片内容只存在链接里', W / 2, height - 22, W - 80, 22, 700);
   ctx.globalAlpha = 1;
   return canvas.toDataURL('image/png');
 }

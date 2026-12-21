@@ -7,14 +7,14 @@ import { ruleText } from './components/Faces';
 import { formatDuration } from '../game/format';
 import * as L from '../game/logic';
 import { canBuyTalent, dailyAvailable, prestigeGain } from '../game/logic';
-import { challengeGoalText } from './screens/UpgradesScreen';
+import { challengeGoalText, resetCleared } from './screens/UpgradesScreen';
 import { exportCode, importCode } from '../game/save';
 import { useStore, type Tab } from '../game/store';
 import { bus } from '../game/bus';
 import { sfx } from '../engine/audio';
 import { fx, shake } from '../engine/fx';
 import { copyText, hapticImpact, hapticSuccess, setHapticsEnabled } from '../platform/native';
-import { AnimatedNumber, useFmt, useGameNow } from './components/Num';
+import { AnimatedNumber, useFmt, useGameNow, useMult } from './components/Num';
 import { CatFace } from './components/CatFace';
 import { CoinIcon, FuIcon, Icon } from './components/Icon';
 
@@ -42,35 +42,45 @@ export function Hud() {
   return (
     <header className="hud">
       <h1 className="sr-only">刮刮喵</h1>
+      {/* Badges that don't fit a narrow screen drop out whole, least important last in each group
+          (wrapped onto a hidden second line): nothing is ever cut in half or pushed off the edge. */}
       <div className="hud-row">
         <div className="hud-coins" id="hud-coins">
           <CoinIcon className="coin-ic" />
           <AnimatedNumber value={coins} className="amount" />
         </div>
-        <div className="hud-pills">
-          {saveFailed && (
-            <button className="pill warn" onClick={() => openModal({ kind: 'export' })} data-testid="save-failed" title="进度没能保存：点这里导出存档码">
-              ⚠️ 未保存
-            </button>
-          )}
-          {updateReady && (
-            <button className="pill gold" onClick={() => location.reload()} data-testid="update-ready">
-              ↻ 有新版本
-            </button>
-          )}
-          {(fu > 0 || fuTotal > 0) && (
-            <span className="pill" title="福气" aria-label={`福气 ${fmt(fu)}`}>
-              <FuIcon /> {fmt(fu)}
-            </span>
-          )}
+        <div className="hud-side">
+          <div className="hud-pills fit">
+            {saveFailed && (
+              <button className="pill warn" onClick={() => openModal({ kind: 'export' })} data-testid="save-failed" title="进度没能保存：点这里导出存档码">
+                ⚠️ 未保存
+              </button>
+            )}
+            {updateReady && (
+              <button className="pill gold" onClick={() => location.reload()} data-testid="update-ready" title="有新版本：点一下更新">
+                ↻ 更新
+              </button>
+            )}
+            {(fu > 0 || fuTotal > 0) && (
+              <span className="pill" title="福气" aria-label={`福气 ${fmt(fu)}`}>
+                <FuIcon /> {fmt(fu)}
+              </span>
+            )}
+          </div>
+          {/* news sits here, beside the coin count: the total is never hidden */}
+          <Toasts />
         </div>
       </div>
       <div className="hud-row sub">
-        <div className="hud-rate num">
-          <span>+{fmt(income)}/秒</span>
+        <div className="hud-rate num fit">
+          {/* boosted income shows in gold (and ⚡ while the cats work overtime), even when there is no
+              room for the boost's own label */}
+          <span className={frenzyLeft > 0 || (cheering(game, now) && income > 0) ? 'frenzy' : undefined}>
+            {frenzyLeft > 0 ? '⚡' : ''}+{fmt(income)}/秒
+          </span>
           {frenzyLeft > 0 && (
-            <span className="frenzy" title="猫咪集体加班">
-              ⚡加班×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s
+            <span className="frenzy" title={`猫咪集体加班：刮卡速度 ×${ECON.FRENZY_MULT}`} data-testid="frenzy">
+              加班×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s
             </span>
           )}
           {cheering(game, now) && income > 0 && (
@@ -79,14 +89,14 @@ export function Hud() {
             </span>
           )}
         </div>
-        <div className="hud-pills">
+        <div className="hud-pills fit">
+          <Envelope />
           {combo > 1 && comboLeft > 0 && (
             <span className="pill gold combo-pill" title="连刮：12 秒内接着刮，奖金更高" data-testid="combo">
               🔥连刮 {combo}
               <i className="bar" style={{ width: `${comboLeft * 100}%` }} />
             </span>
           )}
-          <Envelope />
         </div>
       </div>
     </header>
@@ -206,7 +216,7 @@ function EnvelopeTimer({ until }: { until: number }) {
   const [left] = useState(() => Math.max(0, until - Date.now()) / 1000);
   return (
     <span className="timer">
-      <i style={{ animation: `env-shrink ${left}s linear forwards` }} />
+      <i style={{ '--life': `${left}s` } as React.CSSProperties} />
     </span>
   );
 }
@@ -286,6 +296,7 @@ function ImportBox() {
 
 export function Modals() {
   const fmt = useFmt();
+  const mult = useMult();
   const modal = useStore((s) => s.ui.modal);
   const close = useStore((s) => s.closeModal);
   const game = useStore((s) => s.game);
@@ -337,14 +348,15 @@ export function Modals() {
             <FuIcon /> +{fmt(gain)}
           </div>
           <p>
-            <b>会清零：</b>金币、猫咪、升级、已解锁的卡
+            <b>会清零：</b>
+            {resetCleared(game)}
           </p>
           <p>
             <b>会保留：</b>福气、天赋、成就、图鉴、统计、送出的卡
           </p>
           <p>
-            转运后所有奖金 ×{(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain)).toFixed(2)}
-            （现在 ×{(1 + fuBonusPer(game) * game.fuTotal).toFixed(2)}）
+            转运后所有奖金 ×{mult(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain))}
+            （现在 ×{mult(1 + fuBonusPer(game) * game.fuTotal)}）
           </p>
           {game.challenge && (
             <p style={{ color: 'var(--bad)', fontWeight: 800 }}>转运会结束正在进行的挑战「{L.challengeDef(game.challenge).name}」，之后随时可以再开。</p>
@@ -437,10 +449,10 @@ export function Modals() {
           </div>
           <div className="breakdown">
             {s.prize > 0 && <span>票面 {fmt(s.base)}</span>}
-            {s.prize > 0 && s.bonus > 1 && <span>加成 ×{s.bonus.toFixed(2)}</span>}
+            {s.prize > 0 && s.bonus > 1 && <span>加成 ×{mult(s.bonus)}</span>}
             {s.prize > 0 && s.manual > 1 && <span>手刮 ×{s.manual}</span>}
             {s.kindMult > 1 && <span>{s.kind === 'golden' ? '金卡' : '福袋'} ×{s.kindMult}</span>}
-            {s.comboMult > 1 && <span>连刮 ×{s.comboMult.toFixed(2)}</span>}
+            {s.comboMult > 1 && <span>连刮 ×{mult(s.comboMult)}</span>}
             {s.cheer > 0 && <span>{s.kind === 'golden' ? '金卡' : '福袋'}红利 +{fmt(s.cheer)}</span>}
           </div>
           <div className="actions">
@@ -617,7 +629,9 @@ export function Modals() {
               className="btn primary big"
               onClick={() => {
                 close();
-                startChallenge(c.id);
+                const got = startChallenge(c.id);
+                // it starts like a 转运: the 福 it credits is news too
+                if (got > 0) toast({ icon: '🔄', title: `转运获得 ${fmt(got)} 点福气`, body: `挑战「${c.name}」开始`, tone: 'gold' });
               }}
               data-testid="confirm-challenge"
             >
@@ -650,7 +664,7 @@ export function Modals() {
             每张 {fmt(price(modal.tier))} · {RISK_NAMES[def.risk]} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
           </p>
           <p className="muted">
-            下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{prizeMult(game, modal.tier).toFixed(2)}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
+            下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{mult(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
           </p>
           <dl className="stats-list" data-testid="rules-table">
             {PRIZE_MULTS.map((m, i) =>

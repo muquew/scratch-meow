@@ -3,16 +3,11 @@ import { foilPainter } from '../engine/foil';
 import { seeded } from '../game/rng';
 import { ScratchCard } from '../ui/components/ScratchCard';
 import { PICK_BOXES, templateById, themeById } from './templates';
-import type { GiftPayload } from './codec';
+import { seedFromCode, type GiftPayload } from './codec';
 
 const SESSION_SEED = Math.floor(Math.random() * 2 ** 31);
 
-/** Seed for a sent card: fixed by its link, so everyone who opens it (sender too) gets the same draw. */
-export function seedFromCode(code: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
+export { seedFromCode };
 
 /* A pick card remembers, on the receiver's device, which box was chosen: reopening the link shows
    that box again instead of offering a fresh choice. */

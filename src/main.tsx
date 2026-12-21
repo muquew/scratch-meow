@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import { noteUserInput, useStore } from './game/store';
 import { BACKUP_KEY, normalizeSave, parseSave, SAVE_KEY, serialize, type SaveFile } from './game/save';
-import { isNative, onAppActiveChange, onDeepLink, setReminders, storageGet, storageSet, type Reminder } from './platform/native';
+import { isNative, launchUrl, onAppActiveChange, onDeepLink, setReminders, storageGet, storageSet, type Reminder } from './platform/native';
 import { offlineCapSeconds, totalIncome } from './game/economy';
-import { extractGiftCode } from './gift/codec';
+import { extractGiftCode, unmangleLink } from './gift/codec';
 import { sfx } from './engine/audio';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -13,10 +13,17 @@ import './ui/styles/app.css';
 // as early as possible: the browser's install offer can arrive before the first render
 initInstall();
 
-// a gift link whose "#" a chat app turned into "%23" (offline, the cached page answers that path): repair it
+// a gift link whose "#" a chat app turned into "%23" (and maybe "/" into %2F, or escaped it all twice):
+// repair it (offline, the cached page can answer that path). A ?g=CODE link becomes #/g/CODE too.
 {
-  const odd = location.pathname.match(/^(.*?\/)(?:%23|#)\/g\/([^/]+)\/?$/i);
-  if (odd) history.replaceState(null, '', `${odd[1]}#/g/${odd[2]}`);
+  const path = unmangleLink(location.pathname);
+  const odd = path.match(/^(.*?\/)#\s*\/g\/([A-Za-z0-9+\-_$ ]+)\/?$/);
+  const query = location.search.match(/[?&]g=([^&#]+)/);
+  if (odd) history.replaceState(null, '', `${odd[1]}#/g/${odd[2].replace(/ /g, '+')}`);
+  else if (query && !location.hash.startsWith('#/g/')) {
+    const rest = location.search.replace(/([?&])g=[^&#]*&?/, '$1').replace(/[?&]$/, '');
+    history.replaceState(null, '', `${location.pathname}${rest}#/g/${unmangleLink(query[1])}`);
+  }
 }
 
 // The native shells behave like apps: no page zoom. Browsers keep pinch-zoom for accessibility.
@@ -137,13 +144,32 @@ async function nativeChrome() {
   }
 }
 
+/** Apps: open a card the app was started from before the first screen shows (no game dialog flashes
+ *  up first). If the app takes longer than a moment to say, the card opens when it does. */
+async function openLaunchLink() {
+  if (!isNative) return;
+  let settled = false;
+  const go = (url: string | null) => {
+    const code = url ? extractGiftCode(url) : null;
+    if (code) location.hash = `#/g/${code}`;
+  };
+  const late = launchUrl().then((url) => {
+    if (settled) go(url);
+    return url;
+  });
+  const url = await Promise.race([late, new Promise<null>((r) => setTimeout(() => r(null), 400))]);
+  settled = true;
+  go(url);
+}
+
 async function boot() {
   // test/debug hook (dev server and e2e only)
   if (import.meta.env.DEV) (window as unknown as { __store: typeof useStore }).__store = useStore;
+  await openLaunchLink();
   const now = Date.now();
   const { save, broken } = await loadSave(now);
   const store = useStore.getState();
-  const isNewPlayer = !save.game.stats.handBought && !save.game.stats.lifetimeEarned;
+  const isNewPlayer = !save.game.hints.tutorial && !save.game.stats.handBought && !save.game.stats.lifetimeEarned;
   store.load(save, now);
   // a gift card opened from a link comes first; game dialogs wait until the player leaves it
   store.setHoldModals(onGiftRoute());

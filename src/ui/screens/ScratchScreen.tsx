@@ -13,6 +13,9 @@ import { CoinIcon, Icon } from '../components/Icon';
 import { useFmt, useGameNow } from '../components/Num';
 import { seeded } from '../../game/rng';
 
+/** After a card opens, 再来一张 waits this long (a finger or mouse may still be rubbing). */
+const REVEAL_GUARD_MS = 1100;
+
 function TierStrip() {
   const fmt = useFmt();
   const tiers = useStore((s) => s.game.tiers);
@@ -76,7 +79,7 @@ function TierStrip() {
           <span className="meta">
             {tierDef(next).name}
             <small className="num">
-              {canEverUnlock(game, next) ? `${fmt(unlockCost(next))} 解锁` : `需要天赋「${tierDef(next).name}」`}
+              {game.challenge === 'onetier' ? '挑战中不能解锁' : canEverUnlock(game, next) ? `${fmt(unlockCost(next))} 解锁` : `需要天赋「${tierDef(next).name}」`}
             </small>
           </span>
         </button>
@@ -185,9 +188,9 @@ export function ScratchScreen() {
   const markHint = useStore((s) => s.markHint);
   const now = useGameNow();
 
-  // a finished card stays on show only while its card type is still the one picked: picking another
-  // type shows that type's card (ready to buy), not the old result
-  const card = game.current && (!game.current.revealed || game.current.tier === game.manualTier) ? game.current : null;
+  // the card in play, or the last one opened (with its result) until the player buys or picks another
+  // type — a 金卡 or 福袋 is often of another type than the one picked, and its result must still show
+  const card = game.current;
   // must-win cards (金卡, 福袋) always win; ordinary ones print their type's real odds
   const mustWin = !!card && (card.kind === 'golden' || card.kind === 'daily');
   const winRate = mustWin ? 1 : 1 - probsFor(game, card?.tier ?? game.manualTier)[0];
@@ -200,7 +203,9 @@ export function ScratchScreen() {
   const daily = dailyAvailable(game, now);
   const autoNext = hasTalent(game, 'autonext');
   // a finger still scratching when the card opens must not buy the next card by accident
-  const justRevealed = !!card?.revealed && now - game.lastRevealAt < 500;
+  // (the page also glides to show this button just after a card opens: a mouse still rubbing must not
+  // land a fresh press on it as it arrives, so the pause lasts until well after that glide)
+  const justRevealed = !!card?.revealed && now - game.lastRevealAt < REVEAL_GUARD_MS;
 
   // auto-buy the next card after a reveal (talent). Re-arms when a dialog closes or coins arrive.
   const modalOpen = useStore((s) => !!s.ui.modal);

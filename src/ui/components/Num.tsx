@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatNumber } from '../../game/format';
+import { formatMultiplier, formatNumber } from '../../game/format';
 import { useStore } from '../../game/store';
 
 /** "Now" for rendering: the clock as of the last tick (keeps render pure; countdowns refresh with the tick).
@@ -12,6 +12,12 @@ export function useGameNow(): number {
 export function useFmt() {
   const style = useStore((s) => s.settings.numberFormat);
   return (n: number) => formatNumber(n, style);
+}
+
+/** Multipliers (×1.69, ×2.56 …): two decimals while small, the chosen number format once big. */
+export function useMult() {
+  const style = useStore((s) => s.settings.numberFormat);
+  return (n: number) => formatMultiplier(n, style);
 }
 
 export function Num({ value, className }: { value: number; className?: string }) {

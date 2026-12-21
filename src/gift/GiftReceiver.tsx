@@ -6,7 +6,7 @@ import { hapticSuccess } from '../platform/native';
 import { Icon } from '../ui/components/Icon';
 import { GiftCard, loadPick, savePick, seedFromCode } from './GiftCard';
 import { setReturnToShare } from './GiftScreen';
-import { decodeGift } from './codec';
+import { decodeGift, giftLinkProblem } from './codec';
 import { headInk, templateById, themeById } from './templates';
 
 const previewSeed = Math.floor(Math.random() * 2 ** 31);
@@ -16,7 +16,9 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   const payload = decodeGift(code);
   const addReceived = useStore((s) => s.addReceivedGift);
   const tapReveal = useStore((s) => s.settings.tapReveal);
-  const made = useStore((s) => s.gifts.made.some((g) => g.code === code));
+  // the player's own card (on the list, or made here earlier and since dropped or deleted): a preview
+  const listed = useStore((s) => s.gifts.made.some((g) => g.code === code));
+  const made = useStore((s) => listed || s.gifts.mine.includes(String(seedFromCode(code))));
   const [round, setRound] = useState(0);
   // a 三选一 card opened again on this device shows the box chosen before (the sender's own preview never remembers)
   const [remembered] = useState(() => (payload && templateById(payload.t).mode === 'pick' && !made ? loadPick(code) : undefined));
@@ -47,8 +49,17 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   if (!payload) {
     return (
       <main className="receiver" style={{ '--gift-bg': themeById('sunset').bg, '--gift-head': headInk(themeById('sunset')), '--gift-head-shadow': 'none' } as CSSProperties}>
-        <h1 className="to">这张卡好像坏掉了</h1>
-        <div className="sub">链接可能没复制完整。请让对方重新发一次。</div>
+        {giftLinkProblem(code) === 'newer' ? (
+          <>
+            <h1 className="to">这张卡要新版刮刮喵才能打开</h1>
+            <div className="sub" data-testid="gift-newer">它是用更新的版本做的。更新刮刮喵（网页版刷新一下就好）后，再点一次链接。</div>
+          </>
+        ) : (
+          <>
+            <h1 className="to">这张卡好像坏掉了</h1>
+            <div className="sub">链接可能没复制完整。请让对方重新发一次。</div>
+          </>
+        )}
         <div className="actions">
           <button className="btn big primary block" onClick={() => onExit('scratch')}>
             去玩刮刮喵
@@ -119,7 +130,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
         }}
       />
       <div className="actions">
-        {made && (
+        {listed && (
           <button
             className="btn big primary block"
             data-testid="back-to-share"

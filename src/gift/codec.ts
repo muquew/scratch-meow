@@ -37,11 +37,42 @@ export interface GiftRecord {
 
 export const LIMITS = { name: 12, cover: 16, headline: 24, message: 120, emoji: 8, option: 16, options: 12 };
 
+/* Lengths count what a person sees as one character (👨‍👩‍👧‍👦 is one, not seven): "12 字内" holds 12
+   emoji too, and a limit never cuts an emoji in half. */
+const segmenter =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new (Intl as unknown as { Segmenter: new (l?: string, o?: object) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter(undefined, { granularity: 'grapheme' }) : null;
+
+/** The characters of a text as a person counts them. */
+export function graphemes(s: string): string[] {
+  return segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : [...s];
+}
+
+/** The first `n` characters of a text (as a person counts them). */
+export function clipText(s: string, n: number): string {
+  const g = graphemes(s);
+  return g.length > n ? g.slice(0, n).join('') : s;
+}
+
+/** A message stays a message: at most this many lines, and never more than one blank line in a row
+ *  (a column of empty lines would make the card several screens tall). */
+export const MAX_MESSAGE_LINES = 6;
+export function tidyLines(s: string): string {
+  const lines = s.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').split('\n');
+  return lines.length > MAX_MESSAGE_LINES ? `${lines.slice(0, MAX_MESSAGE_LINES).join('\n')} ${lines.slice(MAX_MESSAGE_LINES).join(' ')}` : lines.join('\n');
+}
+
 const clip = (s: unknown, n: number): string | undefined => {
   if (typeof s !== 'string') return undefined;
-  const t = [...s.trim()].slice(0, n).join('');
+  const t = clipText(s.trim(), n);
   return t.length ? t : undefined;
 };
+
+/** Seed for a sent card: fixed by its link, so everyone who opens it (sender too) gets the same draw. */
+export function seedFromCode(code: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
 
 /** Clean any payload (ours or from an untrusted link) into a safe, bounded shape. */
 export function sanitizePayload(raw: unknown): GiftPayload | null {
@@ -59,7 +90,7 @@ export function sanitizePayload(raw: unknown): GiftPayload | null {
     fr: clip(r.fr, LIMITS.name),
     c: clip(r.c, LIMITS.cover) ?? tpl.cover,
     h: clip(r.h, LIMITS.headline),
-    m: clip(r.m, LIMITS.message),
+    m: clip(typeof r.m === 'string' ? tidyLines(r.m) : r.m, LIMITS.message),
     e: clip(r.e, LIMITS.emoji) ?? tpl.emoji,
   };
   if (tpl.mode === 'random') {
@@ -100,6 +131,17 @@ export function encodeGift(p: GiftPayload): string {
   return LZString.compressToEncodedURIComponent(`{"k":"${checksum(body)}",${body.slice(1)}`);
 }
 
+/** Why a link doesn't open: made by a newer version of the game (an update will open it), or damaged. */
+export function giftLinkProblem(code: string): 'newer' | 'broken' {
+  try {
+    const raw = JSON.parse(LZString.decompressFromEncodedURIComponent(code.trim()) ?? '') as Record<string, unknown>;
+    if (raw && typeof raw === 'object' && ((typeof raw.v === 'number' && raw.v > 1) || (typeof raw.t === 'string' && !GIFT_TEMPLATES.some((t) => t.id === raw.t)))) return 'newer';
+  } catch {
+    /* not even readable */
+  }
+  return 'broken';
+}
+
 export function decodeGift(code: string): GiftPayload | null {
   try {
     const json = LZString.decompressFromEncodedURIComponent(code.trim());
@@ -133,20 +175,57 @@ function canonicalCode(code: string): string {
   }
 }
 
+/** Invisible characters some apps put into long text (zero-width space, word joiner, soft hyphen…). */
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD]/g;
+
+/**
+ * Undo what chat apps and browsers do to a link on its way: invisible characters, and percent-escapes
+ * of the characters a link is made of — "#" as %23, "/" as %2F, "+" as %2B, even escaped twice over.
+ */
+export function unmangleLink(text: string): string {
+  let t = text.replace(INVISIBLE, '');
+  for (let i = 0; i < 3 && /%(?:2[0-9A-F]|3[DF]|24|26)/i.test(t); i++) {
+    t = t.replace(/%(25|23|2F|2B|24|3D|3F|26|20)/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+  }
+  return t;
+}
+
+/** The card's code if `run` (the text after a link's "#/g/") holds one: as it is, or joined back up. */
+function codeIn(run: string): string | null {
+  const strict = run.match(/^[A-Za-z0-9+\-_$]+/)?.[0] ?? '';
+  const candidates = [
+    strict,
+    // broken across lines by a chat app: the pieces belong together
+    run.replace(/\s+/g, ''),
+    // a "+" that arrived as a space (form-style decoding): spaces were plusses, line breaks were breaks
+    run.replace(/[\r\n]+/g, '').replace(/[ \t]/g, '+'),
+  ];
+  for (const c of candidates) {
+    const code = c.match(/^[A-Za-z0-9+\-_$]+/)?.[0];
+    if (code && decodeGift(code)) return canonicalCode(code);
+  }
+  return strict ? canonicalCode(strict) : null;
+}
+
 /** Accepts a full link, a "#/g/…" fragment, a guaguamiao:// link, a share message containing one, or a bare code. */
 export function extractGiftCode(input: string): string | null {
-  const text = input.trim();
+  const text = unmangleLink(input).trim();
   if (!text) return null;
-  const m = text.match(/(?:#\/g\/|guaguamiao:\/\/g\/|[?&]g=)([A-Za-z0-9+\-_$]+)/);
-  if (m) {
-    // a chat app may have broken the link across lines: try it joined up first
-    const joined = text.slice(text.indexOf(m[0])).match(/^(?:#\/g\/|guaguamiao:\/\/g\/|[?&]g=)([A-Za-z0-9+\-_$\s]+)/);
-    const whole = joined?.[1].replace(/\s+/g, '');
-    if (whole && whole !== m[1] && decodeGift(whole)) return canonicalCode(whole);
-    return canonicalCode(m[1]);
+  // the marker, allowing for a line break a chat app put inside it
+  const marker = /(?:#\s*\/\s*g\s*\/|guaguamiao:\/\/g\/|[?&]g=)\s*/g;
+  let m: RegExpExecArray | null;
+  let fallback: string | null = null;
+  while ((m = marker.exec(text))) {
+    const run = text.slice(m.index + m[0].length).match(/^[A-Za-z0-9+\-_$\s]*/)![0];
+    const code = codeIn(run);
+    if (code && decodeGift(code)) return code;
+    fallback ??= code;
   }
-  const bare = text.match(/[A-Za-z0-9+\-_$]{12,}/);
-  return bare ? canonicalCode(bare[0]) : null;
+  if (fallback) return fallback;
+  // a bare code: the longest run that is one (a site's own name, e.g. "scratch-meow", is not)
+  const runs = (text.match(/[A-Za-z0-9+\-_$]{12,}/g) ?? []).sort((a, b) => b.length - a.length);
+  for (const r of runs) if (decodeGift(r)) return canonicalCode(r);
+  return runs[0] ? canonicalCode(runs[0]) : null;
 }
 
 export function giftLink(base: string, code: string): string {
