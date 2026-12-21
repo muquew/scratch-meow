@@ -182,7 +182,7 @@ describe('store: dialogs and news', () => {
     const st = fresh();
     for (let i = 0; i < 4; i++) st.toast({ icon: 'x', title: `n${i}`, tone: 'info' });
     expect(useStore.getState().ui.toasts.map((t) => t.title)).toEqual(['n0']);
-    vi.advanceTimersByTime(2700);
+    vi.advanceTimersByTime(3100);
     expect(useStore.getState().ui.toasts.map((t) => t.title)).toEqual(['n1']);
     useStore.setState((s) => {
       s.game.runEarned = 1e30;

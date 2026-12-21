@@ -101,7 +101,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   flex: none;
   padding: calc(var(--safe-top) + 8px) 14px 4px;
   display: grid;
-  grid-template-rows: 32px 24px;
+  /* in em of the header's text: fixed for a given text size (badges never change it), and it grows
+     with the phone's large-text setting instead of cutting the text */
+  font-size: 13px;
+  grid-template-rows: 2.47em 1.85em;
   row-gap: 2px;
   color: #fff8ee;
   background: var(--red-deep);
@@ -110,8 +113,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .hud-pills { display: flex; gap: 5px; align-items: center; justify-content: flex-end; margin-left: auto; flex: none; }
 /* a group that drops whole badges when it runs out of room: anything that doesn't fit on the one
    visible line wraps onto a second line that is cut off */
-.fit { flex-wrap: wrap; overflow: hidden; align-content: flex-start; row-gap: 12px; }
-.hud-pills.fit { height: 28px; padding-top: 2px; flex: 0 1 auto; min-width: 0; }
+.fit { flex-wrap: wrap; overflow: hidden; align-content: flex-start; row-gap: 1em; }
+.hud-pills.fit { height: 2.15em; padding-top: 0.15em; flex: 0 1 auto; min-width: 0; }
 .hud-row > .hud-side { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; }
 .hud-side > .hud-pills { max-width: 100%; }
 /* the red envelope and the combo always show; the income line gives way instead */
@@ -119,12 +122,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .hud-coins { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }
 .hud-coins .amount { font-size: clamp(22px, 7.2vw, 28px); font-weight: 900; letter-spacing: -0.5px; line-height: 1; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
 /* the income line gives way (ellipsis) before anything else does */
-.hud-rate { display: flex; column-gap: 6px; flex: 1 1 auto; min-width: 0; height: 20px; white-space: nowrap; font-size: 13px; line-height: 20px; font-weight: 700; }
+.hud-rate { display: flex; column-gap: 6px; flex: 1 1 auto; min-width: 0; height: 1.54em; white-space: nowrap; font-size: 13px; line-height: 1.54em; font-weight: 700; }
 .hud-rate > span { flex: none; }
 /* a lighter gold than the badges: small text on the red band needs the contrast */
 .hud-rate .frenzy { color: #ffdc7a; }
 .pill {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; border: 0;
+  display: inline-flex; align-items: center; gap: 4px; height: 1.92em; padding: 0 0.72em; border-radius: 999px; border: 0;
   background: rgba(0, 0, 0, 0.22); font: inherit; font-size: 12.5px; font-weight: 800; color: #fff8ee; white-space: nowrap; flex: none;
 }
 button.pill { cursor: pointer; }
@@ -271,6 +274,7 @@ button.pill { cursor: pointer; }
 .scratch-wrap:focus { outline: none; }
 /* the foil's pixels were dropped for a moment (low memory): nothing under it shows until it is repainted */
 .scratch-wrap.lost .scratch-content { visibility: hidden; }
+.qr-failed { padding: 12px; border: 2px dashed var(--line); border-radius: 12px; font-size: 13px; font-weight: 700; color: var(--ink-2); line-height: 1.6; }
 .scratch-wrap:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .scratch-wrap.locked canvas.cover { cursor: default; }
 .hint-hand {
@@ -627,7 +631,9 @@ textarea.input { min-height: 84px; resize: vertical; }
 .challenge-banner .muted { font-size: 12px; }
 
 /* published odds, one column per risk profile */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .odds-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.odds-table td, .odds-table th { white-space: nowrap; }
 .odds-table th, .odds-table td { padding: 4px 2px; text-align: right; border-bottom: 1px dashed rgba(43, 26, 20, 0.15); }
 .odds-table th:first-child, .odds-table td:first-child { text-align: left; font-weight: 800; }
 .odds-table th { font-size: 12px; color: var(--ink-2); }

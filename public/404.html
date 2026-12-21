@@ -20,8 +20,10 @@
             break;
           }
         }
-        var m = plain.match(/^(.*?\/)#\/g\/([A-Za-z0-9+\-_$ ]+)\/?$/);
-        if (m) return location.replace(m[1] + '#/g/' + m[2].replace(/ /g, '+'));
+        // everything after "#/g/" goes along (the game reads the code out of it, whatever a chat app
+        // glued on after it: punctuation, an emoji, more words)
+        var m = plain.match(/^(.*?\/)#\s*\/\s*g\s*\/(.+)$/);
+        if (m) return location.replace(m[1] + '#/g/' + encodeURIComponent(m[2]).replace(/%2B/gi, '+'));
         // a project site lives in its first folder (/scratch-meow/); a site at the root of its domain
         // has no such folder, and sending it there again would bounce forever: then go to "/"
         var first = path.match(/^\/[^/]+\//);

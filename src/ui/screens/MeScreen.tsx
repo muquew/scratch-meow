@@ -24,6 +24,8 @@ function Odds() {
       <p className="muted" style={{ marginTop: 0 }}>
         当前好运铃铛 Lv.{luck}。你和猫咪刮的卡用同一套概率；结果在买卡时就已决定，刮的过程只是揭晓。没中的卡面完全随机生成，不会刻意做成“差一点就中”。三种卡型的平均返还完全相同，只是奖金分布不同。
       </p>
+      {/* on a narrow screen or with large text the table scrolls sideways instead of being cut off */}
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="各奖级概率">
       <table className="odds-table" data-testid="odds">
         <thead>
           <tr>
@@ -53,6 +55,7 @@ function Odds() {
           </tr>
         </tbody>
       </table>
+      </div>
       <p className="muted" style={{ marginBottom: 0, fontSize: 12 }}>
         {profiles.map((r) => `${RISK_NAMES[r]}：${TIERS.filter((t) => t.risk === r).map((t) => t.name).join('、')}`).join('；')}
       </p>

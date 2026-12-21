@@ -219,6 +219,11 @@ const sessionSet = (k: string, v: string) => {
   }
 };
 let launch: Promise<string | null> | null = null;
+/** The link this run of the app was started with, once handled (iOS reports it twice at start-up). */
+let startLink: string | null = null;
+const startedAt = Date.now();
+/** Within this long of start-up, a link reported again is the start link's echo, not a new tap. */
+const START_ECHO_MS = 5000;
 
 /** The link the app was started with, if it is new to this run (null on the web and otherwise). */
 export function launchUrl(): Promise<string | null> {
@@ -226,8 +231,9 @@ export function launchUrl(): Promise<string | null> {
   launch ??= App.getLaunchUrl()
     .then((r) => {
       const url = r?.url;
-      if (!url || sessionGet(LAST_LAUNCH) === url) return null;
+      if (!url || url === startLink || sessionGet(LAST_LAUNCH) === url) return null;
       sessionSet(LAST_LAUNCH, url);
+      startLink = url;
       return url;
     })
     .catch(() => null);
@@ -239,9 +245,14 @@ export function launchUrl(): Promise<string | null> {
 export function onDeepLink(cb: (url: string) => void): void {
   if (!isNative) return;
   void App.addListener('appUrlOpen', ({ url }) => {
-    // iOS also reports the start link here: handled once
-    if (sessionGet(LAST_LAUNCH) === url) return;
-    sessionSet(LAST_LAUNCH, url);
+    const early = Date.now() - startedAt < START_ECHO_MS;
+    // iOS also reports the start link here, right at start-up: that echo is handled once. Any later
+    // tap opens its card — the same link tapped again too (the player went back to a friend's card).
+    if (early && url === startLink) return;
+    if (early && !startLink) {
+      startLink = url;
+      sessionSet(LAST_LAUNCH, url);
+    }
     cb(url);
   });
 }

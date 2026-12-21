@@ -74,6 +74,19 @@ export interface SessionInfo {
   lastBreak: number;
 }
 
+/** The tab open in this visit (session storage): a refresh returns to it. */
+export const TAB_KEY = 'guaguamiao.tab';
+const TABS_KNOWN: readonly Tab[] = ['scratch', 'cats', 'upgrades', 'gift', 'me'];
+/** The tab this visit was on before a refresh, if any. */
+export function savedTab(): Tab | null {
+  try {
+    const t = sessionStorage.getItem(TAB_KEY) as Tab | null;
+    return t && TABS_KNOWN.includes(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A pause this long counts as a break. */
 const BREAK_GAP_MS = 5 * 60_000;
 /** The break note waits this long after a card opens (the result, and a big-win dialog, come first). */
@@ -122,7 +135,7 @@ export interface Store {
   applyOffline(now: number): void;
   setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   /** `stillValid`: asked again when the news' turn comes (a tip about something already done is dropped) */
-  toast(t: Omit<Toast, 'id'>, stillValid?: () => boolean): void;
+  toast(t: Omit<Toast, 'id'>, stillValid?: () => boolean, hooks?: ToastHooks): void;
   dismissToast(id: number): void;
   openModal(m: Modal): void;
   closeModal(): void;
@@ -140,11 +153,18 @@ export interface Store {
 }
 
 let toastSeq = 0;
-const toastQueue: { t: Toast; valid?: () => boolean }[] = [];
+/** Told when a piece of news is actually shown, or dropped without being shown. */
+export interface ToastHooks {
+  shown?(): void;
+  dropped?(): void;
+}
+const toastQueue: { t: Toast; valid?: () => boolean; hooks?: ToastHooks }[] = [];
+/** Tips waiting in line (each is marked as seen only once it has really been shown). */
+const queuedTips = new Set<string>();
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 /** How long one piece of news stays up (shorter while more news is waiting). */
-const TOAST_MS = 2600;
-const TOAST_BUSY_MS = 1700;
+const TOAST_MS = 3000;
+const TOAST_BUSY_MS = 2000;
 let lastTick = 0;
 let lastInputAt = Date.now();
 /** Called on any touch/key: lets an untouched, open app count as a break. */
@@ -167,23 +187,23 @@ function handleGameEvents(
     switch (e.type) {
       case 'achievement': {
         const a = ACHIEVEMENTS.find((x) => x.id === e.id);
-        if (a) push({ icon: a.icon, title: `成就达成：${a.name}`, body: a.badge ? `${a.desc} · 纪念徽章` : `${a.desc} · 奖金永久 +2%`, tone: 'gold' });
+        if (a) push({ icon: a.icon, title: `成就达成：${a.name}`, body: a.badge ? `${a.desc} · 纪念徽章` : `${a.desc} · 奖金 +2%`, tone: 'gold' });
         bus.emit({ type: 'achievement', id: e.id });
         break;
       }
       case 'collection': {
         const def = tierDef(e.tier);
-        push({ icon: '📖', title: `集齐「${def.name}」全部奖级`, body: '这种卡的奖金永久 ×1.5', tone: 'gold' });
+        push({ icon: '📖', title: `集齐「${def.name}」全部奖级`, body: '这种卡奖金永久 ×1.5', tone: 'gold' });
         bus.emit({ type: 'collection', tier: e.tier });
         break;
       }
       case 'challenge': {
         const def = L.challengeDef(e.id);
         if (e.result === 'done') {
-          push({ icon: def.icon, title: `挑战完成：${def.name}`, body: `${def.reward}；限制已解除，这一轮照常继续`, tone: 'gold' });
+          push({ icon: def.icon, title: `挑战完成：${def.name}`, body: def.reward, tone: 'gold' });
           bus.emit({ type: 'achievement', id: `challenge_${e.id}` });
         } else {
-          push({ icon: '⏱️', title: `挑战「${def.name}」时间到了`, body: '没关系，这一轮照常继续；随时可以再试', tone: 'info' });
+          push({ icon: '⏱️', title: `挑战「${def.name}」时间到了`, body: '这一轮照常继续，随时可再试', tone: 'info' });
         }
         break;
       }
@@ -222,36 +242,36 @@ const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id
   {
     key: 'nudgeCat',
     when: (g) => totalCats(g) === 0 && g.prestiges === 0 && g.coins >= catCost(1, 0, 1),
-    toast: { icon: '🐱', title: '可以雇第一只猫了', body: '去「猫咪」页雇它，它会一直帮你刮卡', tone: 'good' },
+    toast: { icon: '🐱', title: '可以雇第一只猫了', body: '去「猫咪」页雇它，自动帮你刮', tone: 'good' },
   },
   {
     key: 'nudgeUnlock',
     when: (g) => !g.tiers[1].unlocked && g.prestiges === 0 && g.coins >= unlockCost(2),
-    toast: { icon: '🗂️', title: '新卡可以解锁了', body: '「猫咪」页最下面解锁「幸运号码」，每张奖金是现在的十倍', tone: 'good' },
+    toast: { icon: '🗂️', title: '新卡可以解锁了', body: '「猫咪」页底部解锁，奖金高十倍', tone: 'good' },
   },
   {
     // the tip names 肉垫按摩, so it waits until that one is affordable (金刚刮片 is cheaper)
     key: 'nudgeUpgrade',
     when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && upgradeMax(g, 'paw') > 0 && g.coins >= upgradeCost('paw', 0, g),
-    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '「升级」页的肉垫按摩：亲手刮的奖金更高', tone: 'good' },
+    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '「升级」页肉垫按摩：手刮奖金更高', tone: 'good' },
   },
   {
     key: 'nudgePrestige',
     when: (g) => g.prestiges === 0 && L.prestigeGain(g) >= 5,
-    toast: { icon: '🔄', title: '可以转运了', body: '「升级 › 转运」换福气：所有奖金永久提升，还能点亮天赋', tone: 'gold' },
+    toast: { icon: '🔄', title: '可以转运了', body: '「升级 › 转运」：奖金永久提升', tone: 'gold' },
   },
 ];
 
 /** A fresh start (转运, a challenge, an imported or cleared save): news about the old run is dropped. */
 /** Shows one piece of news and starts its timer. */
-let showToast: (t: Toast) => void = () => {};
+let showToast: (t: Toast, hooks?: ToastHooks) => void = () => {};
 /** Shows the next waiting news that still holds, if nothing is up and no gift card is open. */
 let showNextToast: () => void = () => {};
 
 function clearNews(set: (fn: (s: Store) => void) => void) {
   for (const t of toastTimers.values()) clearTimeout(t);
   toastTimers.clear();
-  toastQueue.length = 0;
+  for (const q of toastQueue.splice(0)) q.hooks?.dropped?.();
   set((s) => {
     s.ui.toasts = [];
   });
@@ -280,18 +300,22 @@ export const useStore = create<Store>()(
   immer((set, get) => {
     const fmt = (n: number) => formatNumber(n, get().settings.numberFormat);
     const push = (t: Omit<Toast, 'id'>) => get().toast(t);
-    showToast = (item) => {
+    showToast = (item, hooks) => {
       set((s) => {
         s.ui.toasts.push(item);
       });
       toastTimers.set(item.id, setTimeout(() => get().dismissToast(item.id), toastQueue.length ? TOAST_BUSY_MS : TOAST_MS));
+      hooks?.shown?.();
     };
     showNextToast = () => {
       if (get().ui.toasts.length || get().ui.holdModals) return;
       while (toastQueue.length) {
         const next = toastQueue.shift()!;
-        if (next.valid && !next.valid()) continue;
-        showToast(next.t);
+        if (next.valid && !next.valid()) {
+          next.hooks?.dropped?.();
+          continue;
+        }
+        showToast(next.t, next.hooks);
         return;
       }
     };
@@ -330,6 +354,12 @@ export const useStore = create<Store>()(
       },
 
       setTab(tab) {
+        // a page refresh comes back to the same tab (this visit only)
+        try {
+          sessionStorage.setItem(TAB_KEY, tab);
+        } catch {
+          /* not kept: a refresh opens 刮卡 */
+        }
         set((s) => {
           // tapping the tab you're on starts that screen afresh (e.g. back to the 送卡 editor)
           if (s.ui.tab === tab) s.ui.retap++;
@@ -508,14 +538,14 @@ export const useStore = create<Store>()(
       abandonChallenge() {
         const id = get().game.challenge;
         mutate((g) => L.abandonChallenge(g));
-        if (id) push({ icon: '🏳️', title: `已放弃挑战「${L.challengeDef(id).name}」`, body: '限制已解除，这一轮照常继续；随时可以再开', tone: 'info' });
+        if (id) push({ icon: '🏳️', title: `已放弃挑战「${L.challengeDef(id).name}」`, body: '限制已解除，这一轮照常继续', tone: 'info' });
       },
 
       prestige() {
         const ended = get().game.challenge;
         const gain = mutate((g) => L.prestige(g, Date.now()));
         if (gain > 0) clearNews(set);
-        if (gain > 0 && ended) push({ icon: '🏁', title: `挑战「${L.challengeDef(ended).name}」已结束`, body: '转运会结束挑战；随时可以再开', tone: 'info' });
+        if (gain > 0 && ended) push({ icon: '🏁', title: `挑战「${L.challengeDef(ended).name}」已结束`, body: '转运会结束挑战，随时可再开', tone: 'info' });
         if (gain > 0) {
           set((s) => {
             s.ui.lastReveal = null;
@@ -566,9 +596,18 @@ export const useStore = create<Store>()(
           for (const n of NUDGES) {
             // tips wait until the first card has been played, and never interrupt a card being scratched
             if (!g.hints.firstReveal || (g.current && !g.current.revealed)) break;
-            if (!g.hints[n.key] && n.when(g)) {
-              get().markHint(n.key);
-              get().toast(n.toast, () => n.when(get().game));
+            if (!g.hints[n.key] && !queuedTips.has(n.key) && n.when(g)) {
+              // seen once it is really shown; if it no longer holds when its turn comes it is dropped
+              // unseen, and comes back the next time it holds
+              const key = n.key;
+              queuedTips.add(key);
+              get().toast(n.toast, () => n.when(get().game), {
+                shown: () => {
+                  queuedTips.delete(key);
+                  get().markHint(key);
+                },
+                dropped: () => queuedTips.delete(key),
+              });
               break; // one at a time
             }
           }
@@ -609,16 +648,16 @@ export const useStore = create<Store>()(
         });
       },
 
-      toast(t, stillValid) {
+      toast(t, stillValid, hooks) {
         const item = { ...t, id: ++toastSeq };
         // one at a time, beside the coin count; the rest wait their turn (a short line, oldest dropped
         // first). While a gift card is open nothing is shown, so news waits until the player is back.
         if (get().ui.toasts.length >= 1 || get().ui.holdModals) {
-          toastQueue.push({ t: item, valid: stillValid });
-          if (toastQueue.length > 6) toastQueue.shift();
+          toastQueue.push({ t: item, valid: stillValid, hooks });
+          if (toastQueue.length > 6) toastQueue.shift()!.hooks?.dropped?.();
           return;
         }
-        showToast(item);
+        showToast(item, hooks);
       },
 
       dismissToast(id) {

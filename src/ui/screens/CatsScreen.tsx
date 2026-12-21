@@ -120,7 +120,8 @@ export function CatsScreen() {
             </div>
           </div>
         </div>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
+        {/* with large text the buy-amount buttons go under the income instead of off the edge */}
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 8 }}>
           <div>
             <div className="muted">全店每秒收入</div>
             <div style={{ fontSize: 24, fontWeight: 900 }} className="num">

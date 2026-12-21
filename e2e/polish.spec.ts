@@ -36,7 +36,8 @@ test('an unsent gift card survives switching tabs and reloading', async ({ page 
   await expect(page.locator('input, textarea').first()).toHaveValue('其实我一直想说……');
   await page.reload();
   await dismissTutorial(page); // (a brand-new player: the game hadn't saved yet — the draft is kept on its own)
-  await page.getByTestId('tab-gift').click();
+  // a refresh comes back to 送卡 (where the player was); a brand-new player's starts on 刮卡
+  if (!(await page.getByTestId('screen-gift').count())) await page.getByTestId('tab-gift').click();
   await expect(page.locator('input, textarea').first()).toHaveValue('其实我一直想说……');
 });
 

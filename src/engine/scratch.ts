@@ -43,6 +43,8 @@ export interface ScratchConfig {
 export type CoverPainter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const MAX_DPR = 2;
+/** How long an opened card keeps absorbing strokes after the last finger lifts (see settle). */
+const SETTLE_MS = 700;
 /** Numbers per recorded stroke segment: x0, y0, x1, y1, brush. */
 export const SEG = 5;
 /** A finger must travel this far (CSS px) before it scratches: a tap, or a trembling still finger, erases nothing. */
@@ -69,6 +71,8 @@ export class ScratchSurface {
   private rect: DOMRect | null = null;
   private progressQueued = false;
   private destroyed = false;
+  /** after the card opened: strokes are still absorbed until this long after the last finger lifts */
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
   /** where touches are caught: by default the canvas, ideally the card around it (see constructor) */
   private target: HTMLElement;
 
@@ -96,6 +100,8 @@ export class ScratchSurface {
     t.addEventListener('pointerup', this.onUp);
     t.addEventListener('pointercancel', this.onUp);
     t.addEventListener('lostpointercapture', this.onUp);
+    t.addEventListener('touchstart', this.onTouch, { passive: false });
+    t.addEventListener('touchmove', this.onTouch, { passive: false });
     canvas.addEventListener('contextmenu', this.prevent);
     canvas.addEventListener('contextlost', this.onLost);
     canvas.addEventListener('contextrestored', this.onRestored);
@@ -104,8 +110,9 @@ export class ScratchSurface {
   /* A phone short of memory may drop a canvas's pixels: the foil would vanish without the card
      having been scratched. The owner hides the face meanwhile; the foil is repainted (with the
      strokes made so far) when the canvas comes back. */
-  private onLost = (e: Event) => {
-    e.preventDefault(); // ask for the canvas back
+  // (not cancelled: for a 2D canvas, cancelling "contextlost" tells the browser NOT to give it back —
+  // the opposite of WebGL's convention)
+  private onLost = () => {
     this.cfg.onContextLost?.(true);
   };
 
@@ -189,18 +196,44 @@ export class ScratchSurface {
   complete(silent = false) {
     if (this.done) return;
     this.done = true;
-    this.pointers.clear();
-    this.canvas.style.pointerEvents = 'none';
     this.canvas.classList.add('scratch-done');
-    this.target.style.touchAction = ''; // the card scrolls normally again
+    // A finger still rubbing when the card opens keeps the card until it lifts (its last moves are
+    // still held, see onMove). Let go of it mid-stroke and the rest of that stroke turns into a page
+    // scroll that flings on release — and the browser spends the player's next tap (再来一张!) on
+    // stopping that fling instead of clicking.
+    if (this.pointers.size === 0) this.settle();
     if (silent) return;
     this.cfg.onStrokeEnd?.();
     this.cfg.onProgress?.(1);
     this.cfg.onComplete?.();
   }
 
+  /**
+   * After the card opens, people keep rubbing for a moment (they haven't noticed yet). If the card
+   * were an ordinary scrolling part of the page by then, that rubbing would scroll it and fling on
+   * release — and the browser would spend the next tap (on 再来一张) stopping the fling. So strokes
+   * on the card are still absorbed until it has been left alone for a moment.
+   */
+  private settle() {
+    clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => {
+      if (this.pointers.size === 0 && !this.destroyed) this.release();
+    }, SETTLE_MS);
+  }
+
+  /** The card goes back to being an ordinary part of the page: it scrolls, and taps reach what's under the foil. */
+  private release() {
+    clearTimeout(this.settleTimer);
+    this.settleTimer = undefined;
+    this.released = true;
+    this.canvas.style.pointerEvents = 'none';
+    this.target.style.touchAction = '';
+  }
+  private released = false;
+
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.settleTimer);
     const c = this.canvas;
     // release the bitmap right away (iOS caps total canvas memory)
     c.width = 0;
@@ -211,6 +244,8 @@ export class ScratchSurface {
     t.removeEventListener('pointerup', this.onUp);
     t.removeEventListener('pointercancel', this.onUp);
     t.removeEventListener('lostpointercapture', this.onUp);
+    t.removeEventListener('touchstart', this.onTouch);
+    t.removeEventListener('touchmove', this.onTouch);
     t.style.touchAction = '';
     c.removeEventListener('contextmenu', this.prevent);
     c.removeEventListener('contextlost', this.onLost);
@@ -218,6 +253,24 @@ export class ScratchSurface {
   }
 
   private prevent = (e: Event) => e.preventDefault();
+
+  /**
+   * A touch on the foil belongs to the game: its touch events are cancelled, so the browser makes no
+   * gestures of its own from it. touch-action alone keeps the page from moving, but a fast sideways
+   * rub still starts an invisible "fling" in the browser — and the next tap (再来一张!) is spent on
+   * stopping that fling instead of clicking. (Touches on the card around the foil are left alone:
+   * a vertical swipe there scrolls the page. Tap-to-reveal mode needs its taps: left alone too.)
+   */
+  private onTouch = (e: TouchEvent) => {
+    if (this.cfg.disabled || this.released) return;
+    const on = e.target as Node | null;
+    if (on === this.canvas) {
+      e.preventDefault();
+      return;
+    }
+    // an opened card still settling (see settle): rubbing anywhere on it is absorbed
+    if (this.done && on instanceof Element && !on.closest('button, a, input, select, textarea')) e.preventDefault();
+  };
 
   private local(e: PointerEvent) {
     const r = this.rect ?? this.canvas.getBoundingClientRect();
@@ -227,7 +280,15 @@ export class ScratchSurface {
   }
 
   private onDown = (e: PointerEvent) => {
-    if (this.done || this.cfg.disabled) return;
+    if (this.done) {
+      // opened, still settling (see settle): the stroke is absorbed, nothing more happens
+      if (this.released || (e.target instanceof Element && e.target.closest('button, a, input, select, textarea'))) return;
+      e.preventDefault();
+      clearTimeout(this.settleTimer);
+      this.pointers.set(e.pointerId, { x: 0, y: 0, t: e.timeStamp, rubbing: true });
+      return;
+    }
+    if (this.cfg.disabled) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     // buttons on the card (e.g. the rules button in its header) keep working as buttons
     if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea')) return;
@@ -246,7 +307,11 @@ export class ScratchSurface {
 
   private onMove = (e: PointerEvent) => {
     const last = this.pointers.get(e.pointerId);
-    if (!last || this.done) return;
+    if (!last) return;
+    if (this.done) {
+      e.preventDefault(); // the stroke that opened the card: held to the end, scratches nothing more
+      return;
+    }
     // locked while a finger was already down (e.g. another box of a 三选一 card was chosen)
     if (this.cfg.disabled) {
       this.onUp(e);
@@ -303,7 +368,8 @@ export class ScratchSurface {
     if (!this.pointers.delete(e.pointerId)) return;
     if (this.pointers.size === 0) {
       this.rect = null;
-      this.cfg.onStrokeEnd?.();
+      if (this.done) this.settle(); // the last finger lifted: a moment's calm, then the card lets go
+      else this.cfg.onStrokeEnd?.();
     }
   };
 

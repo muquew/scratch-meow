@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client';
-import { noteUserInput, useStore } from './game/store';
+import { noteUserInput, savedTab, useStore } from './game/store';
 import { BACKUP_KEY, normalizeSave, parseSave, SAVE_KEY, serialize, type SaveFile } from './game/save';
 import { isNative, launchUrl, onAppActiveChange, onDeepLink, setReminders, storageGet, storageSet, type Reminder } from './platform/native';
 import { offlineCapSeconds, totalIncome } from './game/economy';
-import { extractGiftCode, unmangleLink } from './gift/codec';
+import { extractGiftCode, unmangleLink, type GiftRecord } from './gift/codec';
 import { sfx } from './engine/audio';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -17,9 +17,10 @@ initInstall();
 // repair it (offline, the cached page can answer that path). A ?g=CODE link becomes #/g/CODE too.
 {
   const path = unmangleLink(location.pathname);
-  const odd = path.match(/^(.*?\/)#\s*\/g\/([A-Za-z0-9+\-_$ ]+)\/?$/);
+  const odd = path.match(/^(.*?\/)#\s*\/\s*g\s*\/(.+)$/);
   const query = location.search.match(/[?&]g=([^&#]+)/);
-  if (odd) history.replaceState(null, '', `${odd[1]}#/g/${odd[2].replace(/ /g, '+')}`);
+  // (all of it goes along: the code is read out of whatever a chat app glued on after it)
+  if (odd) history.replaceState(null, '', `${odd[1]}#/g/${encodeURIComponent(odd[2]).replace(/%2B/gi, '+')}`);
   else if (query && !location.hash.startsWith('#/g/')) {
     const rest = location.search.replace(/([?&])g=[^&#]*&?/, '$1').replace(/[?&]$/, '');
     history.replaceState(null, '', `${location.pathname}${rest}#/g/${unmangleLink(query[1])}`);
@@ -117,15 +118,40 @@ function ownsSave(): boolean {
  */
 let saving = false;
 let stale = false;
+/* A window that only showed a friend's card doesn't save (see above): the cards it opened wait in a
+   small inbox, and the window that saves adds them to the player's 收到的卡. */
+const INBOX_KEY = 'guaguamiao.inbox';
+function addToInbox(list: GiftRecord[]) {
+  try {
+    const box = JSON.parse(localStorage.getItem(INBOX_KEY) ?? '[]') as GiftRecord[];
+    localStorage.setItem(INBOX_KEY, JSON.stringify([...list, ...box].slice(0, 50)));
+  } catch {
+    /* storage blocked: then nothing is saved anywhere anyway */
+  }
+}
+function takeInbox() {
+  if (isNative) return;
+  try {
+    const raw = localStorage.getItem(INBOX_KEY);
+    if (!raw) return;
+    localStorage.removeItem(INBOX_KEY);
+    const box = normalizeSave({ gifts: { received: JSON.parse(raw) } }, Date.now()).gifts.received;
+    for (const r of box.reverse()) useStore.getState().addReceivedGift(r);
+  } catch {
+    /* unreadable: dropped */
+  }
+}
+
 async function persist(force = false) {
   if (saving || stale || !useStore.getState().ui.ready || !ownsSave()) return;
   if (!force && document.visibilityState === 'hidden') return;
   saving = true;
   try {
+    takeInbox();
     const ok = await storageSet(SAVE_KEY, serialize(useStore.getState().snapshot()));
     const st = useStore.getState();
     if (!ok && !st.ui.saveFailed) {
-      st.toast({ icon: '⚠️', title: '进度没能保存', body: '存储空间可能满了或被浏览器禁止；可点顶上的「未保存」导出存档码', tone: 'info' });
+      st.toast({ icon: '⚠️', title: '进度没能保存', body: '点顶上「未保存」导出存档码', tone: 'info' });
     }
     st.setSaveFailed(!ok);
   } finally {
@@ -171,11 +197,14 @@ async function boot() {
   const store = useStore.getState();
   const isNewPlayer = !save.game.hints.tutorial && !save.game.stats.handBought && !save.game.stats.lifetimeEarned;
   store.load(save, now);
+  // a refresh comes back to the tab the player was on (a brand-new visit starts on 刮卡)
+  const tab = savedTab();
+  if (tab && tab !== 'scratch' && !isNewPlayer) useStore.setState((s) => void (s.ui.tab = tab));
   // a gift card opened from a link comes first; game dialogs wait until the player leaves it
   store.setHoldModals(onGiftRoute());
   // time away is always credited, even when the app was opened through a gift link
   store.applyOffline(now);
-  if (broken) store.toast({ icon: '⚠️', title: '存档读取失败，已重新开始', body: '原数据已另存，可在「我的 › 设置」复制出来', tone: 'info' });
+  if (broken) store.toast({ icon: '⚠️', title: '存档读取失败，已重新开始', body: '原数据另存在「我的 › 设置」', tone: 'info' });
   if (isNewPlayer) store.openModal({ kind: 'tutorial' });
 
   document.documentElement.dataset.build = __BUILD_ID__;
@@ -187,20 +216,30 @@ async function boot() {
   void nativeChrome();
   // reminders were for while the app was away: a fresh start clears any left from last time
   if (isNative) void setReminders([]);
-  // this window is the one in use from now on (it was just opened)
-  claimWindow();
+  // this window is the one in use from now on (it was just opened) — unless it only shows a friend's
+  // card: looking at a card in another tab must not take the game over from the tab being played
+  if (!onGiftRoute()) claimWindow();
   // any touch or key marks the player as present (an untouched open app counts as a break) and makes
-  // this the window in use
+  // this the window in use (on a gift card, only once the player goes on into the game)
   for (const type of ['pointerdown', 'keydown'] as const) {
     window.addEventListener(
       type,
       () => {
         noteUserInput(Date.now());
-        if (!stale) claimWindow();
+        if (!stale && !onGiftRoute()) claimWindow();
       },
       { passive: true, capture: true },
     );
   }
+  window.addEventListener('hashchange', () => {
+    if (!stale && !onGiftRoute()) claimWindow();
+  });
+  // cards opened in a window that isn't the one saving go to the one that is (see takeInbox)
+  useStore.subscribe((s, prev) => {
+    if (s.gifts.received === prev.gifts.received || (ownsSave() && !stale)) return;
+    const fresh = s.gifts.received.filter((r) => !prev.gifts.received.some((p) => p.code === r.code));
+    if (fresh.length) addToInbox(fresh);
+  });
 
   // game loop — paused while hidden; the gap is credited as offline time on return
   let timer: number | undefined;

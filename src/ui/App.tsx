@@ -10,7 +10,7 @@ import { CatsScreen } from './screens/CatsScreen';
 import { MeScreen } from './screens/MeScreen';
 import { ScratchScreen } from './screens/ScratchScreen';
 import { UpgradesScreen } from './screens/UpgradesScreen';
-import { FxBridge, Hud, Modals, TabBar } from './Shell';
+import { FxBridge, Hud, Modals, NewsAnnouncer, TabBar } from './Shell';
 
 /** A gift route: its code, or '-' for a route whose code is missing or unreadable (shown as a broken card). */
 function giftCodeFromHash(): string | null {
@@ -68,7 +68,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
         if (g.hints.nudgeInstall || g.stats.handCards < 40 || (g.current && !g.current.revealed) || s.ui.modal || s.ui.holdModals) return;
         if (!installWay()) return;
         s.markHint('nudgeInstall');
-        s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '「我的 › 设置」里添加到主屏幕，没网也能玩', tone: 'info' });
+        s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '「我的 › 设置」里添加，没网也能玩', tone: 'info' });
       }),
     [],
   );
@@ -133,6 +133,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
           </>
         )}
       </div>
+      <NewsAnnouncer />
       <Modals />
       <FxBridge rootRef={rootRef} />
       {/* a gift card doesn't depend on the game's progress: it stays usable, and the notice waits */}

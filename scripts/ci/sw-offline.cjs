@@ -59,8 +59,26 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await settle();
   s = await state();
   check(s.build === buildOf('v1') && s.pill, `deploy during a session: the open v1 page offers the update (pill=${s.pill})`);
-  check(Object.keys(s.caches).join() === 'guaguamiao-' + buildOf('v2'), `only the v2 cache remains (${Object.keys(s.caches)})`);
+  // v1's copy is kept, one version back, for pages still running v1 (their later files live only there)
+  const kept = Object.keys(s.caches).filter((k) => k !== 'guaguamiao-builds').sort();
+  check(JSON.stringify(kept) === JSON.stringify(['guaguamiao-' + buildOf('v1'), 'guaguamiao-' + buildOf('v2')].sort()), `v2 cache added, v1 kept one version back (${kept})`);
   check(JSON.stringify(s.caches['guaguamiao-' + buildOf('v2')]) === JSON.stringify(expectFiles('v2')), 'v2 offline copy is complete');
+
+  // the v1 page, still open, now loads a file that only v1 has (the QR code library): it still works —
+  // also once the browser's own HTTP cache no longer has it (as after its 10 minutes)
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.clearBrowserCache');
+  await cdp.detach();
+  await page.getByTestId('tab-gift').click();
+  await page.getByTestId('tpl-thanks').click();
+  await page.getByTestId('gift-create').click();
+  await page.waitForTimeout(1500);
+  const qr = await page.evaluate(() => {
+    const c = document.querySelector('canvas.qr');
+    return { failed: !!document.querySelector('[data-testid=qr-failed]'), drawn: !!c && c.width > 0 };
+  });
+  check(qr.drawn && !qr.failed, `after a deploy the open v1 page still draws its QR code (drawn=${qr.drawn}, failed=${qr.failed})`);
+  await page.getByTestId('tab-scratch').click();
 
   // tapping the pill reloads into v2 (bypassing the HTTP cache's stale index.html)
   await page.getByTestId('update-ready').click(); await page.waitForLoadState(); await settle();

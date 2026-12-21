@@ -29,12 +29,22 @@ self.addEventListener('install', (e) => {
   );
 });
 
+// The previous version's copy is kept (one version back, no more): a page that was opened before a
+// deploy still runs the old code, and the files it loads later (the QR code, the share poster…) have
+// names only the old version knows — the site no longer has them.
+const BUILDS = 'guaguamiao-builds';
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('guaguamiao-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
+    (async () => {
+      const meta = await caches.open(BUILDS);
+      const res = await meta.match('./__builds__');
+      const order = res ? await res.json() : [];
+      const keep = [...order.filter((k) => k !== CACHE), CACHE].slice(-2);
+      await meta.put('./__builds__', new Response(JSON.stringify(keep)));
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('guaguamiao-') && k !== BUILDS && !keep.includes(k)).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })(),
   );
 });
 
@@ -64,10 +74,12 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
+  // this version's copy first, then the previous version's (a page still running it), then the network
   e.respondWith(
     caches
       .open(CACHE)
       .then((c) => c.match(req))
+      .then((hit) => hit || caches.match(req))
       .then((hit) => hit || fetch(req)),
   );
 });

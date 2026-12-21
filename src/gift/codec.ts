@@ -42,15 +42,22 @@ export const LIMITS = { name: 12, cover: 16, headline: 24, message: 120, emoji: 
 const segmenter =
   typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new (Intl as unknown as { Segmenter: new (l?: string, o?: object) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter(undefined, { granularity: 'grapheme' }) : null;
 
+/** The longest a single character may be, in UTF-16 units: a family emoji with skin tones is 19.
+ *  Anything longer (a letter under thousands of stacked accents) is cut back to its first code point,
+ *  so "12 characters" can never mean megabytes. */
+const MAX_CLUSTER = 24;
+
 /** The characters of a text as a person counts them. */
 export function graphemes(s: string): string[] {
-  return segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : [...s];
+  const all = segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : [...s];
+  return all.map((g) => (g.length > MAX_CLUSTER ? String.fromCodePoint(g.codePointAt(0)!) : g));
 }
 
 /** The first `n` characters of a text (as a person counts them). */
 export function clipText(s: string, n: number): string {
   const g = graphemes(s);
-  return g.length > n ? g.slice(0, n).join('') : s;
+  const t = g.slice(0, n).join('');
+  return t.length === s.length ? s : t;
 }
 
 /** A message stays a message: at most this many lines, and never more than one blank line in a row
@@ -118,9 +125,15 @@ function checksum(json: string): string {
 }
 
 /** Fields equal to the template's defaults are left out of the link (decode fills them back in). */
-export function encodeGift(p: GiftPayload): string {
+/**
+ * `nonce`: a few random characters that make each card the player makes its own link, even when its
+ * words are a template's unchanged — so a friend's identical card is never mistaken for one of the
+ * player's own, and two friends' identical cards are two cards. (Decoding ignores it.)
+ */
+export function encodeGift(p: GiftPayload, nonce?: string): string {
   const tpl = GIFT_TEMPLATES.find((t) => t.id === p.t);
-  const slim: Partial<GiftPayload> = { ...p };
+  const slim: Partial<GiftPayload> & { n?: string } = { ...p };
+  if (nonce) slim.n = nonce;
   if (tpl) {
     if (slim.th === tpl.theme) delete slim.th;
     if (slim.c === tpl.cover) delete slim.c;

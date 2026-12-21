@@ -14,6 +14,13 @@
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- the first moment on a slow connection: the shop's colour and "开张中…" straight away, not a
+         white page while the stylesheet is still on its way -->
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      .loading { height: 100%; display: grid; place-items: center; color: #fff; font: 900 18px system-ui, -apple-system, sans-serif; background: #e8483a; }
+      @media (prefers-color-scheme: dark) { .loading { background: #a8322a; } }
+    </style>
   </head>
   <body>
     <div id="root"><div class="loading">刮刮喵 开张中…</div></div>

@@ -3,7 +3,7 @@ import { useStore } from '../game/store';
 import { Icon } from '../ui/components/Icon';
 import { copyText, isNative, readClipboard, shareImage, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
-import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, isFramed, LIMITS, sanitizePayload, shareBase, tidyLines, type GiftPayload, type GiftRecord } from './codec';
+import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, giftLinkProblem, graphemes, isFramed, LIMITS, sanitizePayload, shareBase, tidyLines, type GiftPayload, type GiftRecord } from './codec';
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, PICK_BOXES, templateById, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
 import { setInnerBack } from '../ui/nav';
@@ -99,14 +99,67 @@ function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPaylo
   return { ...p, h: p.h || '（写点什么）', o: p.o && p.o.length >= 2 ? p.o : ['选项一', '选项二'] };
 }
 
+type FieldProps = {
+  id: string;
+  value: string;
+  /** most characters, as a person counts them (an emoji is one) */
+  limit: number;
+  onValue(v: string): void;
+  /** a message: kept to a few lines */
+  lines?: boolean;
+  multiline?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  onKeyDown?(e: React.KeyboardEvent): void;
+};
+
 /**
- * A field's text after a keystroke: held to its limit as a person counts characters (an emoji is one,
- * and is never cut in half), and a message to a few lines. While an input method is still composing
- * (pinyin and the like) the text is left alone until the characters are chosen.
+ * A text field held to its limit as a person counts characters (an emoji is one and is never cut in
+ * half), behaving like the browser's own length limit: a keystroke into a full field is refused, with
+ * the text and the caret left where they were; a paste is cut to fit. Text typed through an input
+ * method (pinyin and the like) is checked once its characters are chosen — if the field was already
+ * full before, the composition is refused as a whole.
  */
-function fit(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>, limit: number, lines = false): string {
-  const v = lines ? tidyLines(e.target.value) : e.target.value;
-  return (e.nativeEvent as InputEvent).isComposing ? v : clipText(v, limit);
+function LimitedField({ id, value, limit, onValue, lines = false, multiline = false, placeholder, disabled, onKeyDown }: FieldProps) {
+  const composing = useRef(false);
+  const before = useRef(value);
+  const accept = (raw: string, prev: string, el: HTMLInputElement | HTMLTextAreaElement) => {
+    let v = lines ? tidyLines(raw) : raw;
+    if (graphemes(v).length > limit) {
+      if (graphemes(prev).length >= limit) v = prev; // already full: the typing is refused
+      else v = clipText(v, limit); // a paste: what fits
+    }
+    if (v !== raw) {
+      // the field shows something other than what was typed: put the caret back where it belongs
+      const caret = Math.max(0, Math.min(v.length, (el.selectionStart ?? v.length) - (raw.length - v.length)));
+      requestAnimationFrame(() => {
+        if (document.activeElement === el) el.setSelectionRange(caret, caret);
+      });
+    }
+    onValue(v);
+  };
+  const props = {
+    id,
+    className: 'input',
+    value,
+    placeholder,
+    disabled,
+    onKeyDown,
+    onCompositionStart: () => {
+      composing.current = true;
+      before.current = value;
+    },
+    onCompositionEnd: (e: React.CompositionEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      composing.current = false;
+      accept(e.currentTarget.value, before.current, e.currentTarget);
+    },
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      // while characters are being chosen the text is left alone (checked at the end)
+      if (composing.current) onValue(e.target.value);
+      else accept(e.target.value, value, e.target);
+    },
+  };
+  return multiline ? <textarea {...props} /> : <input {...props} />;
 }
 
 function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r: GiftRecord): void; onCancel(): void }) {
@@ -157,7 +210,9 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       setError(tpl.mode === 'random' ? '至少要有 2 个选项' : tpl.mode === 'pick' ? '三个格子都要写上东西' : '刮开后的大字不能为空');
       return;
     }
-    const code = encodeGift(clean);
+    // the same card made again is the same link (one entry in the list); a new card gets its own
+    const same = useStore.getState().gifts.made.find((r) => JSON.stringify(r.payload) === JSON.stringify(clean));
+    const code = same?.code ?? encodeGift(clean, Math.random().toString(36).slice(2, 6));
     onDone({ id: code.slice(-10) + Date.now().toString(36), createdAt: Date.now(), code, payload: clean });
   };
 
@@ -187,13 +242,13 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <label htmlFor="g-to">
             送给 <small>{LIMITS.name} 字内，可不填</small>
           </label>
-          <input id="g-to" className="input" value={p.to ?? ''} placeholder="TA 的名字" onChange={(e) => set({ to: fit(e, LIMITS.name) })} />
+          <LimitedField id="g-to" value={p.to ?? ''} limit={LIMITS.name} placeholder="TA 的名字" onValue={(v) => set({ to: v })} />
         </div>
         <div className="field">
           <label htmlFor="g-cover">
             涂层上的字 <small>刮开前就能看到</small>
           </label>
-          <input id="g-cover" className="input" value={p.c} onChange={(e) => set({ c: fit(e, LIMITS.cover) })} />
+          <LimitedField id="g-cover" value={p.c} limit={LIMITS.cover} onValue={(v) => set({ c: v })} />
         </div>
         {tpl.mode === 'pick' ? (
           <>
@@ -202,14 +257,14 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
                 <label htmlFor={`g-o${i}`}>
                   格子 {i + 1} 里藏的 <small>{LIMITS.option} 字内，位置会随机打乱</small>
                 </label>
-                <input
+                <LimitedField
                   id={`g-o${i}`}
-                  className="input"
                   value={p.o?.[i] ?? ''}
+                  limit={LIMITS.option}
                   placeholder={['奶茶一杯', '按摩十分钟', '家务我包一天'][i]}
-                  onChange={(e) => {
+                  onValue={(v) => {
                     const o = Array.from({ length: PICK_BOXES }, (_, j) => p.o?.[j] ?? '');
-                    o[i] = fit(e, LIMITS.option);
+                    o[i] = v;
                     set({ o });
                   }}
                 />
@@ -219,7 +274,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <label htmlFor="g-m">
                 刮开后显示的话 <small>{LIMITS.message} 字内，可不填</small>
               </label>
-              <textarea id="g-m" className="input" value={p.m ?? ''} placeholder={tpl.messageHint} onChange={(e) => set({ m: fit(e, LIMITS.message, true) })} />
+              <LimitedField multiline lines id="g-m" value={p.m ?? ''} limit={LIMITS.message} placeholder={tpl.messageHint} onValue={(v) => set({ m: v })} />
             </div>
           </>
         ) : tpl.mode === 'fixed' ? (
@@ -228,7 +283,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <label htmlFor="g-h">
                 刮开后的大字 <small>必填</small>
               </label>
-              <input id="g-h" className="input" value={p.h ?? ''} placeholder={tpl.headlineHint} onChange={(e) => set({ h: fit(e, LIMITS.headline) })} />
+              <LimitedField id="g-h" value={p.h ?? ''} limit={LIMITS.headline} placeholder={tpl.headlineHint} onValue={(v) => set({ h: v })} />
               {p.t === 'gender' && (
                 <div className="chips" style={{ marginTop: 6 }}>
                   <button className="chip" aria-pressed={p.h === '是个男孩！'} onClick={() => set(genderPick(p, 'boy'))}>
@@ -244,7 +299,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               <label htmlFor="g-m">
                 补充的话 <small>{LIMITS.message} 字内</small>
               </label>
-              <textarea id="g-m" className="input" value={p.m ?? ''} placeholder={tpl.messageHint} onChange={(e) => set({ m: fit(e, LIMITS.message, true) })} />
+              <LimitedField multiline lines id="g-m" value={p.m ?? ''} limit={LIMITS.message} placeholder={tpl.messageHint} onValue={(v) => set({ m: v })} />
             </div>
           </>
         ) : (
@@ -263,14 +318,14 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
               ))}
             </div>
             <div className="row">
-              <input
+              <LimitedField
                 id="g-opt"
-                className="input"
                 value={newOpt}
+                limit={LIMITS.option}
                 disabled={optionsFull}
                 placeholder={optionsFull ? `最多 ${LIMITS.options} 个选项` : '添加一个选项'}
-                onChange={(e) => setNewOpt(fit(e, LIMITS.option))}
-                onKeyDown={(e) => e.key === 'Enter' && addOption()}
+                onValue={setNewOpt}
+                onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addOption()}
               />
               <button className="btn" onClick={addOption} aria-label="添加选项" disabled={optionsFull}>
                 <Icon name="plus" />
@@ -300,7 +355,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <label htmlFor="g-from">
             署名 <small>可不填</small>
           </label>
-          <input id="g-from" className="input" value={p.fr ?? ''} placeholder="你的名字" onChange={(e) => set({ fr: fit(e, LIMITS.name) })} />
+          <LimitedField id="g-from" value={p.fr ?? ''} limit={LIMITS.name} placeholder="你的名字" onValue={(v) => set({ fr: v })} />
         </div>
       </div>
       {error && (
@@ -322,12 +377,17 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
   // file downloads work in browsers, not inside the app shell or an embedded preview
   const canDownload = !isNative && !isFramed();
 
+  // the QR library loads on demand: if it can't (a new version was published while this page stayed
+  // open, and the old file is gone), say so and offer the reload instead of showing an empty square
+  const [qrFailed, setQrFailed] = useState(false);
   useEffect(() => {
-    // drawn large so the saved PNG stays sharp; CSS shows it at 200px (the QR library loads on demand)
+    // drawn large so the saved PNG stays sharp; CSS shows it at 200px
     let alive = true;
     void import('qrcode')
       .then(({ default: QRCode }) => (alive && qrRef.current ? QRCode.toCanvas(qrRef.current, info.qrText, { margin: 2, width: 600, errorCorrectionLevel: 'L' }) : undefined))
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setQrFailed(true);
+      });
     return () => {
       alive = false;
     };
@@ -343,7 +403,7 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
       const { makePoster } = await import('./poster');
       setPoster(await makePoster(record.payload, info.qrText));
     } catch {
-      toast({ icon: '⚠️', title: '分享图生成失败', body: '可以先用链接或二维码发送', tone: 'info' });
+      toast({ icon: '⚠️', title: '分享图生成失败', body: '先发链接；或刷新页面再试', tone: 'info' });
     } finally {
       setMaking(false);
     }
@@ -392,7 +452,15 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
             把口令发给 {record.payload.to || 'TA'}：对方在「刮刮喵」的「送卡 › 收到别人的卡」里粘贴就能刮。（配置了网页地址后，这里会变成任何人都能直接打开的链接。）
           </p>
         )}
-        {info.url && <canvas ref={qrRef} className="qr" aria-label="分享二维码" />}
+        {info.url && !qrFailed && <canvas ref={qrRef} className="qr" aria-label="分享二维码" />}
+        {info.url && qrFailed && (
+          <div className="qr-failed" data-testid="qr-failed">
+            二维码没加载出来（刮刮喵可能刚更新过）。链接照样能发；想要二维码，
+            <button className="btn small" onClick={() => location.reload()}>
+              刷新一下
+            </button>
+          </div>
+        )}
         <div className="link" data-testid="share-link" tabIndex={0} aria-label={info.url ? '分享链接' : '分享口令'}>
           {info.url ?? record.code}
         </div>
@@ -487,7 +555,8 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
 
   const openCode = (text: string) => {
     const c = extractGiftCode(text);
-    if (c && decodeGift(c)) {
+    if (c && (decodeGift(c) || giftLinkProblem(c) === 'newer')) {
+      // (a card from a newer version opens its page, which says to update)
       setCode('');
       openGiftRoute(c);
     } else toast({ icon: '🤔', title: '没认出这张卡', body: '请粘贴完整的链接或口令', tone: 'info' });

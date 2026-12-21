@@ -129,7 +129,8 @@ export function foilPainter(opts: FoilOptions = {}): CoverPainter {
 
     // label
     if (opts.label) {
-      const size = Math.max(16, Math.min(w / (opts.label.length * 1.15), h / 4.2, 34));
+      // the whole label fits the foil's width (a 16-character gift cover on a narrow phone too)
+      const size = Math.max(11, Math.min(w / (opts.label.length * 1.15), h / 4.2, 34));
       ctx.font = `900 ${size}px "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

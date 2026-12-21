@@ -159,13 +159,37 @@ export function TabBar() {
 
 /* ---------------- toasts ---------------- */
 
+/** With less room than this beside the coin count (about 13 characters of the header's text — large
+ *  text makes both the count and this wider), news takes the whole row for its moment. */
+const NEWS_MIN_EM = 13;
+
 export function Toasts() {
   const toasts = useStore((s) => s.ui.toasts);
+  const ref = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(0);
+  const shown = toasts[toasts.length - 1]?.id;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const side = el?.parentElement;
+    const row = side?.parentElement;
+    if (!el || !side || !row) return;
+    const fit = () => {
+      const room = side.getBoundingClientRect().width;
+      const need = NEWS_MIN_EM * (parseFloat(getComputedStyle(side).fontSize) || 13);
+      setOver(room < need ? side.getBoundingClientRect().left - row.getBoundingClientRect().left : 0);
+    };
+    fit();
+    // the room changes with the coin count's width, the screen and the text size
+    const ro = new ResizeObserver(fit);
+    ro.observe(side);
+    return () => ro.disconnect();
+  }, [shown]);
   return (
-    <div className="toasts" aria-live="polite">
-      {/* one at a time, over the coin row: the rest wait their turn (see the store) */}
+    // seen here; heard through NewsAnnouncer (this header is out of reach while a dialog is up)
+    <div className="toasts" aria-hidden ref={ref} style={over ? { left: -over } : undefined}>
+      {/* one at a time, beside the coin count: the rest wait their turn (see the store) */}
       {toasts.slice(-1).map((t) => (
-        <div key={t.id} className={`toast ${t.tone}`} role="status">
+        <div key={t.id} className={`toast ${t.tone}`}>
           <span className="ic">{t.icon}</span>
           <div>
             <b>{t.title}</b>
@@ -173,6 +197,17 @@ export function Toasts() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** The news, for screen readers: outside the part of the page a dialog makes inert, so news raised
+ *  while a dialog is up (e.g. "存档码已复制") is still announced. */
+export function NewsAnnouncer() {
+  const t = useStore((s) => s.ui.toasts[s.ui.toasts.length - 1]);
+  return (
+    <div className="sr-only" role="status" aria-live="polite" data-testid="news-announcer">
+      {t ? `${t.title}${t.body ? `，${t.body}` : ''}` : ''}
     </div>
   );
 }
