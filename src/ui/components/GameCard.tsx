@@ -95,6 +95,7 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
           showHint={showHint}
           onReveal={onReveal}
           onZoneOpen={onZoneOpen}
+          memoryKey={card.uid}
         >
           <Face layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} />
         </ScratchCard>
@@ -108,7 +109,8 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
 /** After a reload the breakdown is gone, but what the card paid is still shown. */
 function PlainResult({ card }: { card: CardInstance }) {
   const fmt = useFmt();
-  if (!card.payout) {
+  // a losing card stays a losing card, whatever else it brought in
+  if (!card.payout || card.level === 0) {
     return (
       <div className="result lose" data-testid="result">
         <div className="big">这张没中</div>

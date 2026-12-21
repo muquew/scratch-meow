@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../game/store';
 import { GiftReceiver } from '../gift/GiftReceiver';
-import { GiftScreen } from '../gift/GiftScreen';
+import { GiftScreen, setReturnToShare } from '../gift/GiftScreen';
 import { extractGiftCode } from '../gift/codec';
-import { onBackButton } from '../platform/native';
+import { isNative, onBackButton } from '../platform/native';
 import { installWay } from '../platform/install';
 import { CatsScreen } from './screens/CatsScreen';
 import { MeScreen } from './screens/MeScreen';
@@ -52,19 +52,19 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
     screenRef.current?.scrollTo({ top: 0 });
   }, [tab]);
 
-  // game dialogs (offline earnings, tutorial…) wait while a gift card is open; a new player who
-  // went from a card straight to making their own sees the game's tutorial once they reach the game
-  const tutorialWaiting = useStore((s) => s.ui.queue.some((q) => q.kind === 'tutorial'));
+  // game dialogs (offline earnings, tutorial…) wait while a gift card is open (a new player who went
+  // from a card straight to making their own sees the tutorial once they reach the game: see store)
   useEffect(() => {
-    useStore.getState().setHoldModals(!!giftCode || (tab === 'gift' && tutorialWaiting));
-  }, [giftCode, tab, tutorialWaiting]);
+    useStore.getState().setHoldModals(!!giftCode);
+  }, [giftCode]);
 
-  // one gentle tip, once, after the player has clearly settled in (40 cards by hand), never mid-card
+  // one gentle tip, once, after the player has clearly settled in (40 cards by hand), never mid-card,
+  // and never while a gift card is open (toasts are not shown there: it would be used up unseen)
   useEffect(
     () =>
       useStore.subscribe((s) => {
         const g = s.game;
-        if (g.hints.nudgeInstall || g.stats.handCards < 40 || (g.current && !g.current.revealed) || s.ui.modal) return;
+        if (g.hints.nudgeInstall || g.stats.handCards < 40 || (g.current && !g.current.revealed) || s.ui.modal || s.ui.holdModals) return;
         if (!installWay()) return;
         s.markHint('nudgeInstall');
         s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '「我的 › 设置」里添加到主屏幕，没网也能玩', tone: 'info' });
@@ -73,6 +73,26 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
   );
 
   const stale = useStore((s) => s.ui.stale);
+  const modalOpen = useStore((s) => !!s.ui.modal);
+
+  // Browsers: the back button closes an open dialog instead of leaving the game. Each run of dialogs
+  // gets one history entry; closing them with their own buttons takes that entry back out.
+  useEffect(() => {
+    if (isNative || !modalOpen) return;
+    history.pushState({ ...((history.state as object | null) ?? {}), dialog: true }, '');
+    const onPop = () => {
+      const st = useStore.getState();
+      if (!st.ui.modal) return;
+      st.closeModal();
+      // the next dialog in line (if any) gets its own entry, so back closes that one too
+      if (useStore.getState().ui.modal) history.pushState({ ...((history.state as object | null) ?? {}), dialog: true }, '');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if ((history.state as { dialog?: boolean } | null)?.dialog) history.back();
+    };
+  }, [modalOpen]);
 
   useEffect(() => {
     onBackButton(() => {
@@ -95,6 +115,8 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
   }, []);
 
   const leaveGift = (to: 'gift' | 'scratch') => {
+    // a preview opened from the share panel returns there only when the player goes back to 送卡
+    if (to === 'scratch') setReturnToShare(null);
     leaveGiftRoute();
     setGiftCode(null);
     setTab(to);
@@ -102,22 +124,25 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
 
   return (
     <div className="app" ref={rootRef}>
-      {giftCode ? (
-        <GiftReceiver key={giftCode} code={giftCode} onExit={leaveGift} />
-      ) : (
-        <>
-          <Hud />
-          <div className="awning" aria-hidden />
-          <main className="screen" ref={screenRef} data-testid={`screen-${tab}`}>
-            {tab === 'scratch' && <ScratchScreen />}
-            {tab === 'cats' && <CatsScreen />}
-            {tab === 'upgrades' && <UpgradesScreen />}
-            {tab === 'gift' && <GiftScreen retap={retap} />}
-            {tab === 'me' && <MeScreen />}
-          </main>
-          <TabBar />
-        </>
-      )}
+      {/* while a dialog is up, everything behind it is out of reach (taps, Tab, screen readers) */}
+      <div className="app-body" inert={modalOpen || stale}>
+        {giftCode ? (
+          <GiftReceiver key={giftCode} code={giftCode} onExit={leaveGift} />
+        ) : (
+          <>
+            <Hud />
+            <div className="awning" aria-hidden />
+            <main className="screen" ref={screenRef} data-testid={`screen-${tab}`}>
+              {tab === 'scratch' && <ScratchScreen />}
+              {tab === 'cats' && <CatsScreen />}
+              {tab === 'upgrades' && <UpgradesScreen />}
+              {tab === 'gift' && <GiftScreen retap={retap} />}
+              {tab === 'me' && <MeScreen />}
+            </main>
+            <TabBar />
+          </>
+        )}
+      </div>
       {!giftCode && <Toasts />}
       <Modals />
       <FxBridge rootRef={rootRef} />

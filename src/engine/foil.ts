@@ -34,6 +34,39 @@ function paw(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, 
   ctx.restore();
 }
 
+/** Speckles cover the foil at one per this many square CSS px. */
+const SPECKLE_AREA = 28;
+/** Side of the speckle tile, in CSS px. */
+const TILE = 128;
+const tiles = new Map<string, HTMLCanvasElement | null>();
+
+function drawSpeckles(ctx: CanvasRenderingContext2D, w: number, h: number, speck: [string, string], rnd: () => number) {
+  const count = Math.floor((w * h) / SPECKLE_AREA);
+  for (let i = 0; i < count; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? speck[0] : speck[1];
+    ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.2, 1 + rnd() * 1.2);
+  }
+}
+
+/** The speckle tile of a foil colour at a pixel density (made once, then reused by every card). */
+function speckleTile(kind: FoilKind, scale: number): HTMLCanvasElement | null {
+  const key = `${kind}@${scale}`;
+  if (tiles.has(key)) return tiles.get(key)!;
+  let tile: HTMLCanvasElement | null = null;
+  try {
+    tile = document.createElement('canvas');
+    tile.width = tile.height = TILE * scale;
+    const t = tile.getContext('2d');
+    if (!t) throw new Error('no 2d');
+    t.scale(scale, scale);
+    drawSpeckles(t, TILE, TILE, PALETTES[kind].speck, lcg(kind.length * 977 + 13));
+  } catch {
+    tile = null; // out of canvas memory: each card draws its own speckles
+  }
+  tiles.set(key, tile);
+  return tile;
+}
+
 export interface FoilOptions {
   kind?: FoilKind;
   label?: string;
@@ -53,7 +86,6 @@ export function foilPainter(opts: FoilOptions = {}): CoverPainter {
     ctx.fillRect(0, 0, w, h);
 
     // brushed-metal streaks
-    ctx.globalAlpha = 0.18;
     for (let i = 0; i < h; i += 2) {
       ctx.fillStyle = rnd() > 0.5 ? '#ffffff' : '#000000';
       ctx.globalAlpha = 0.02 + rnd() * 0.05;
@@ -61,11 +93,19 @@ export function foilPainter(opts: FoilOptions = {}): CoverPainter {
     }
     ctx.globalAlpha = 1;
 
-    // speckles
-    const count = Math.floor((w * h) / 28);
-    for (let i = 0; i < count; i++) {
-      ctx.fillStyle = rnd() > 0.5 ? pal.speck[0] : pal.speck[1];
-      ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.2, 1 + rnd() * 1.2);
+    // speckles: thousands of tiny squares, drawn once per foil colour into a tile and laid down as a
+    // pattern (offset per card, so no two cards line up) — drawing them one by one for every card was
+    // most of the cost of a new card on a slow phone
+    const scale = Math.max(1, Math.round(ctx.getTransform().a));
+    const tile = speckleTile(kind, scale);
+    const pattern = tile ? ctx.createPattern(tile, 'repeat') : null;
+    if (pattern) {
+      const off = (opts.seed ?? 7) * 37;
+      pattern.setTransform(new DOMMatrix([1 / scale, 0, 0, 1 / scale, off % TILE, (off * 1.7) % TILE]));
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      drawSpeckles(ctx, w, h, pal.speck, rnd);
     }
 
     // paw-print pattern

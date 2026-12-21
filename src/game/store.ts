@@ -56,6 +56,14 @@ export interface UiState {
   session: SessionInfo;
   /** bumped when the current tab is tapped again */
   retap: number;
+  /** the clock as of the last tick (the game's own clock never runs backwards; this is "now" for display) */
+  now: number;
+  /** which half of the 升级 page is showing */
+  upgradesSeg: 'upg' | 'fu';
+  /** a place on the next screen to bring into view (consumed by that screen) */
+  jump: 'unlock' | null;
+  /** the last save could not be written (storage full or blocked) */
+  saveFailed: boolean;
 }
 
 export interface SessionInfo {
@@ -69,6 +77,16 @@ export interface SessionInfo {
 /** A pause this long counts as a break. */
 const BREAK_GAP_MS = 5 * 60_000;
 
+/** The game's tutorial waits while the player is busy making a gift card (a new player who came in
+ *  through a friend's card); every other dialog may show there. */
+const mayShowNow = (ui: UiState, m: Modal) => !(m.kind === 'tutorial' && ui.tab === 'gift');
+
+/** Take the next dialog in line that may show right now (or null). */
+function takeNext(ui: UiState): Modal | null {
+  const i = ui.queue.findIndex((m) => mayShowNow(ui, m));
+  return i < 0 ? null : ui.queue.splice(i, 1)[0];
+}
+
 export interface Store {
   game: GameState;
   settings: Settings;
@@ -77,6 +95,13 @@ export interface Store {
 
   load(save: SaveFile, now: number): void;
   setTab(tab: Tab): void;
+  /** go to 升级 › 转运 · 天赋 */
+  openTalents(): void;
+  /** go to 猫咪 and bring the next card to unlock into view */
+  openUnlock(): void;
+  setUpgradesSeg(seg: 'upg' | 'fu'): void;
+  clearJump(): void;
+  setSaveFailed(failed: boolean): void;
   buyCard(tier?: number): boolean;
   takeFreeCard(): boolean;
   reveal(): RevealSummary | null;
@@ -113,6 +138,9 @@ export interface Store {
 
 let toastSeq = 0;
 const toastQueue: Toast[] = [];
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
+/** How long one piece of news stays up. */
+const TOAST_MS = 2600;
 let lastTick = 0;
 let lastInputAt = Date.now();
 /** Called on any touch/key: lets an untouched, open app count as a break. */
@@ -198,9 +226,10 @@ const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id
     toast: { icon: '🗂️', title: '新卡可以解锁了', body: '「猫咪」页最下面解锁「幸运号码」，每张奖金是现在的十倍', tone: 'good' },
   },
   {
+    // the tip names 肉垫按摩, so it waits until that one is affordable (金刚刮片 is cheaper)
     key: 'nudgeUpgrade',
-    when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && UPGRADES.some((u) => upgradeMax(g, u.id) > 0 && g.coins >= upgradeCost(u.id, 0, g)),
-    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '去「升级」页看看，比如让亲手刮的奖金更高', tone: 'good' },
+    when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && upgradeMax(g, 'paw') > 0 && g.coins >= upgradeCost('paw', 0, g),
+    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '「升级」页的肉垫按摩：亲手刮的奖金更高', tone: 'good' },
   },
   {
     key: 'nudgePrestige',
@@ -208,6 +237,16 @@ const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id
     toast: { icon: '🔄', title: '可以转运了', body: '「升级 › 转运」换福气：所有奖金永久提升，还能点亮天赋', tone: 'gold' },
   },
 ];
+
+/** A fresh start (转运, a challenge, an imported or cleared save): news about the old run is dropped. */
+function clearNews(set: (fn: (s: Store) => void) => void) {
+  for (const t of toastTimers.values()) clearTimeout(t);
+  toastTimers.clear();
+  toastQueue.length = 0;
+  set((s) => {
+    s.ui.toasts = [];
+  });
+}
 
 function summarize(r: L.RevealResult): RevealSummary {
   return {
@@ -247,7 +286,10 @@ export const useStore = create<Store>()(
       game: initialState(Date.now()),
       settings: defaultSettings(),
       gifts: { made: [], received: [] },
-      ui: { tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false, session: { start: 0, handCards: 0, earned: 0, lastBreak: 0 }, retap: 0 },
+      ui: {
+        tab: 'scratch', toasts: [], modal: null, queue: [], holdModals: false, stale: false, updateReady: false, lastReveal: null, seenAchievements: 0, ready: false,
+        session: { start: 0, handCards: 0, earned: 0, lastBreak: 0 }, retap: 0, now: Date.now(), upgradesSeg: 'upg', jump: null, saveFailed: false,
+      },
 
       load(save, now) {
         set((s) => {
@@ -256,6 +298,7 @@ export const useStore = create<Store>()(
           s.gifts = save.gifts;
           s.ui.seenAchievements = Object.keys(save.game.achievements).length;
           s.ui.ready = true;
+          s.ui.now = now;
           s.ui.session = { start: now, handCards: save.game.stats.handCards, earned: save.game.stats.lifetimeEarned, lastBreak: now };
         });
         lastTick = now;
@@ -267,6 +310,41 @@ export const useStore = create<Store>()(
           // tapping the tab you're on starts that screen afresh (e.g. back to the 送卡 editor)
           if (s.ui.tab === tab) s.ui.retap++;
           s.ui.tab = tab;
+          // a dialog that waited for the player to leave 送卡 (the tutorial) shows now
+          if (!s.ui.holdModals && !s.ui.modal) s.ui.modal = takeNext(s.ui);
+        });
+      },
+
+      openTalents() {
+        get().setTab('upgrades');
+        set((s) => {
+          s.ui.upgradesSeg = 'fu';
+        });
+      },
+
+      openUnlock() {
+        get().setTab('cats');
+        set((s) => {
+          s.ui.jump = 'unlock';
+        });
+      },
+
+      setUpgradesSeg(seg) {
+        set((s) => {
+          s.ui.upgradesSeg = seg;
+        });
+      },
+
+      clearJump() {
+        set((s) => {
+          s.ui.jump = null;
+        });
+      },
+
+      setSaveFailed(failed) {
+        if (get().ui.saveFailed === failed) return;
+        set((s) => {
+          s.ui.saveFailed = failed;
         });
       },
 
@@ -302,9 +380,12 @@ export const useStore = create<Store>()(
         bus.emit({ type: 'reveal', summary });
         handleGameEvents(r.events, push, fmt);
         if (summary.level >= 5 || summary.kind === 'golden' || summary.kind === 'daily') {
-          // let the card's own reveal animation play first
+          // let the card's own reveal animation play first — unless the player has already moved on to
+          // the next card by then: a dialog must never land on a card that is being scratched
           setTimeout(() => {
-            if (!get().ui.modal) get().openModal({ kind: 'bigwin', summary });
+            const g = get().game;
+            const movedOn = !!g.current && g.current.uid !== summary.uid && !g.current.revealed;
+            if (!get().ui.modal && !movedOn) get().openModal({ kind: 'bigwin', summary });
           }, 900);
         }
         return summary;
@@ -378,6 +459,7 @@ export const useStore = create<Store>()(
       },
 
       startChallenge(id) {
+        clearNews(set);
         const gain = mutate((g) => L.startChallenge(g, id, Date.now()));
         set((s) => {
           s.ui.lastReveal = null;
@@ -396,6 +478,7 @@ export const useStore = create<Store>()(
       prestige() {
         const ended = get().game.challenge;
         const gain = mutate((g) => L.prestige(g, Date.now()));
+        if (gain > 0) clearNews(set);
         if (gain > 0 && ended) push({ icon: '🏁', title: `挑战「${L.challengeDef(ended).name}」已结束`, body: '转运会结束挑战；随时可以再开', tone: 'info' });
         if (gain > 0) {
           set((s) => {
@@ -418,6 +501,11 @@ export const useStore = create<Store>()(
       tick(now) {
         const dt = lastTick ? now - lastTick : 0;
         lastTick = now;
+        if (get().ui.now !== now) {
+          set((s) => {
+            s.ui.now = now;
+          });
+        }
         if (dt <= 0) return;
         if (dt >= BREAK_GAP_MS) {
           // they were away: that was a break, and coming back starts a new sitting
@@ -485,8 +573,9 @@ export const useStore = create<Store>()(
 
       toast(t) {
         const item = { ...t, id: ++toastSeq };
-        // two on screen at a time; the rest wait their turn (a short line, oldest dropped first)
-        if (get().ui.toasts.length >= 2) {
+        // one on screen at a time, over the coin row; the rest wait their turn (a short line, oldest
+        // dropped first) — never stacked down over the red envelope or the card
+        if (get().ui.toasts.length >= 1) {
           toastQueue.push(item);
           if (toastQueue.length > 6) toastQueue.shift();
           return;
@@ -494,10 +583,12 @@ export const useStore = create<Store>()(
         set((s) => {
           s.ui.toasts.push(item);
         });
-        setTimeout(() => get().dismissToast(item.id), 3000);
+        toastTimers.set(item.id, setTimeout(() => get().dismissToast(item.id), TOAST_MS));
       },
 
       dismissToast(id) {
+        clearTimeout(toastTimers.get(id));
+        toastTimers.delete(id);
         set((s) => {
           s.ui.toasts = s.ui.toasts.filter((x) => x.id !== id);
         });
@@ -506,13 +597,13 @@ export const useStore = create<Store>()(
           set((s) => {
             s.ui.toasts.push(next);
           });
-          setTimeout(() => get().dismissToast(next.id), 3000);
+          toastTimers.set(next.id, setTimeout(() => get().dismissToast(next.id), TOAST_MS));
         }
       },
 
       openModal(m) {
         set((s) => {
-          if (s.ui.holdModals || s.ui.modal) {
+          if (s.ui.holdModals || s.ui.modal || !mayShowNow(s.ui, m)) {
             if (s.ui.modal?.kind !== m.kind && !s.ui.queue.some((q) => q.kind === m.kind)) s.ui.queue.push(m);
           } else s.ui.modal = m;
         });
@@ -520,7 +611,7 @@ export const useStore = create<Store>()(
 
       closeModal() {
         set((s) => {
-          s.ui.modal = s.ui.holdModals ? null : (s.ui.queue.shift() ?? null);
+          s.ui.modal = s.ui.holdModals ? null : takeNext(s.ui);
         });
       },
 
@@ -532,7 +623,7 @@ export const useStore = create<Store>()(
             s.ui.queue.unshift(s.ui.modal);
             s.ui.modal = null;
           }
-          if (!hold && !s.ui.modal) s.ui.modal = s.ui.queue.shift() ?? null;
+          if (!hold && !s.ui.modal) s.ui.modal = takeNext(s.ui);
         });
       },
 
@@ -590,6 +681,7 @@ export const useStore = create<Store>()(
       },
 
       replaceAll(save) {
+        clearNews(set);
         get().load(save, Date.now());
         set((s) => {
           s.ui.modal = null;
@@ -600,6 +692,7 @@ export const useStore = create<Store>()(
       },
 
       resetAll() {
+        clearNews(set);
         const now = Date.now();
         set((s) => {
           s.game = initialState(now);

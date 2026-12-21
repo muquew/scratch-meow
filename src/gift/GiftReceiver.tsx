@@ -26,6 +26,17 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   const armTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(armTimer.current), []);
 
+  const record = () => {
+    if (payload && !made) addReceived({ id: code, createdAt: Date.now(), code, payload, openedAt: Date.now() });
+  };
+  // a 三选一 card counts as received once a box is chosen, even if that box is never scratched open
+  // (also for a choice made on this device before)
+  useEffect(() => {
+    if (remembered !== undefined) record();
+    // once, when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     document.title = payload ? '你收到一张刮刮卡 · 刮刮喵' : '刮刮喵';
     return () => {
@@ -81,7 +92,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
     const el = document.querySelector('[data-testid="gift-card"]')?.getBoundingClientRect();
     if (el) fx.confetti(el.left + el.width / 2, el.top + el.height / 2, 90, 1.3);
     fx.rain(80);
-    if (!made) addReceived({ id: code, createdAt: Date.now(), code, payload, openedAt: Date.now() });
+    record();
   };
 
   return (
@@ -102,7 +113,9 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
         seed={seed}
         remembered={remembered}
         onPick={(slot) => {
-          if (!made) savePick(code, slot);
+          if (made) return;
+          savePick(code, slot);
+          record();
         }}
       />
       <div className="actions">

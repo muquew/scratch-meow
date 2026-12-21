@@ -11,7 +11,7 @@ import {
 } from './economy';
 import { generateLayout } from './layouts';
 import { poisson, randInt, uid, weightedIndex, type Rng } from './rng';
-import { emptyUpgrades, type CardInstance, type CardKind, type GameState } from './state';
+import { emptyUpgrades, MAX_AMOUNT, type CardInstance, type CardKind, type GameState } from './state';
 
 /** A cat's win goes to the feed only if it is worth at least this many seconds of total income. */
 export const FEED_MIN_SECONDS = 20;
@@ -74,9 +74,23 @@ export function makeCard(s: GameState, tier: number, kind: CardKind, rng: Rng, m
 }
 
 function earn(s: GameState, amount: number) {
-  s.coins += amount;
-  s.runEarned += amount;
-  s.stats.lifetimeEarned += amount;
+  if (!(amount > 0)) return; // nothing, or not a number
+  s.coins = Math.min(MAX_AMOUNT, s.coins + amount);
+  s.runEarned = Math.min(MAX_AMOUNT, s.runEarned + amount);
+  s.stats.lifetimeEarned = Math.min(MAX_AMOUNT, s.stats.lifetimeEarned + amount);
+}
+
+/**
+ * Timers that the device clock can strand in the future: when the clock is set back (or was set
+ * forward when they were made), they would otherwise last hours or days. Each is pulled back to the
+ * longest it can really have left.
+ */
+function clampTimers(s: GameState, now: number) {
+  if (s.lastRevealAt > now) s.lastRevealAt = now;
+  // back-to-back catches stack up, but never anywhere near this far
+  if (s.frenzyUntil > now + ECON.FRENZY_S * 10_000) s.frenzyUntil = now + ECON.FRENZY_S * 1000;
+  if (s.event && s.event.until > now + ECON.EVENT_LIFETIME_S * 1000) s.event.until = now + ECON.EVENT_LIFETIME_S * 1000;
+  if (s.eventNextAt > now + eventIntervalRange(s)[1] * 1000) s.eventNextAt = now + eventIntervalRange(s)[0] * 1000;
 }
 
 function pushFeed(s: GameState, tier: number, level: number, amount: number, by: 'cat' | 'hand', now: number) {
@@ -417,6 +431,7 @@ export function tick(s: GameState, dtMs: number, now: number, rng: Rng): GameEve
   if (s.challenge) s.challengeElapsedMs += dt * 1000;
   // never moves backwards: a clock set back and forth can't earn the same offline hours twice
   s.lastSeen = Math.max(s.lastSeen, now);
+  clampTimers(s, now);
 
   if (s.combo > 0 && now - s.lastRevealAt > ECON.COMBO_WINDOW_MS) s.combo = 0;
 
@@ -475,7 +490,12 @@ export interface OfflineReport {
 /** Credit time spent away (expected value, capped). Returns null for short gaps. */
 export function applyOffline(s: GameState, now: number, rng: Rng): OfflineReport | null {
   const elapsedMs = now - s.lastSeen;
-  if (elapsedMs <= 0) return null; // clock went backwards: credit nothing until real time catches up
+  if (elapsedMs <= 0) {
+    // the clock went backwards: credit nothing until real time catches up (the same hours can't be
+    // earned twice), but timers set by the later clock must not hang on for hours
+    clampTimers(s, now);
+    return null;
+  }
   if (elapsedMs < 60_000) {
     // a quick reload or app switch: just play the gap normally
     tick(s, elapsedMs, now, rng);

@@ -14,12 +14,17 @@ const isStartPage = (url) => {
   return p === SCOPE || p === SCOPE + 'index.html';
 };
 
+// Files under assets/ carry a content hash in their name: whatever the HTTP cache holds under that
+// name is exactly this build's file, so it is reused (no second download right after the first visit).
+// Every other file ('./', manifest, icons, 404.html) keeps its name across builds: 'reload' skips the
+// HTTP cache for those, so the copy matches this worker's build exactly.
+const hashed = (u) => u.startsWith('./assets/');
+
 self.addEventListener('install', (e) => {
-  // 'reload' skips the browser's HTTP cache, so the copy matches this worker's build exactly
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
+      .then((c) => c.addAll(PRECACHE.map((u) => (hashed(u) ? u : new Request(u, { cache: 'reload' })))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -50,7 +55,12 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => caches.open(CACHE).then((c) => c.match('./'))),
+        // offline: the start page for the app itself; any other address (e.g. a gift link whose "#" a
+        // chat app turned into "%23") gets 404.html, which sends it on to the right place — the start
+        // page served at a deeper path would look for its files in the wrong folder and never start
+        .catch(() =>
+          caches.open(CACHE).then((c) => (isStartPage(req.url) ? c.match('./') : c.match('./404.html').then((r) => r || c.match('./')))),
+        ),
     );
     return;
   }

@@ -72,6 +72,14 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await page.reload().catch((e) => console.log('reload err', e.message)); await page.waitForTimeout(2500);
   s = await state();
   check(s.running && s.build === buildOf('v2'), `offline reload runs v2 (${s.build}, running=${s.running})`);
+
+  // offline, a gift link whose "#" a chat app turned into "%23": the cached 404 page sends it on to the card
+  const LZ = require('lz-string');
+  const gift = LZ.compressToEncodedURIComponent(JSON.stringify({ v: 1, t: 'birthday', h: '生日快乐！' }));
+  await page.goto(`${U}%23/g/${gift}`).catch((e) => console.log('goto err', e.message));
+  await page.waitForTimeout(3000);
+  const opened = await page.evaluate(() => ({ url: location.href, card: !!document.querySelector('[data-testid=receiver]') }));
+  check(opened.card && opened.url.includes('#/g/'), `offline %23 gift link opens the card (${opened.url.slice(U.length, U.length + 12)}…, card=${opened.card})`);
   await browser.close();
 
   // scenario B (reviewer #1/#2): v1 visited, deploy v2, then a fresh load — no false pill, offline works afterwards

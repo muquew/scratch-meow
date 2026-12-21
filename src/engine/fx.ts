@@ -24,6 +24,11 @@ interface P {
 }
 
 const CONFETTI = ['#FF6B4A', '#FFC23D', '#3DCB8B', '#4C9BFF', '#B57BFF', '#FF7FB0'];
+/** Particles are small and fast: drawn at up to 1.5× the CSS pixel (not the screen's full 2–3×),
+ *  which cuts the pixels this full-screen layer clears and fills each frame by about half. */
+const MAX_FX_DPR = 1.5;
+/** Foil flakes alive at once: enough to look like a shower, few enough for a slow phone. */
+const MAX_FLAKES = 90;
 const FLAKES = ['#C8CED6', '#E9EDF2', '#AAB2BD', '#F5F7FA'];
 const GOLD_FLAKES = ['#F2C94C', '#FFE9A3', '#D9A520'];
 
@@ -34,11 +39,22 @@ class Fx {
   private raf = 0;
   private last = 0;
   private dpr = 1;
+  private flakeCount = 0;
+  /** one coin gradient, drawn in a unit circle and scaled per coin (not created per coin per frame) */
+  private coinFill: CanvasGradient | null = null;
   reduced = false;
 
   attach(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.coinFill = null;
+    if (this.ctx) {
+      const grd = this.ctx.createRadialGradient(-0.3, -0.3, 0.08, 0, 0, 1);
+      grd.addColorStop(0, '#FFF6C2');
+      grd.addColorStop(0.5, '#FFC23D');
+      grd.addColorStop(1, '#D98A00');
+      this.coinFill = grd;
+    }
     this.resize();
     window.addEventListener('resize', this.resize);
   }
@@ -53,7 +69,7 @@ class Fx {
 
   private resize = () => {
     if (!this.canvas) return;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, MAX_FX_DPR);
     this.canvas.width = Math.round(window.innerWidth * this.dpr);
     this.canvas.height = Math.round(window.innerHeight * this.dpr);
   };
@@ -97,7 +113,8 @@ class Fx {
 
   flakes(x: number, y: number, count = 3, gold = false) {
     if (this.reduced) return;
-    const n = this.budget(count);
+    const n = Math.min(this.budget(count), MAX_FLAKES - this.flakeCount);
+    this.flakeCount += Math.max(0, n);
     const pal = gold ? GOLD_FLAKES : FLAKES;
     for (let i = 0; i < n; i++) {
       this.ps.push({
@@ -147,9 +164,18 @@ class Fx {
     }
     const k = Math.min(3, (now - this.last) / 16.67);
     this.last = now;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const d = this.dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     const alive: P[] = [];
+    let flakes = 0;
+    // Each particle sets its whole transform and alpha directly (no save/restore per particle):
+    // rotation (and a squash for tumbling confetti) composed by hand into one setTransform.
+    const place = (x: number, y: number, rot: number, sx = 1, sy = 1) => {
+      const c = Math.cos(rot);
+      const s = Math.sin(rot);
+      ctx.setTransform(d * c * sx, d * s * sx, -d * s * sy, d * c * sy, d * x, d * y);
+    };
     for (const p of this.ps) {
       if (p.delay && p.delay > 0) {
         p.delay -= k;
@@ -162,7 +188,6 @@ class Fx {
         p.onArrive?.();
         continue;
       }
-      ctx.save();
       switch (p.kind) {
         case 'confetti': {
           p.vy += 0.25 * k;
@@ -172,21 +197,19 @@ class Fx {
           p.y += p.vy * k;
           p.rot += p.vr * k;
           ctx.globalAlpha = Math.min(1, (1 - t) * 3);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.scale(1, Math.cos(p.rot * 2.3));
+          place(p.x, p.y, p.rot, 1, Math.cos(p.rot * 2.3));
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
           break;
         }
         case 'flake': {
+          flakes++;
           p.vy += 0.3 * k;
           p.x += p.vx * k;
           p.y += p.vy * k;
           p.rot += p.vr * k;
           ctx.globalAlpha = 1 - t;
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
+          place(p.x, p.y, p.rot);
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
           break;
@@ -198,14 +221,14 @@ class Fx {
           p.vy *= 0.94;
           ctx.globalAlpha = 1 - t;
           ctx.fillStyle = p.color;
-          ctx.translate(p.x, p.y);
-          ctx.rotate(Math.PI / 4);
+          place(p.x, p.y, Math.PI / 4);
           const s = p.size * (1 - t * 0.5);
           ctx.fillRect(-s / 2, -s / 2, s, s);
           break;
         }
         case 'ring': {
           ctx.globalAlpha = (1 - t) * 0.8;
+          ctx.setTransform(d, 0, 0, d, 0, 0);
           ctx.strokeStyle = p.color;
           ctx.lineWidth = 3 * (1 - t);
           ctx.beginPath();
@@ -219,29 +242,28 @@ class Fx {
           p.x = u * u * p.sx! + 2 * u * e * p.cx! + e * e * p.tx!;
           p.y = u * u * p.sy! + 2 * u * e * p.cy! + e * e * p.ty!;
           p.rot += p.vr * k;
-          ctx.translate(p.x, p.y);
-          ctx.scale(Math.abs(Math.cos(p.rot)) * 0.7 + 0.3, 1);
           const r = p.size * (1 - t * 0.35);
-          const grd = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 1, 0, 0, r);
-          grd.addColorStop(0, '#FFF6C2');
-          grd.addColorStop(0.5, '#FFC23D');
-          grd.addColorStop(1, '#D98A00');
-          ctx.fillStyle = grd;
+          // a unit coin, flipped (x squash) and scaled to its size
+          place(p.x, p.y, 0, (Math.abs(Math.cos(p.rot)) * 0.7 + 0.3) * r, r);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = this.coinFill ?? p.color;
           ctx.beginPath();
-          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.arc(0, 0, 1, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#B86E00';
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.2 / r;
           ctx.stroke();
           break;
         }
       }
-      ctx.restore();
       alive.push(p);
     }
+    ctx.globalAlpha = 1;
     this.ps = alive;
+    this.flakeCount = flakes;
     if (this.ps.length) this.raf = requestAnimationFrame(this.frame);
     else {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.raf = 0;
     }

@@ -72,7 +72,7 @@ test('toasts stay in the header band, never over the card', async ({ page }) => 
   await dismissTutorial(page);
   await page.getByTestId('buy-card').click();
   await store(page, `(s) => { const st = s.getState(); for (let i = 0; i < 4; i++) st.toast({ icon: '🔔', title: '测试 ' + i, body: '一条消息', tone: 'info' }); }`);
-  await expect(page.locator('.toast')).toHaveCount(2); // two at a time, the rest wait their turn
+  await expect(page.locator('.toast')).toHaveCount(1); // one at a time, the rest wait their turn
   const card = (await page.getByTestId('game-card').boundingBox())!;
   for (const t of await page.locator('.toast').all()) {
     const b = (await t.boundingBox())!;

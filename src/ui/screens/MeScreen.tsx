@@ -88,7 +88,11 @@ function Collection() {
                   return (
                     <span key={l} className={on ? '' : 'off'} title={`${LEVEL_NAMES[l]} ${PRIZE_MULTS[l]}倍`}>
                       {/* symbols stand for prize levels only on 三连 and 寻宝 cards; elsewhere show the prize itself */}
-                      {seen ? t.mechanic === 'match3' || t.mechanic === 'treasure' ? t.symbols[l] : <b className="lvname">{LEVEL_NAMES[l]}</b> : '?'}
+                      {seen && t.mechanic !== 'match3' && t.mechanic !== 'treasure' ? (
+                        <b className="lvname">{LEVEL_NAMES[l]}</b>
+                      ) : (
+                        <i className="sym">{seen ? t.symbols[l] : '?'}</i>
+                      )}
                       <small>{PRIZE_MULTS[l]}×</small>
                     </span>
                   );
@@ -287,9 +291,9 @@ function Settings() {
   const toast = useStore((s) => s.toast);
   const setSetting = useStore((s) => s.setSetting);
   const openModal = useStore((s) => s.openModal);
+  const saveFailed = useStore((s) => s.ui.saveFailed);
   return (
     <>
-      <InstallPanel />
       <div className="panel">
         <h2>设置</h2>
         <Toggle id="set-sound" label="音效" checked={settings.sound} onChange={(v) => setSetting('sound', v)} />
@@ -340,9 +344,15 @@ function Settings() {
           </select>
         </div>
       </div>
+      <InstallPanel />
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <h2>存档</h2>
         <p className="muted" style={{ margin: 0 }}>进度自动保存在本机。换手机或换浏览器时，用存档码搬家。</p>
+        {saveFailed && (
+          <p style={{ margin: 0, color: 'var(--bad)', fontWeight: 800 }} role="alert" data-testid="save-failed-note">
+            ⚠️ 进度暂时存不进本机（存储空间满了，或浏览器禁止了本地存储，例如无痕模式）。游戏照常能玩，但关掉就没了：先导出存档码备份。
+          </p>
+        )}
         <button className="btn block" onClick={() => openModal({ kind: 'export' })}>
           <Icon name="copy" /> 导出存档码
         </button>

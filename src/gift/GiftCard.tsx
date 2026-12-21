@@ -17,11 +17,19 @@ export function seedFromCode(code: string): number {
 /* A pick card remembers, on the receiver's device, which box was chosen: reopening the link shows
    that box again instead of offering a fresh choice. */
 const PICKS_KEY = 'guaguamiao.giftPicks';
+/** How many cards' choices are kept (the oldest choice is forgotten first). */
+const PICKS_KEPT = 100;
+
+/* Keys start with a letter: an object lists integer-like keys in numeric order, not in the order
+   they were added, which would make "forget the oldest" forget an arbitrary one instead. Keys from
+   before that (bare numbers) are still read. */
+const pickKey = (code: string) => `p${seedFromCode(code)}`;
+const legacyKey = (code: string) => String(seedFromCode(code));
 
 export function loadPick(code: string): number | undefined {
   try {
     const all = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as Record<string, unknown>;
-    const v = all[String(seedFromCode(code))];
+    const v = all[pickKey(code)] ?? all[legacyKey(code)];
     return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < PICK_BOXES ? v : undefined;
   } catch {
     return undefined;
@@ -31,12 +39,12 @@ export function loadPick(code: string): number | undefined {
 export function savePick(code: string, slot: number) {
   try {
     const all = JSON.parse(localStorage.getItem(PICKS_KEY) ?? '{}') as Record<string, number>;
-    const key = String(seedFromCode(code));
-    delete all[key];
-    all[key] = slot;
-    // keep the most recent 100 cards
+    delete all[legacyKey(code)];
+    delete all[pickKey(code)];
+    all[pickKey(code)] = slot;
+    // keep the most recent cards: legacy (numeric) keys are listed first, so they go first
     const keys = Object.keys(all);
-    for (const k of keys.slice(0, Math.max(0, keys.length - 100))) delete all[k];
+    for (const k of keys.slice(0, Math.max(0, keys.length - PICKS_KEPT))) delete all[k];
     localStorage.setItem(PICKS_KEY, JSON.stringify(all));
   } catch {
     /* storage unavailable: the choice just isn't remembered */
@@ -208,6 +216,8 @@ function PickCard({
   const [picked, setPicked] = useState<number | null>(remembered ?? null);
   const [open, setOpen] = useState<number | null>(remembered ?? null);
   const [peek, setPeek] = useState(false);
+  // the peek button goes away once pressed: keyboard focus moves to the status line, not to nowhere
+  const statusRef = useRef<HTMLDivElement>(null);
   const [lastKey, setLastKey] = useState(coverKey);
   if (coverKey !== lastKey) {
     setLastKey(coverKey);
@@ -248,7 +258,7 @@ function PickCard({
         {payload.to ? `给 ${payload.to} 的` : '一张'}三选一盲盒
       </div>
       <div className="gc-cover-text">{payload.c}</div>
-      <div className="gc-pick-status" data-testid="pick-status" aria-live="polite">
+      <div className="gc-pick-status" data-testid="pick-status" aria-live="polite" ref={statusRef} tabIndex={-1}>
         {status}
       </div>
       <div className="gc-boxes">
@@ -287,7 +297,14 @@ function PickCard({
       {open !== null && payload.m && <div className="gc-pick-msg">{payload.m}</div>}
       {open !== null && !peek && (
         <div style={{ textAlign: 'center', padding: '0 14px 12px' }}>
-          <button className="btn small" onClick={() => setPeek(true)} data-testid="pick-peek">
+          <button
+            className="btn small"
+            onClick={() => {
+              setPeek(true);
+              statusRef.current?.focus({ preventScroll: true });
+            }}
+            data-testid="pick-peek"
+          >
             看看另外两个是什么
           </button>
         </div>

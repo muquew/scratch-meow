@@ -21,6 +21,7 @@ function sig(n: number, cap: number): string {
 }
 
 export function formatNumber(value: number, style: NumberFormat = 'cn'): string {
+  if (Number.isNaN(value)) return '0';
   if (!Number.isFinite(value)) return value > 0 ? '∞' : '-∞';
   const neg = value < 0;
   const n = Math.abs(value);

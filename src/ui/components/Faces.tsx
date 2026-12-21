@@ -462,7 +462,7 @@ export function TicketFooter({ tier, uid, winRate }: { tier: number; uid: string
         <span>
           {RISK_NAMES[tierDef(tier).risk]} · {chancesToWin(tierDef(tier).mechanic)} 次中奖机会
         </span>
-        <span>中奖率约 1:{(1 / winRate).toFixed(2)}</span>
+        <span>{winRate >= 1 ? '必中' : `中奖率约 1:${(1 / winRate).toFixed(2)}`}</span>
         <span>游戏道具 · 无现金价值</span>
       </div>
     </div>

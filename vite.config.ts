@@ -31,8 +31,9 @@ function sharePreview(publicUrl: string | undefined): Plugin {
 }
 
 const BUILD_PLACEHOLDER = '__guaguamiao_build_id__';
-/** Files left out of the offline copy: the link-preview image is only ever fetched by chat apps. */
-const NOT_OFFLINE = new Set(['og.png', 'sw.js']);
+/** Files left out of the offline copy: the link-preview image is only ever fetched by chat apps, and
+ *  the large install icons only by the browser's install flow (online; an installed app keeps its own). */
+const NOT_OFFLINE = new Set(['og.png', 'sw.js', 'icons/icon-512.png', 'icons/maskable-512.png']);
 
 function listFiles(dir: string, prefix = ''): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((d) =>

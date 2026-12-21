@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { CHALLENGES, TALENTS, UPGRADES, type ChallengeDef, type UpgradeId } from '../../game/config';
 import {
   brushFraction, catSpeedMult, earnedForFu, evFor, fuBonusPer, fuForEarned, manualMult, offlineCapSeconds,
@@ -11,6 +10,9 @@ import { formatDuration } from '../../game/format';
 import { CoinIcon, FuIcon } from '../components/Icon';
 import { UpgradeIcon } from '../components/UpgradeIcon';
 import { useFmt } from '../components/Num';
+
+/** A multiplier as written on an upgrade: two decimals while small (×1.69, not ×1.6), then the usual units. */
+const times = (x: number, fmt: (n: number) => string) => (x < 100 ? String(Math.floor(x * 100 + 1e-9) / 100) : fmt(x));
 
 /** Human-readable "now → next" for each upgrade. */
 function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [string, string] {
@@ -26,9 +28,9 @@ function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [s
       return [`平均返还 ${evFor(g).toFixed(2)} 倍 · 均衡型中奖率 ${w(g)}%`, `${evFor(next).toFixed(2)} 倍 · ${w(next)}%`];
     }
     case 'catfood':
-      return [`猫速 ×${fmt(catSpeedMult(g, 0, false))}`, `×${fmt(catSpeedMult(next, 0, false))}`];
+      return [`猫速 ×${times(catSpeedMult(g, 0, false), fmt)}`, `×${times(catSpeedMult(next, 0, false), fmt)}`];
     case 'gild':
-      return [`奖金 ×${fmt(GILD_STEP ** lv)}`, `×${fmt(GILD_STEP ** (lv + 1))}`];
+      return [`奖金 ×${times(GILD_STEP ** lv, fmt)}`, `×${times(GILD_STEP ** (lv + 1), fmt)}`];
     case 'radar':
       return [`间隔 ×${(0.88 ** lv).toFixed(2)}`, `×${(0.88 ** (lv + 1)).toFixed(2)}`];
     case 'pillow':
@@ -124,7 +126,7 @@ function Prestige() {
         <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900, marginTop: 4 }}>
           <span>现在转运可得</span>
           <span className="num" style={{ color: 'var(--red)' }}>
-            <FuIcon /> {gain}
+            <FuIcon /> {fmt(gain)}
           </span>
         </div>
         <div style={{ margin: '8px 0 4px' }} className="progress">
@@ -138,7 +140,7 @@ function Prestige() {
           onClick={() => openModal({ kind: 'prestige' })}
           data-testid="prestige"
         >
-          {gain < 1 ? `本轮赚到 ${fmt(earnedForFu(1))} 才能转运` : recommended ? `转运！获得 ${gain} 点福气` : `转运（可得 ${gain} 点福气）`}
+          {gain < 1 ? `本轮赚到 ${fmt(earnedForFu(1))} 才能转运` : recommended ? `转运！获得 ${fmt(gain)} 点福气` : `转运（可得 ${fmt(gain)} 点福气）`}
         </button>
         {gain >= 1 && !recommended && <div className="muted" style={{ marginTop: 6 }}>小提示：福气能翻倍时再转运最划算（至少 {Math.max(5, game.fuTotal)} 点）。</div>}
       </div>
@@ -251,7 +253,9 @@ function Challenges() {
 }
 
 export function UpgradesScreen() {
-  const [seg, setSeg] = useState<'upg' | 'fu'>('upg');
+  // kept in the store, so 去看看天赋 and the locked-card shortcut can open the 天赋 half directly
+  const seg = useStore((s) => s.ui.upgradesSeg);
+  const setSeg = useStore((s) => s.setUpgradesSeg);
   const game = useStore((s) => s.game);
   const canPrestige = prestigeGain(game) >= Math.max(5, game.fuTotal) || TALENTS.some((t) => canBuyTalent(game, t.id));
   return (

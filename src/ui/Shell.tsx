@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ECON, LEVEL_NAMES, PRIZE_MULTS, RISK_NAMES, TALENTS, UPGRADES } from '../game/config';
 import { catCost, cheerBoost, cheering, evFor, manualMult, fuBonusPer, goldenMult, offlineEfficiency, price, prizeMult, probsFor, tierDef, totalIncome } from '../game/economy';
-import { chancesToWin, generateLayout } from '../game/layouts';
+import { BINGO_PATTERNS, chancesToWin, generateLayout } from '../game/layouts';
 import { seeded } from '../game/rng';
 import { ruleText } from './components/Faces';
 import { formatDuration } from '../game/format';
@@ -29,49 +29,65 @@ export function Hud() {
   const lastRevealAt = useStore((s) => s.game.lastRevealAt);
   const frenzyUntil = useStore((s) => s.game.frenzyUntil);
   const updateReady = useStore((s) => s.ui.updateReady);
+  const saveFailed = useStore((s) => s.ui.saveFailed);
+  const openModal = useStore((s) => s.openModal);
   const game = useStore((s) => s.game);
   const now = useGameNow();
   const income = totalIncome(game, now);
   const frenzyLeft = Math.max(0, frenzyUntil - now);
   const comboLeft = combo > 0 ? Math.max(0, 1 - (now - lastRevealAt) / ECON.COMBO_WINDOW_MS) : 0;
 
+  // Two rows of fixed height: badges coming and going (红包, 连刮, 福, buffs) never change the
+  // header's height, so the card below never moves under a scratching finger.
   return (
     <header className="hud">
       <h1 className="sr-only">刮刮喵</h1>
-      <div>
+      <div className="hud-row">
         <div className="hud-coins" id="hud-coins">
           <CoinIcon className="coin-ic" />
           <AnimatedNumber value={coins} className="amount" />
         </div>
-        <div className="hud-rate num">
-          +{fmt(income)}/秒
-          {frenzyLeft > 0 && <span className="frenzy"> · 猫咪加班 ×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s</span>}
-          {cheering(game, now) && income > 0 && (
-            <span className="frenzy" data-testid="cheering">
-              {' '}
-              · 助威中 +{Math.round(cheerBoost(game) * 100)}%
+        <div className="hud-pills">
+          {saveFailed && (
+            <button className="pill warn" onClick={() => openModal({ kind: 'export' })} data-testid="save-failed" title="进度没能保存：点这里导出存档码">
+              ⚠️ 未保存
+            </button>
+          )}
+          {updateReady && (
+            <button className="pill gold" onClick={() => location.reload()} data-testid="update-ready">
+              ↻ 有新版本
+            </button>
+          )}
+          {(fu > 0 || fuTotal > 0) && (
+            <span className="pill" title="福气" aria-label={`福气 ${fmt(fu)}`}>
+              <FuIcon /> {fmt(fu)}
             </span>
           )}
         </div>
       </div>
-      <div className="hud-right">
-        <Envelope />
-        {updateReady && (
-          <button className="pill gold" style={{ border: 0, cursor: 'pointer' }} onClick={() => location.reload()} data-testid="update-ready">
-            ↻ 有新版本
-          </button>
-        )}
-        {combo > 1 && comboLeft > 0 && (
-          <span className="pill gold combo-pill" title="连刮：12 秒内接着刮，奖金更高" data-testid="combo">
-            🔥 连刮 {combo}
-            <i className="bar" style={{ width: `${comboLeft * 100}%` }} />
-          </span>
-        )}
-        {(fu > 0 || fuTotal > 0) && (
-          <span className="pill" title="福气">
-            <FuIcon /> {fu}
-          </span>
-        )}
+      <div className="hud-row sub">
+        <div className="hud-rate num">
+          <span>+{fmt(income)}/秒</span>
+          {frenzyLeft > 0 && (
+            <span className="frenzy" title="猫咪集体加班">
+              ⚡加班×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s
+            </span>
+          )}
+          {cheering(game, now) && income > 0 && (
+            <span className="frenzy" data-testid="cheering" title="猫咪助威：你在刮卡时猫咪刮得更快">
+              助威+{Math.round(cheerBoost(game) * 100)}%
+            </span>
+          )}
+        </div>
+        <div className="hud-pills">
+          {combo > 1 && comboLeft > 0 && (
+            <span className="pill gold combo-pill" title="连刮：12 秒内接着刮，奖金更高" data-testid="combo">
+              🔥连刮 {combo}
+              <i className="bar" style={{ width: `${comboLeft * 100}%` }} />
+            </span>
+          )}
+          <Envelope />
+        </div>
       </div>
     </header>
   );
@@ -137,8 +153,8 @@ export function Toasts() {
   const toasts = useStore((s) => s.ui.toasts);
   return (
     <div className="toasts" aria-live="polite">
-      {/* at most two at a time, so a result is never buried under a stack of news */}
-      {toasts.slice(-2).map((t) => (
+      {/* one at a time, over the coin row: the rest wait their turn (see the store) */}
+      {toasts.slice(-1).map((t) => (
         <div key={t.id} className={`toast ${t.tone}`} role="status">
           <span className="ic">{t.icon}</span>
           <div>
@@ -159,9 +175,7 @@ export function Envelope() {
   const ev = useStore((s) => s.game.event);
   const catchEvent = useStore((s) => s.catchEvent);
   const first = useStore((s) => s.game.stats.eventsCaught === 0);
-  const now = useGameNow();
   if (!ev) return null;
-  const left = Math.max(0, ev.until - now) / 1000;
   return (
     <button
       key={ev.id}
@@ -180,16 +194,31 @@ export function Envelope() {
         <path d="M3 26c10 12 50 12 60 0" fill="#C92019" stroke="#2b1a14" strokeWidth="5" />
         <circle cx="33" cy="34" r="12" fill="#FFC83D" stroke="#2b1a14" strokeWidth="5" />
       </svg>
-      {first ? '点我抢红包！' : '抢红包'}
-      <span className="timer">
-        <i style={{ width: '100%', animation: `shrink ${left}s linear forwards` }} />
-      </span>
-      <style>{'@keyframes shrink{to{width:0}}'}</style>
+      {first ? '抢红包!' : '抢红包'}
+      <EnvelopeTimer until={ev.until} />
     </button>
   );
 }
 
+/** The envelope's time bar: one animation over the time it really has left, started once. (Setting
+ *  the duration again on every tick restarted the bar each time, so it ran out at half the time.) */
+function EnvelopeTimer({ until }: { until: number }) {
+  const [left] = useState(() => Math.max(0, until - Date.now()) / 1000);
+  return (
+    <span className="timer">
+      <i style={{ animation: `env-shrink ${left}s linear forwards` }} />
+    </span>
+  );
+}
+
 /* ---------------- modals ---------------- */
+
+/** A prize level as the card itself names it: 宾果 by its pattern, 集字 by how many words it takes. */
+function prizeLabel(mechanic: string, level: number): string {
+  if (mechanic === 'bingo') return `${BINGO_PATTERNS.find((p) => p.level === level)?.name ?? LEVEL_NAMES[level]}（${LEVEL_NAMES[level]}）`;
+  if (mechanic === 'words') return `拼成 ${level} 个词（${LEVEL_NAMES[level]}）`;
+  return LEVEL_NAMES[level];
+}
 
 /** The code is taken once when the dialog opens, so it can be selected and copied by hand. */
 function ExportBox() {
@@ -305,7 +334,7 @@ export function Modals() {
           <div className="hero">🔄</div>
           <h2>确定转运吗？</h2>
           <div className="amount">
-            <FuIcon /> +{gain}
+            <FuIcon /> +{fmt(gain)}
           </div>
           <p>
             <b>会清零：</b>金币、猫咪、升级、已解锁的卡
@@ -328,7 +357,7 @@ export function Modals() {
               onClick={() => {
                 close();
                 const g = prestige();
-                if (g > 0) toast({ icon: '🔄', title: `转运成功，获得 ${g} 点福气`, body: '去「转运 · 天赋」里点亮天赋吧', tone: 'gold' });
+                if (g > 0) toast({ icon: '🔄', title: `转运成功，获得 ${fmt(g)} 点福气`, body: '去「转运 · 天赋」里点亮天赋吧', tone: 'gold' });
               }}
             >
               转运
@@ -461,7 +490,7 @@ export function Modals() {
           <h2>刮刮喵</h2>
           <p>一家由猫咪经营的刮刮卡小铺：亲手刮卡、雇猫自动刮、升级、转运，再把惊喜刮刮卡送给朋友。</p>
           <p className="muted">
-            纯娱乐小游戏。金币只是游戏里的数字：不能充值、不能购买、不能兑换任何东西。游戏里的中奖概率在「升级 › 好运铃铛」里写得清清楚楚，没有暗改。
+            纯娱乐小游戏。金币只是游戏里的数字：不能充值、不能购买、不能兑换任何东西。每种卡的中奖概率点卡头的「?」就能看，「我的 › 图鉴」底部有完整的概率公示，没有暗改。
           </p>
           <p className="muted">进度只保存在你的设备上，不上传任何服务器。版本 {__APP_VERSION__}</p>
           <div className="actions">
@@ -577,7 +606,7 @@ export function Modals() {
             {c.reward}
           </p>
           <p className="muted">
-            开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${gain} 点福气照常领取` : ''}。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。
+            开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${fmt(gain)} 点福气照常领取` : ''}。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。
           </p>
           {game.challenge && game.challenge !== c.id && (
             <p style={{ color: 'var(--bad)', fontWeight: 800 }}>正在进行的挑战「{L.challengeDef(game.challenge).name}」会结束。</p>
@@ -612,6 +641,11 @@ export function Modals() {
         <>
           <h2>{def.name} · 玩法与奖级</h2>
           <p>{ruleText(generateLayout(def.mechanic, 0, seeded(modal.tier)))}</p>
+          {def.mechanic === 'bingo' && (
+            <p className="muted" data-testid="bingo-patterns">
+              图案：横线、竖线、斜线是任意一整排、一整列、一条对角线（各五格）；四角是四个角；十字是正中的横排加竖列；X 形是两条对角线；外框是最外一圈十六格。免费格算已标记。
+            </p>
+          )}
           <p className="muted">
             每张 {fmt(price(modal.tier))} · {RISK_NAMES[def.risk]} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
           </p>
@@ -623,7 +657,7 @@ export function Modals() {
               i === 0 ? null : (
                 <div key={i} style={{ display: 'contents' }}>
                   <dt>
-                    {LEVEL_NAMES[i]} · {fmt(m * unit)}
+                    {prizeLabel(def.mechanic, i)} · {fmt(m * unit)}
                   </dt>
                   <dd>{pct(p[i])}</dd>
                 </div>
@@ -680,10 +714,96 @@ export function Modals() {
   }
 
   return (
+    // a tap beside the dialog closes it, except for the two that undo a lot (a stray tap is easy there)
     <div className="modal-back" onClick={(e) => e.target === e.currentTarget && modal.kind !== 'prestige' && modal.kind !== 'reset' && close()}>
-      <div className="modal" role="dialog" aria-modal="true">
+      <DialogFrame key={modal.kind} kind={modal.kind} onClose={close}>
         {body}
-      </div>
+      </DialogFrame>
+    </div>
+  );
+}
+
+/** Dialogs where the first focus goes to the way out, not to the button that changes everything. */
+const CAREFUL = new Set(['prestige', 'reset', 'abandon', 'challenge']);
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Where focus was before the first dialog of a run of dialogs opened: it goes back there afterwards. */
+let opener: HTMLElement | null = null;
+
+/**
+ * A dialog for keyboard and screen-reader users too: it takes focus when it opens, Tab stays inside
+ * it, Esc closes it, it is named by its heading, and focus returns to where it was when the last
+ * dialog closes. (The page behind is made inert by the app while a dialog is up.)
+ */
+function DialogFrame({ kind, onClose, children }: { kind: string; onClose(): void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!opener) {
+      const a = document.activeElement;
+      opener = a instanceof HTMLElement && a !== document.body ? a : null;
+    }
+    const h = el.querySelector('h2');
+    if (h) {
+      h.id = titleId;
+      el.setAttribute('aria-labelledby', titleId);
+    }
+    const buttons = [...el.querySelectorAll<HTMLElement>('.actions button:not([disabled])')];
+    const field = el.querySelector<HTMLElement>('textarea:not([readonly]), input:not([type=hidden])');
+    const first = field ?? (CAREFUL.has(kind) ? buttons[buttons.length - 1] : buttons[0]) ?? el;
+    first.focus({ preventScroll: true });
+    return () => {
+      // another dialog may follow straight away (the queue): only the last one gives focus back
+      queueMicrotask(() => {
+        if (document.querySelector('.modal[role=dialog]')) return;
+        const back = opener;
+        opener = null;
+        if (back?.isConnected && !back.closest('[inert]')) back.focus({ preventScroll: true });
+      });
+    };
+  }, [kind, titleId]);
+
+  // Esc closes the dialog wherever focus is (the dialog's own close/cancel path)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        closeRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const trap = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !ref.current) return;
+    const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement);
+    if (!items.length) {
+      e.preventDefault();
+      return;
+    }
+    const firstItem = items[0];
+    const lastItem = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === firstItem || document.activeElement === ref.current)) {
+      e.preventDefault();
+      lastItem.focus();
+    } else if (!e.shiftKey && document.activeElement === lastItem) {
+      e.preventDefault();
+      firstItem.focus();
+    }
+  };
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" ref={ref} tabIndex={-1} onKeyDown={trap} data-testid={`dialog-${kind}`}>
+      {children}
     </div>
   );
 }

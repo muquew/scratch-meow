@@ -79,17 +79,48 @@ async function loadSave(now: number): Promise<{ save: SaveFile; broken: boolean 
 }
 
 /**
- * Saving. Only a visible, up-to-date window writes: a background tab never overwrites what the
- * player is doing in another tab, and a tab that sees someone else's newer save stops writing.
+ * Which window the player is using (web: the game can be open in several tabs or windows). Only that
+ * one saves: another window that merely sits there open — even visible, side by side — never writes,
+ * so it can't overwrite the progress being made, or pause the window in use. Touching a window makes
+ * it the one in use; a window that sees another one's save stops (see the 'storage' listener).
+ */
+const OWNER_KEY = 'guaguamiao.owner';
+const windowId = Math.random().toString(36).slice(2);
+function claimWindow() {
+  if (isNative) return;
+  try {
+    if (localStorage.getItem(OWNER_KEY) !== windowId) localStorage.setItem(OWNER_KEY, windowId);
+  } catch {
+    /* storage blocked: there is no sharing to sort out */
+  }
+}
+function ownsSave(): boolean {
+  if (isNative) return true;
+  try {
+    const owner = localStorage.getItem(OWNER_KEY);
+    return !owner || owner === windowId;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Saving. Only the window in use writes (see above), and only while it is up to date: a window that
+ * sees someone else's newer save stops writing. A save that fails is reported to the player.
  */
 let saving = false;
 let stale = false;
 async function persist(force = false) {
-  if (saving || stale || !useStore.getState().ui.ready) return;
+  if (saving || stale || !useStore.getState().ui.ready || !ownsSave()) return;
   if (!force && document.visibilityState === 'hidden') return;
   saving = true;
   try {
-    await storageSet(SAVE_KEY, serialize(useStore.getState().snapshot()));
+    const ok = await storageSet(SAVE_KEY, serialize(useStore.getState().snapshot()));
+    const st = useStore.getState();
+    if (!ok && !st.ui.saveFailed) {
+      st.toast({ icon: '⚠️', title: '进度没能保存', body: '存储空间可能满了或被浏览器禁止；可点顶上的「未保存」导出存档码', tone: 'info' });
+    }
+    st.setSaveFailed(!ok);
   } finally {
     saving = false;
   }
@@ -130,8 +161,20 @@ async function boot() {
   void nativeChrome();
   // reminders were for while the app was away: a fresh start clears any left from last time
   if (isNative) void setReminders([]);
-  // any touch or key marks the player as present (an untouched open app counts as a break)
-  for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => noteUserInput(Date.now()), { passive: true, capture: true });
+  // this window is the one in use from now on (it was just opened)
+  claimWindow();
+  // any touch or key marks the player as present (an untouched open app counts as a break) and makes
+  // this the window in use
+  for (const type of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(
+      type,
+      () => {
+        noteUserInput(Date.now());
+        if (!stale) claimWindow();
+      },
+      { passive: true, capture: true },
+    );
+  }
 
   // game loop — paused while hidden; the gap is credited as offline time on return
   let timer: number | undefined;

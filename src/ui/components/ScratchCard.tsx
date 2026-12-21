@@ -3,6 +3,7 @@ import { ScratchSurface, type CoverPainter, type Zone } from '../../engine/scrat
 import { sfx } from '../../engine/audio';
 import { fx } from '../../engine/fx';
 import { hapticStrokeEnd, hapticStrokeStart, hapticTick } from '../../platform/native';
+import { forgetStrokes, loadStrokes, saveStrokes } from '../../engine/strokeMemory';
 
 interface Props {
   painter: CoverPainter;
@@ -28,6 +29,8 @@ interface Props {
   label?: string;
   /** the element around the foil that catches touches (so strokes may start just outside it) */
   touchTarget?: RefObject<HTMLElement | null>;
+  /** keep this card's strokes under this key: a card left half-scratched comes back that way */
+  memoryKey?: string;
 }
 
 /**
@@ -92,7 +95,8 @@ export function ScratchCard(props: Props) {
     cb.current = props;
   });
   const [scratching, setScratching] = useState(false);
-  const [hint, setHint] = useState(!!props.showHint);
+  // a card that was already partly scratched shows no "scratch here" hint when it comes back
+  const [hint, setHint] = useState(() => !!props.showHint && !(props.memoryKey && loadStrokes(props.memoryKey)));
   // Only a card that is already revealed when it mounts skips the cover; one revealed while
   // mounted keeps its (faded-out) canvas so the fade can play.
   const [coverless] = useState(props.revealed);
@@ -101,6 +105,7 @@ export function ScratchCard(props: Props) {
 
   useEffect(() => {
     if (coverless || !canvas.current || !wrap.current) return;
+    const memoryKey = props.memoryKey;
     let travelled = 0;
     let lastFlake = 0;
     const el = wrap.current;
@@ -136,7 +141,8 @@ export function ScratchCard(props: Props) {
             hapticTick();
           }
           const now = performance.now();
-          if (now - lastFlake > 28) {
+          // a pinch of flakes every few frames looks the same as a handful every frame, at a fraction of the cost
+          if (now - lastFlake > 45) {
             lastFlake = now;
             fx.flakes(clientX, clientY, 2 + Math.round(Math.min(3, speed * 2)), cb.current.gold);
           }
@@ -145,10 +151,12 @@ export function ScratchCard(props: Props) {
           setScratching(false);
           sfx.scratchStop();
           hapticStrokeEnd();
+          if (memoryKey && !s.isDone) saveStrokes(memoryKey, s.strokes);
         },
         onComplete: () => {
           sfx.scratchStop();
           hapticStrokeEnd();
+          if (memoryKey) forgetStrokes(memoryKey);
           cb.current.onReveal();
         },
       }, props.disabled ? undefined : props.touchTarget?.current ?? undefined);
@@ -159,6 +167,14 @@ export function ScratchCard(props: Props) {
       return;
     }
     surface.current = s;
+    const kept = memoryKey ? loadStrokes(memoryKey) : null;
+    if (kept) s.restore(kept);
+    // the page closing or going to the background mid-stroke keeps that stroke too
+    const keep = () => {
+      if (memoryKey && !s.isDone && s.strokes.length) saveStrokes(memoryKey, s.strokes);
+    };
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', keep);
     // layout size (not the transformed on-screen box): unaffected by the card's entry animation
     const fit = () => {
       // hidden or collapsed: nothing to fit (and nothing must be judged against a zero-sized face)
@@ -179,6 +195,10 @@ export function ScratchCard(props: Props) {
     return () => {
       alive = false;
       ro.disconnect();
+      // leaving mid-card (another tab, a pending card swapped in): keep how far it was scratched
+      keep();
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', keep);
       s.destroy();
       surface.current = null;
       sfx.scratchStop();
@@ -191,6 +211,14 @@ export function ScratchCard(props: Props) {
   // revealed from outside (e.g. state restored) — hide the cover without firing callbacks
   useEffect(() => {
     if (props.revealed && surface.current && !surface.current.isDone) surface.current.complete(true);
+  }, [props.revealed]);
+
+  // once revealed, the foil (or the fallback veil) stops being a control or goes away: a keyboard
+  // user's focus stays on the card instead of dropping back to the top of the page
+  useLayoutEffect(() => {
+    if (!props.revealed || !wrap.current) return;
+    const a = document.activeElement;
+    if (a && wrap.current.contains(a) && a !== wrap.current) wrap.current.focus({ preventScroll: true });
   }, [props.revealed]);
 
   useEffect(() => {
@@ -206,6 +234,8 @@ export function ScratchCard(props: Props) {
   const revealNow = () => {
     if (props.revealed || props.disabled || (props.canStart && !props.canStart())) return;
     setHint(false);
+    // the fallback veil disappears on reveal: hand its focus to the card first
+    if (wrap.current?.contains(document.activeElement) && document.activeElement !== wrap.current) wrap.current.focus({ preventScroll: true });
     if (surface.current) surface.current.complete();
     else if (noCanvas) cb.current.onReveal();
   };
@@ -235,6 +265,8 @@ export function ScratchCard(props: Props) {
       className={`scratch-wrap ${props.className ?? ''} ${props.disabled ? 'locked' : ''} ${scratching ? 'is-scratching' : ''}`}
       onPointerDown={() => sfx.unlock()}
       onClick={tap}
+      tabIndex={-1}
+      data-testid="scratch-wrap"
     >
       {/* what's under the foil stays out of screen readers until it is revealed — no spoilers */}
       <div className="scratch-content" aria-hidden={props.revealed ? undefined : true}>
@@ -242,7 +274,10 @@ export function ScratchCard(props: Props) {
       </div>
       {!coverless && !noCanvas && <canvas ref={canvas} className="cover" data-testid="scratch-cover" {...control} />}
       {noCanvas && !props.revealed && (
-        <div className="cover veil" {...control}>
+        <div
+          className="cover veil"
+          {...control}
+        >
           轻点揭晓
         </div>
       )}

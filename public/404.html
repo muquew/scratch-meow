@@ -8,9 +8,14 @@
       // Some chat apps turn the "#" of a gift link into "%23", which makes it a path the host doesn't
       // have. Put the "#" back and open the card; any other unknown address goes to the game.
       (function () {
-        var m = location.pathname.match(/^(.*?\/)(?:%23|#)\/g\/([^/]+)\/?$/i);
-        var base = m ? m[1] : location.pathname.replace(/[^/]*$/, '').replace(/^(\/[^/]+\/).*$/, '$1');
-        location.replace(m ? m[1] + '#/g/' + m[2] : base);
+        var path = location.pathname;
+        var m = path.match(/^(.*?\/)(?:%23|#)\/g\/([^/]+)\/?$/i);
+        if (m) return location.replace(m[1] + '#/g/' + m[2]);
+        // a project site lives in its first folder (/scratch-meow/); a site at the root of its domain
+        // has no such folder, and sending it there again would bounce forever: then go to "/"
+        var first = path.match(/^\/[^/]+\//);
+        var base = first && first[0] !== path ? first[0] : '/';
+        location.replace(base);
       })();
     </script>
   </head>

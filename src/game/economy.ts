@@ -21,15 +21,23 @@ export function catCost(t: number, owned: number, count = 1): number {
   return (catBaseCost(t) * g ** owned * (g ** count - 1)) / (g - 1);
 }
 
+/** Most cats bought in one go: the price of the next one is then far past any finite amount. */
+const MAX_CAT_BATCH = 100_000;
+
 /** How many cats can be bought with `coins` (0 if not even one). */
 export function maxAffordableCats(t: number, owned: number, coins: number): number {
   const g = ECON.CAT_COST_GROWTH;
   const first = catBaseCost(t) * g ** owned;
-  if (coins < first) return 0;
-  let n = Math.floor(Math.log((coins * (g - 1)) / first + 1) / Math.log(g));
-  // guard against floating point edge cases
-  while (n > 0 && catCost(t, owned, n) > coins) n--;
-  while (catCost(t, owned, n + 1) <= coins) n++;
+  // an infinite amount (only reachable through a damaged save) buys what the largest finite one buys
+  const have = Math.min(coins, Number.MAX_VALUE);
+  if (!(have >= first) || !Number.isFinite(first)) return 0;
+  const est = Math.floor(Math.log((have * (g - 1)) / first + 1) / Math.log(g));
+  let n = Number.isFinite(est) ? Math.min(MAX_CAT_BATCH, Math.max(0, est)) : MAX_CAT_BATCH;
+  // guard against floating point edge cases (a few steps at most; bounded so it always ends)
+  for (let i = 0; i < 64 && n > 0 && !(catCost(t, owned, n) <= have); i++) n--;
+  for (let i = 0; i < 64 && n < MAX_CAT_BATCH && catCost(t, owned, n + 1) <= have; i++) n++;
+  // when the cost overflows the estimate can be far too high: halve until it is affordable
+  while (n > 0 && !(catCost(t, owned, n) <= have)) n = Math.floor(n / 2);
   return n;
 }
 
@@ -58,6 +66,12 @@ export function upgradeMax(state: GameState, id: UpgradeId): number {
   const def = upgradeDef(id);
   if (id === 'luck' && hasTalent(state, 'lucky')) return def.max + 5;
   return def.max;
+}
+
+const MAX_PRICE = 1e300;
+/** Highest level an upgrade can ever hold: for the endless ones, where its price is still a finite number. */
+export function upgradeLevelCap(def: UpgradeDef): number {
+  return Number.isFinite(def.max) ? def.max + (def.id === 'luck' ? 5 : 0) : Math.floor(Math.log(MAX_PRICE / def.baseCost) / Math.log(def.costGrowth));
 }
 
 /** Cost of the next level; pass the state so permanent discounts (白手起家) apply. */

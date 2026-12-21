@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { formatNumber } from '../../game/format';
 import { useStore } from '../../game/store';
 
-/** "Now" for rendering: the game clock, advanced on every tick (keeps render pure; countdowns refresh with the tick). */
+/** "Now" for rendering: the clock as of the last tick (keeps render pure; countdowns refresh with the tick).
+ *  It is the same clock the game's actions use — not the game's own never-backwards clock, which
+ *  would freeze countdowns (and show buttons whose action then refuses) after the device clock is set back. */
 export function useGameNow(): number {
-  return useStore((s) => s.game.lastSeen);
+  return useStore((s) => s.ui.now);
 }
 
 export function useFmt() {
@@ -17,6 +19,9 @@ export function Num({ value, className }: { value: number; className?: string })
   return <span className={`num ${className ?? ''}`}>{fmt(value)}</span>;
 }
 
+/** A change of at most this share of the new value is a "tick" and is shown at once. */
+const SMALL_STEP = 0.05;
+
 /** Number that glides toward its target (used for the coin counter and win amounts). */
 export function AnimatedNumber({ value, className, duration = 450 }: { value: number; className?: string; duration?: number }) {
   const fmt = useFmt();
@@ -27,23 +32,30 @@ export function AnimatedNumber({ value, className, duration = 450 }: { value: nu
   const raf = useRef(0);
   const shownRef = useRef(value);
 
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
   useEffect(() => {
     if (value === target.current) return;
-    // big jumps animate; tiny tick increments just follow
-    from.current = shownRef.current;
+    // a glide in progress simply aims at the new value (restarting it on every tick would never let it end)
+    if (raf.current) {
+      target.current = value;
+      return;
+    }
     target.current = value;
+    // big jumps glide; the steady trickle of income just follows, with no animation running: a glide
+    // on every tick would keep the page drawing at full frame rate for as long as it is open (battery)
+    const small = Math.abs(value - shownRef.current) <= Math.abs(value) * SMALL_STEP;
+    from.current = shownRef.current;
     start.current = performance.now();
-    cancelAnimationFrame(raf.current);
     const step = (now: number) => {
-      const t = Math.min(1, (now - start.current) / duration);
+      const t = small ? 1 : Math.min(1, (now - start.current) / duration);
       const e = 1 - (1 - t) ** 3;
       const v = from.current + (target.current - from.current) * e;
       shownRef.current = v;
       setShown(v);
-      if (t < 1) raf.current = requestAnimationFrame(step);
+      raf.current = t < 1 ? requestAnimationFrame(step) : 0;
     };
     raf.current = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf.current);
   }, [value, duration]);
 
   return <span className={`num ${className ?? ''}`}>{fmt(shown)}</span>;

@@ -200,4 +200,12 @@ describe('damaged links', () => {
     const cut = `快来刮：https://example.com/app/#/g/${code.slice(0, 20)}\n${code.slice(20)}\n好玩吗`;
     expect(extractGiftCode(cut)).toBe(code);
   });
+
+  it('text after a link never changes which card it is (same code, same draw and choice)', () => {
+    const link = `https://example.com/app/#/g/${code}`;
+    for (const tail of ['\nok', ' ok', 'ok', '\n收到了吗', '\nhaha123', '-ok', '$x']) {
+      expect(extractGiftCode(link + tail)).toBe(code);
+    }
+    expect(extractGiftCode(`${code}\nok`)).toBe(code);
+  });
 });

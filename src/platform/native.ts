@@ -23,15 +23,15 @@ export async function storageGet(key: string): Promise<string | null> {
   }
 }
 
-export async function storageSet(key: string, value: string): Promise<void> {
-  if (isNative) {
-    await Preferences.set({ key, value });
-    return;
-  }
+/** False when the value could not be written (storage full or blocked): the game keeps running in
+ *  memory, and the caller tells the player their progress isn't being kept. */
+export async function storageSet(key: string, value: string): Promise<boolean> {
   try {
-    localStorage.setItem(key, value);
+    if (isNative) await Preferences.set({ key, value });
+    else localStorage.setItem(key, value);
+    return true;
   } catch {
-    /* storage full or blocked (private mode) — the game keeps running in memory */
+    return false;
   }
 }
 

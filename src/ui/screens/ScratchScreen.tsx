@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TIERS } from '../../game/config';
-import { brushFraction, canEverUnlock, hasTalent, price, probsFor, revealThreshold, tierDef, unlockCost } from '../../game/economy';
+import { brushFraction, canEverUnlock, hasTalent, price, probsFor, revealThreshold, tierDef, totalIncome, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
 import { challengeDef, challengeProgress, dailyAvailable, freeCardAvailable } from '../../game/logic';
 import { challengeGoalText } from './UpgradesScreen';
@@ -19,16 +19,36 @@ function TierStrip() {
   const manualTier = useStore((s) => s.game.manualTier);
   const coins = useStore((s) => s.game.coins);
   const setManualTier = useStore((s) => s.setManualTier);
-  const setTab = useStore((s) => s.setTab);
+  const openUnlock = useStore((s) => s.openUnlock);
+  const openTalents = useStore((s) => s.openTalents);
   const game = useStore((s) => s.game);
   const ref = useRef<HTMLDivElement>(null);
+
+  // a mouse wheel scrolls the strip sideways (on a desktop there is no swipe, and the bar is hidden)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      const before = el.scrollLeft;
+      el.scrollLeft += e.deltaY;
+      // only take the wheel while the strip can still move that way; at its end the page scrolls
+      if (el.scrollLeft !== before) e.preventDefault();
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   const lastUnlocked = tiers.reduce((a, t, i) => (t.unlocked ? i + 1 : a), 1);
   const next = lastUnlocked < TIERS.length ? lastUnlocked + 1 : null;
 
+  // the picked card type slides to the middle of the strip — sideways only: the page itself never
+  // scrolls under the player (scrollIntoView would also move the page to show the strip)
   useEffect(() => {
-    const el = ref.current?.querySelector('[aria-pressed="true"]') as HTMLElement | null;
-    el?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    const strip = ref.current;
+    const el = strip?.querySelector('[aria-pressed="true"]') as HTMLElement | null;
+    if (!strip || !el) return;
+    strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' });
   }, [manualTier]);
 
   return (
@@ -51,7 +71,7 @@ function TierStrip() {
         ) : null,
       )}
       {next && (
-        <button className="tier-chip locked" onClick={() => setTab('cats')} data-testid="next-tier-chip">
+        <button className="tier-chip locked" onClick={() => (canEverUnlock(game, next) ? openUnlock() : openTalents())} data-testid="next-tier-chip">
           <Icon name="lock" size={20} />
           <span className="meta">
             {tierDef(next).name}
@@ -165,9 +185,14 @@ export function ScratchScreen() {
   const markHint = useStore((s) => s.markHint);
   const now = useGameNow();
 
-  const card = game.current;
-  const winRate = 1 - probsFor(game, card?.tier ?? game.manualTier)[0];
+  // a finished card stays on show only while its card type is still the one picked: picking another
+  // type shows that type's card (ready to buy), not the old result
+  const card = game.current && (!game.current.revealed || game.current.tier === game.manualTier) ? game.current : null;
+  // must-win cards (金卡, 福袋) always win; ordinary ones print their type's real odds
+  const mustWin = !!card && (card.kind === 'golden' || card.kind === 'daily');
+  const winRate = mustWin ? 1 : 1 - probsFor(game, card?.tier ?? game.manualTier)[0];
   const tier = card && !card.revealed ? card.tier : game.manualTier;
+  const income = totalIncome(game, now);
   const p = price(game.manualTier);
   const canAfford = game.coins >= p;
   const busy = !!card && !card.revealed;
@@ -218,11 +243,23 @@ export function ScratchScreen() {
   // revealed the result and "再来一张" come into view (no hunting for the buy button below the fold)
   const stageRef = useRef<HTMLDivElement>(null);
   const buyRef = useRef<HTMLDivElement>(null);
+  const firstCard = useRef(true);
   useLayoutEffect(() => {
+    const first = firstCard.current;
+    firstCard.current = false;
     if (!card || card.revealed) return;
-    // instantly, before the card is painted: nothing moves under a finger that is about to scratch
+    // instantly, before the card is painted: nothing moves under a finger that is about to scratch.
+    // The whole play area comes into view when it fits (bingo calls, the word list sit above the foil),
+    // otherwise the foil itself.
+    const play = stageRef.current?.querySelector<HTMLElement>('[data-testid=game-card] .play');
     const foil = stageRef.current?.querySelector<HTMLElement>('[data-testid=game-card] .scratch-wrap');
-    if (foil) scrollIntoScreen(foil);
+    const screen = stageRef.current?.closest<HTMLElement>('.screen');
+    if (play && screen && play.offsetHeight <= screen.clientHeight - 24) scrollIntoScreen(play);
+    else if (foil) scrollIntoScreen(foil);
+    // a keyboard player who bought it from the previous card (whose focus went with that card) is on the new foil
+    if (!first && (document.activeElement === document.body || !document.activeElement)) {
+      stageRef.current?.querySelector<HTMLElement>('[data-testid=game-card] [data-testid=scratch-cover]')?.focus({ preventScroll: true });
+    }
     // the effect is for a new card only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.uid]);
@@ -289,8 +326,8 @@ export function ScratchScreen() {
             </button>
           )}
           {!busy && !canAfford && !free && (
-            <div className="muted" style={{ textAlign: 'center', color: '#fff3e3' }}>
-              还差 {fmt(p - game.coins)} 金币 · 猫咪正在努力赚钱
+            <div className="muted" style={{ textAlign: 'center', color: '#fff3e3' }} data-testid="short-of-coins">
+              还差 {fmt(p - game.coins)} 金币 · {income > 0 ? '猫咪正在努力赚钱' : game.manualTier > 1 ? '先刮便宜一点的卡，或雇只猫咪帮你赚' : '去「猫咪」页雇只猫咪帮你赚'}
             </div>
           )}
         </div>

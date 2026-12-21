@@ -103,6 +103,21 @@ export class ScratchSurface {
     return this.done;
   }
 
+  /** Every stroke so far (normalised x0,y0,x1,y1 quads), for keeping a half-scratched card. */
+  get strokes(): readonly number[] {
+    return this.segments;
+  }
+
+  /** Put back strokes kept from before (see `strokes`): the foil, the judgement and the zones that
+   *  were open come back as they were, before the first paint. */
+  restore(segments: readonly number[]) {
+    if (this.done || !segments.length || segments.length % 4 !== 0) return;
+    this.segments = segments.slice();
+    this.started = true;
+    if (this.w && this.h) this.redraw();
+    this.queueProgress();
+  }
+
   /** Key zones in CSS px of the current surface size (see ScratchCard, which measures them). */
   setZones(zones: Zone[]) {
     if (!this.w || !this.h) return;

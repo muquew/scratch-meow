@@ -99,6 +99,10 @@ export interface GameState {
 
 export const SAVE_VERSION = 1;
 
+/** Ceiling for coin totals: far beyond any real run, and still a finite number that a save can hold
+ *  (JSON has no Infinity: an infinite total would be written as null and wipe the progress). */
+export const MAX_AMOUNT = 1e300;
+
 export function emptyStats(): Stats {
   return {
     handCards: 0, catCards: 0, catsOwned: 0, lifetimeEarned: 0, bestMult: 0, tiersUnlocked: 1,

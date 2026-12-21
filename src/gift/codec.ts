@@ -116,6 +116,23 @@ export function decodeGift(code: string): GiftPayload | null {
   }
 }
 
+/**
+ * The card's own code when `code` is that code with something stuck on the end (a word typed after
+ * the link, the next line of a message): the decoder stops at the card's end and ignores the rest,
+ * so both would open the same card — but the code is also the card's identity (its draw, a 三选一
+ * choice, the received list), so it is always cut back to the exact code the sender's app made.
+ */
+function canonicalCode(code: string): string {
+  try {
+    const json = LZString.decompressFromEncodedURIComponent(code);
+    if (!json) return code;
+    const canon = LZString.compressToEncodedURIComponent(json);
+    return code.startsWith(canon) ? canon : code;
+  } catch {
+    return code;
+  }
+}
+
 /** Accepts a full link, a "#/g/…" fragment, a guaguamiao:// link, a share message containing one, or a bare code. */
 export function extractGiftCode(input: string): string | null {
   const text = input.trim();
@@ -125,11 +142,11 @@ export function extractGiftCode(input: string): string | null {
     // a chat app may have broken the link across lines: try it joined up first
     const joined = text.slice(text.indexOf(m[0])).match(/^(?:#\/g\/|guaguamiao:\/\/g\/|[?&]g=)([A-Za-z0-9+\-_$\s]+)/);
     const whole = joined?.[1].replace(/\s+/g, '');
-    if (whole && whole !== m[1] && decodeGift(whole)) return whole;
-    return m[1];
+    if (whole && whole !== m[1] && decodeGift(whole)) return canonicalCode(whole);
+    return canonicalCode(m[1]);
   }
   const bare = text.match(/[A-Za-z0-9+\-_$]{12,}/);
-  return bare ? bare[0] : null;
+  return bare ? canonicalCode(bare[0]) : null;
 }
 
 export function giftLink(base: string, code: string): string {

@@ -1,6 +1,7 @@
 /** Save format, migration and validation. */
 import LZString from 'lz-string';
 import { ACHIEVEMENTS, CHALLENGES, PRIZE_LEVELS, TALENTS, TIERS, UPGRADES, type ChallengeId } from './config';
+import { upgradeLevelCap } from './economy';
 import { emptyStats, initialState, SAVE_VERSION, type CardInstance, type FeedItem, type GameState } from './state';
 import {
   BEAT_ROWS,
@@ -140,7 +141,9 @@ function validCard(c: unknown): c is CardInstance {
     isNum(c.paid) &&
     typeof c.revealed === 'boolean' &&
     (c.printed === undefined || typeof c.printed === 'boolean') &&
-    validLayout(c.layout)
+    validLayout(c.layout) &&
+    // the face must be the kind of card it says it is (a 宾果 face on a 三连 card can't be scored)
+    (c.layout as Layout).kind === TIERS[(c.tier as number) - 1].mechanic
   );
 }
 
@@ -202,7 +205,7 @@ export function normalizeGame(raw: unknown, now: number): GameState {
   });
   out.upgrades = Object.fromEntries(
     UPGRADES.map((u) => {
-      const cap = Number.isFinite(u.max) ? u.max + (u.id === 'luck' ? 5 : 0) : 1e6;
+      const cap = upgradeLevelCap(u);
       const v = g.upgrades?.[u.id];
       return [u.id, isNum(v) ? Math.min(cap, Math.max(0, Math.floor(v))) : 0];
     }),
@@ -261,8 +264,11 @@ export function serialize(save: SaveFile): string {
   return JSON.stringify(save);
 }
 
+/** Throws on anything that isn't a save (the caller keeps the original text as a backup). */
 export function parseSave(text: string, now: number): SaveFile {
-  return normalizeSave(JSON.parse(text), now);
+  const raw = JSON.parse(text) as unknown;
+  if (!isObj(raw) || !isObj(raw.game)) throw new Error('not a save');
+  return normalizeSave(raw, now);
 }
 
 /** Shareable text form for export / import between devices. */
@@ -271,7 +277,8 @@ export function exportCode(save: SaveFile): string {
 }
 
 export function importCode(code: string, now: number): SaveFile | null {
-  const trimmed = code.trim();
+  // chat apps and notes wrap long text: line breaks and spaces inside the code don't belong to it
+  const trimmed = code.replace(/\s+/g, '');
   if (!trimmed.startsWith('GGM1:')) return null;
   try {
     const json = LZString.decompressFromBase64(trimmed.slice(5));

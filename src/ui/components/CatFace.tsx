@@ -7,8 +7,12 @@ export const CatFace = memo(function CatFace({ look, size = 64, working = false,
   const line = '#2b1a14';
   const { fur, patch = fur, patch2, pattern, eye } = look;
   const head = 'M14 56c0-21 16-34 36-34s36 13 36 34c0 19-16 32-36 32S14 75 14 56Z';
+  // The bob and the paw are animated as whole elements (the drawing, the paw), not as shapes inside
+  // one drawing: moving shapes inside an SVG repaints it on every frame, a dozen cats at 60 fps;
+  // moving whole elements is done by the compositor without repainting anything.
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" className={working ? 'working' : undefined} aria-hidden>
+    <span className={`catface ${working ? 'working' : ''}`} style={{ width: size, height: size }} aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 100 100" className="cat-bob">
       <defs>
         <clipPath id={`h${uid}`}>
           <path d={head} />
@@ -18,7 +22,7 @@ export const CatFace = memo(function CatFace({ look, size = 64, working = false,
           <stop offset="1" stopColor={patch} stopOpacity="0" />
         </radialGradient>
       </defs>
-      <g className="cat-bob">
+      <g>
         {/* ears */}
         <path d="M18 44 L22 10 L44 27 Z" fill={pattern === 'tuxedo' || pattern === 'points' ? patch : pattern === 'calico' ? patch : fur} stroke={line} strokeWidth="3" strokeLinejoin="round" />
         <path d="M82 44 L78 10 L56 27 Z" fill={pattern === 'tuxedo' || pattern === 'points' ? patch : pattern === 'calico' ? patch2 ?? fur : fur} stroke={line} strokeWidth="3" strokeLinejoin="round" />
@@ -71,12 +75,13 @@ export const CatFace = memo(function CatFace({ look, size = 64, working = false,
           <path d="M6 62l16 2 M7 70l15-2 M94 62l-16 2 M93 70l-15-2" />
         </g>
       </g>
-      {working && (
-        <g className="cat-paw">
-          <ellipse cx="82" cy="88" rx="10" ry="8" fill={fur} stroke={line} strokeWidth="3" />
-          <path d="M77 85v3 M82 84v3 M87 85v3" stroke={line} strokeWidth="2" strokeLinecap="round" />
-        </g>
-      )}
     </svg>
+    {working && (
+      <svg className="cat-paw" width={size * 0.26} height={size * 0.22} viewBox="69 77 26 22">
+        <ellipse cx="82" cy="88" rx="10" ry="8" fill={fur} stroke={line} strokeWidth="3" />
+        <path d="M77 85v3 M82 84v3 M87 85v3" stroke={line} strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    )}
+    </span>
   );
 });

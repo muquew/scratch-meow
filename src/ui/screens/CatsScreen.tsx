@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { sfx } from '../../engine/audio';
 import { TALENTS, TIERS } from '../../game/config';
 import {
@@ -86,8 +86,16 @@ export function CatsScreen() {
   const setSetting = useStore((s) => s.setSetting);
   const buyCats = useStore((s) => s.buyCats);
   const unlockTier = useStore((s) => s.unlockTier);
-  const setTab = useStore((s) => s.setTab);
+  const openTalents = useStore((s) => s.openTalents);
+  const jump = useStore((s) => s.ui.jump);
+  const clearJump = useStore((s) => s.clearJump);
   const now = useGameNow();
+  // arriving from the locked card in the 刮卡 strip: bring the card to unlock into view
+  useEffect(() => {
+    if (jump !== 'unlock') return;
+    clearJump();
+    document.querySelector<HTMLElement>('[data-testid=screen-cats] .counter.locked')?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+  }, [jump, clearJump]);
   const income = totalIncome(game, now);
   const frenzy = game.frenzyUntil > now;
   const lastUnlocked = game.tiers.reduce((a, t, i) => (t.unlocked ? i + 1 : a), 1);
@@ -160,7 +168,7 @@ export function CatsScreen() {
                     </span>
                   </button>
                 ) : (
-                  <button className="btn" onClick={() => setTab('upgrades')}>
+                  <button className="btn" onClick={openTalents} data-testid="goto-talents">
                     去看看天赋
                   </button>
                 )}
