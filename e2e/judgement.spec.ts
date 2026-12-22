@@ -195,13 +195,16 @@ test('around the foil a vertical swipe scrolls the page; a sideways stroke scrat
   await page.getByTestId('buy-card').click();
   await page.waitForTimeout(600);
   const client = await page.context().newCDPSession(page);
-  const foilPixels = () =>
+  // (the print between the foil patches is see-through from the start: count against a fresh foil)
+  const clear = () =>
     page.locator('[data-testid=game-card] canvas.cover').evaluate((c: HTMLCanvasElement) => {
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       let n = 0;
       for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
       return n;
     });
+  const fresh = await clear();
+  const foilPixels = async () => (await clear()) - fresh;
   const screenTop = () => page.locator('main.screen').evaluate((el) => el.scrollTop);
   const touch = async (points: [number, number][]) => {
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: points[0][0], y: points[0][1] }] });
@@ -223,7 +226,8 @@ test('around the foil a vertical swipe scrolls the page; a sideways stroke scrat
 
   // a sideways stroke that starts beside the foil and runs across it scratches
   const wrap = (await page.locator('[data-testid=game-card] .scratch-wrap').boundingBox())!;
-  const sy = wrap.y + 30;
+  const spot = (await page.locator('[data-testid=game-card] [data-foil]').first().boundingBox())!;
+  const sy = spot.y + Math.min(30, spot.height / 2);
   await touch(Array.from({ length: 14 }, (_, i) => [wrap.x - 10 + i * ((wrap.width + 20) / 13), sy] as [number, number]));
   await page.waitForTimeout(200);
   expect(await foilPixels()).toBeGreaterThan(0);
@@ -271,6 +275,14 @@ test('rubbing the card around the foil (header, frame) scratches nothing and pla
   await page.getByTestId('buy-card').click();
   await page.waitForTimeout(600);
   await expect(page.locator('.hint-hand')).toHaveCount(1);
+  const seeThrough = () =>
+    page.locator('[data-testid=game-card] canvas.cover').evaluate((c: HTMLCanvasElement) => {
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
+      return n;
+    });
+  const fresh = await seeThrough();
   const head = (await page.locator('[data-testid=game-card] .gcard-head').boundingBox())!;
   const y = head.y + head.height / 2;
   await page.mouse.move(head.x + 12, y);
@@ -284,13 +296,7 @@ test('rubbing the card around the foil (header, frame) scratches nothing and pla
   expect(feedback).toBe(false);
   // the first-time hint is still there: nothing was scratched yet
   await expect(page.locator('.hint-hand')).toHaveCount(1);
-  const erased = await page.locator('[data-testid=game-card] canvas.cover').evaluate((c: HTMLCanvasElement) => {
-    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-    let n = 0;
-    for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++;
-    return n;
-  });
-  expect(erased).toBe(0);
+  expect(await seeThrough()).toBe(fresh);
 });
 
 test('in tap-to-reveal mode the foil does not block scrolling', async ({ page }) => {

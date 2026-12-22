@@ -96,6 +96,7 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
           onReveal={onReveal}
           onZoneOpen={onZoneOpen}
           memoryKey={card.uid}
+          className="patched"
         >
           <Face layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} />
         </ScratchCard>

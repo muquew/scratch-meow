@@ -1,5 +1,5 @@
 /** Procedural scratch-off foil. No image assets: everything is drawn, so it is crisp at any size. */
-import type { CoverPainter } from './scratch';
+import type { CoverPainter, Patch } from './scratch';
 
 export type FoilKind = 'silver' | 'gold' | 'holo';
 
@@ -74,11 +74,53 @@ export interface FoilOptions {
   seed?: number;
 }
 
+const FONT = '"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif';
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, rr);
+  else ctx.rect(x, y, w, h);
+}
+
+/** Text printed on the foil, centred in a box; skipped when it can't be read at that size. */
+function foilText(ctx: CanvasRenderingContext2D, pal: (typeof PALETTES)[FoilKind], text: string, sub: string | undefined, x: number, y: number, w: number, h: number, max: number) {
+  const size = Math.min((w * 0.9) / (text.length * 1.15), h / (sub ? 3.2 : 2.2), max);
+  if (size < 11) return;
+  ctx.font = `900 ${size}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cx = x + w / 2;
+  const s2 = Math.max(11, size * 0.42);
+  const showSub = !!sub && h > size * 1.4 + s2 * 1.4 && sub.length * s2 * 1.1 < w * 0.92;
+  const cy = y + (showSub ? h / 2 - size * 0.35 : h / 2);
+  ctx.fillStyle = pal.hi;
+  ctx.fillText(text, cx + 1, cy + 1.5);
+  ctx.fillStyle = pal.ink;
+  ctx.globalAlpha = 0.78;
+  ctx.fillText(text, cx, cy);
+  ctx.globalAlpha = 1;
+  if (showSub) {
+    ctx.font = `700 ${s2}px ${FONT}`;
+    ctx.globalAlpha = 0.6;
+    ctx.fillText(sub!, cx, cy + size * 0.95);
+    ctx.globalAlpha = 1;
+  }
+}
+
 export function foilPainter(opts: FoilOptions = {}): CoverPainter {
   const kind = opts.kind ?? 'silver';
   const pal = PALETTES[kind];
-  return (ctx, w, h) => {
+  return (ctx, w, h, patches: readonly Patch[] = []) => {
     const rnd = lcg(opts.seed ?? 7);
+    // separate patches (a real ticket's 中奖号码 / 我的号码 areas…): the foil is laid only there, and
+    // the ticket's own printing shows between them
+    const patched = patches.length > 0;
+    if (patched) {
+      ctx.save();
+      ctx.beginPath();
+      for (const p of patches) roundRect(ctx, p.x, p.y, p.w, p.h, p.r);
+      ctx.clip();
+    }
     // base metal gradient
     const g = ctx.createLinearGradient(0, 0, w, h);
     pal.stops.forEach((c, i) => g.addColorStop(i / (pal.stops.length - 1), c));
@@ -127,36 +169,60 @@ export function foilPainter(opts: FoilOptions = {}): CoverPainter {
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, w, h);
 
-    // label
-    if (opts.label) {
-      // the whole label fits the foil's width (a 16-character gift cover on a narrow phone too)
-      const size = Math.max(11, Math.min(w / (opts.label.length * 1.15), h / 4.2, 34));
-      ctx.font = `900 ${size}px "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const cy = opts.sub ? h / 2 - size * 0.35 : h / 2;
-      ctx.fillStyle = pal.hi;
-      ctx.fillText(opts.label, w / 2 + 1, cy + 1.5);
-      ctx.fillStyle = pal.ink;
-      ctx.globalAlpha = 0.78;
-      ctx.fillText(opts.label, w / 2, cy);
-      ctx.globalAlpha = 1;
-      if (opts.sub) {
-        const s2 = Math.max(11, size * 0.42);
-        ctx.font = `700 ${s2}px "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif`;
+    if (!patched) {
+      // label
+      if (opts.label) {
+        // the whole label fits the foil's width (a 16-character gift cover on a narrow phone too)
+        const size = Math.max(11, Math.min(w / (opts.label.length * 1.15), h / 4.2, 34));
+        ctx.font = `900 ${size}px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const cy = opts.sub ? h / 2 - size * 0.35 : h / 2;
+        ctx.fillStyle = pal.hi;
+        ctx.fillText(opts.label, w / 2 + 1, cy + 1.5);
         ctx.fillStyle = pal.ink;
-        ctx.globalAlpha = 0.6;
-        ctx.fillText(opts.sub, w / 2, cy + size * 0.95);
+        ctx.globalAlpha = 0.78;
+        ctx.fillText(opts.label, w / 2, cy);
         ctx.globalAlpha = 1;
+        if (opts.sub) {
+          const s2 = Math.max(11, size * 0.42);
+          ctx.font = `700 ${s2}px ${FONT}`;
+          ctx.fillStyle = pal.ink;
+          ctx.globalAlpha = 0.6;
+          ctx.fillText(opts.sub, w / 2, cy + size * 0.95);
+          ctx.globalAlpha = 1;
+        }
       }
+
+      // inner border
+      ctx.strokeStyle = 'rgba(255,255,255,.5)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(3, 3, w - 6, h - 6);
+      ctx.strokeStyle = 'rgba(0,0,0,.12)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(5.5, 5.5, w - 11, h - 11);
+      return;
     }
 
-    // inner border
-    ctx.strokeStyle = 'rgba(255,255,255,.5)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(3, 3, w - 6, h - 6);
-    ctx.strokeStyle = 'rgba(0,0,0,.12)';
+    // each patch: its own caption, a light inner edge and a darker rim (the coating sits on the print)
+    // the card's label ("刮开有奖", "金卡 · 必中"…) goes on the patch marked 'main', if there is one
+    const main = patches.find((p) => p.label === 'main');
+    for (const p of patches) {
+      if (p === main && opts.label) foilText(ctx, pal, opts.label, opts.sub, p.x, p.y, p.w, p.h, 30);
+      else if (p.label && p.label !== 'main') foilText(ctx, pal, p.label, undefined, p.x, p.y, p.w, p.h, 18);
+      ctx.beginPath();
+      roundRect(ctx, p.x + 1.5, p.y + 1.5, p.w - 3, p.h - 3, p.r - 1.5);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(40,46,60,.35)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(5.5, 5.5, w - 11, h - 11);
+    for (const p of patches) {
+      ctx.beginPath();
+      roundRect(ctx, p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1, p.r);
+      ctx.stroke();
+    }
   };
 }

@@ -109,7 +109,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: #fff8ee;
   background: var(--red-deep);
 }
-.hud-row { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; }
+.hud-row { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; }
+/* news too long for the room beside the coin count covers the whole row (see Toasts) */
+.hud-row > .hud-side.news-wide { position: static; }
 .hud-pills { display: flex; gap: 5px; align-items: center; justify-content: flex-end; margin-left: auto; flex: none; }
 /* a group that drops whole badges when it runs out of room: anything that doesn't fit on the one
    visible line wraps onto a second line that is cut off */
@@ -289,7 +291,24 @@ button.pill { cursor: pointer; }
 .zi { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; gap: 3px; }
 .pawbox { width: 1em; height: 1em; }
 .face { position: relative; display: grid; gap: 6px; padding: 10px; }
-.face.m3 { grid-template-columns: repeat(3, 1fr); aspect-ratio: 1 / 0.92; }
+/* A ticket with separate foil areas: the play area is the ticket's own printing (captions in the
+   open), and only the spots are coated — see Spot in Faces.tsx and the patches in foil.ts. */
+.scratch-wrap.patched { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+/* the keyboard focus ring goes around the play area, never over its printed captions */
+.scratch-wrap.patched .cover:focus-visible { outline-offset: 3px; box-shadow: none; border-radius: 6px; }
+.scratch-wrap.patched .face { padding: 0; }
+.cap { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #6b5248; letter-spacing: 0.5px; line-height: 1.2; }
+.cap::before { content: ''; flex: none; width: 4px; height: 0.95em; border-radius: 2px; background: var(--accent); }
+/* what's printed under the coating sits on a fine security pattern (防伪底纹), so a scratched spot
+   looks different from the ticket's open printing around it */
+.spot {
+  position: relative; border-radius: 12px; padding: 6px; min-width: 0;
+  background:
+    repeating-linear-gradient(45deg, rgba(43, 26, 20, 0.05) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, rgba(43, 26, 20, 0.05) 0 1px, transparent 1px 5px),
+    #fffdf8;
+  box-shadow: inset 0 0 0 1.5px rgba(43, 26, 20, 0.2);
+}
 .cell {
   display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px;
   background: rgba(0, 0, 0, 0.04); font-size: clamp(30px, 10vw, 44px); line-height: 1; position: relative;
@@ -298,8 +317,13 @@ button.pill { cursor: pointer; }
 .win { animation: winpulse 1s ease-in-out infinite; background: #ffe59a !important; box-shadow: inset 0 0 0 3px var(--gold-deep); }
 @keyframes winpulse { 50% { transform: scale(1.06); } }
 .dim { opacity: 0.38; }
+
+/* 三连 */
+.face.m3 { grid-template-columns: 1fr; }
+.m3 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; aspect-ratio: 1 / 0.9; }
+
+/* 对号码 */
 .face.nums { grid-template-columns: 1fr; aspect-ratio: auto; }
-.nums .row-label { font-size: 12px; font-weight: 900; color: #6b5248; }
 .nums .lucky { display: flex; gap: 10px; justify-content: center; }
 .ball {
   width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 900;
@@ -309,49 +333,68 @@ button.pill { cursor: pointer; }
 .mine .slot { border-radius: 12px; background: rgba(0, 0, 0, 0.04); text-align: center; padding: 6px 2px; }
 .mine .slot b { display: block; font-size: 22px; font-weight: 900; }
 .mine .slot small { font-size: 12px; font-weight: 900; color: #6b5248; }
-.face.chest { grid-template-columns: repeat(3, 1fr); aspect-ratio: 1 / 0.72; }
-.chest .cell { font-size: clamp(22px, 7vw, 30px); }
+
+/* 寻宝: every chest is its own spot */
+.face.chest { grid-template-columns: 1fr; }
+.chest .chest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.chest .cell { font-size: clamp(22px, 7vw, 30px); aspect-ratio: 1 / 0.82; padding: 4px; }
 .chest .cell b { font-size: 14px; font-weight: 900; margin-top: 4px; color: #2b1a14; }
-.face.mult { grid-template-columns: 1fr 1fr 1fr; aspect-ratio: auto; }
+
+/* 翻倍: the amounts in one area, the 倍数 in a box of its own */
+.face.mult { grid-template-columns: 1fr; aspect-ratio: auto; }
+.mult .amts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .mult .amt { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 2px; border-radius: 12px; background: rgba(0, 0, 0, 0.04); }
 .mult .amt b { font-size: 16px; font-weight: 900; }
-.mult .x { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 15px; }
+.mult .x { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 10px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 15px; }
+.mult .xbox { display: grid; place-items: center; min-width: 64px; padding: 6px 10px; color: #2b1a14; }
 .mult .x b { font-size: 30px; }
-.face.lines { grid-template-columns: repeat(3, 1fr) 58px; grid-template-rows: repeat(3, 1fr) 34px; aspect-ratio: 1 / 0.95; gap: 5px; }
+
+/* 连线: the paws under the foil, each line's prize printed at its end */
+.face.lines { grid-template-columns: 1fr; }
+.lines .lines-grid { display: grid; grid-template-columns: 1fr 58px; grid-template-rows: auto 34px; gap: 5px; }
+.lines .paws { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 5px; aspect-ratio: 1 / 0.88; padding: 5px; }
 .lines .cell { font-size: clamp(26px, 8vw, 36px); }
-.lines .lp { display: flex; align-items: center; justify-content: center; font-size: 10.5px; overflow-wrap: anywhere; font-weight: 900; color: #6b5248; border-radius: 8px; background: rgba(0, 0, 0, 0.04); text-align: center; line-height: 1.1; padding: 2px; }
-.lines .lp.on { background: #ffe59a; color: #2b1a14; box-shadow: inset 0 0 0 2px var(--gold-deep); }
+.lines .lp-col { display: grid; grid-template-rows: repeat(3, 1fr); gap: 5px; padding: 5px 0; }
+.lines .lp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0 5px; }
+.lines .lp { display: flex; align-items: center; justify-content: center; font-size: 10.5px; overflow-wrap: anywhere; font-weight: 900; color: #6b5248; border-radius: 8px; background: rgba(0, 0, 0, 0.05); text-align: center; line-height: 1.1; padding: 2px; }
+.lines .lp.diag { flex-direction: column; }
+.lines .lp.on, .lines .lp .on { background: #ffe59a; color: #2b1a14; box-shadow: inset 0 0 0 2px var(--gold-deep); }
 
 /* rule wording printed on the ticket */
 .legend .rule { flex-basis: 100%; margin: 0 0 2px; font-size: 11.5px; font-weight: 700; line-height: 1.45; color: #6b5248; }
 .legend span + .rule, .legend .rule:only-child { margin-bottom: 0; }
 
-/* 比大小 */
-.face.beat { grid-template-columns: 1fr; gap: 5px; }
-.beat .bhead { display: grid; grid-template-columns: 1fr 34px 1.4fr; font-size: 11px; font-weight: 900; color: #6b5248; text-align: center; }
-.beat .brow { display: grid; grid-template-columns: 1fr 34px 1.4fr; align-items: center; border-radius: 12px; background: rgba(0, 0, 0, 0.04); padding: 5px 4px; text-align: center; }
-.beat .them { justify-self: center; font-size: 24px; font-weight: 900; color: #5a6273; }
-.beat .me { justify-self: center; }
+/* 比大小: their points and mine in two areas, side by side */
+.face.beat { grid-template-columns: 1fr 34px 1.4fr; gap: 6px 4px; align-items: end; }
+.beat .bcol { display: grid; gap: 5px; padding: 5px; }
+.beat .bcell { display: grid; place-items: center; height: 46px; border-radius: 10px; background: rgba(0, 0, 0, 0.04); }
+.beat .vs-col { display: grid; gap: 5px; padding: 5px 0; align-self: stretch; align-content: end; }
+.beat .vs-col .vs { display: grid; place-items: center; height: 46px; font-size: 11px; font-weight: 900; color: var(--accent); }
+.beat .them { font-size: 24px; font-weight: 900; color: #5a6273; }
 .beat .me b { font-size: 24px; font-weight: 900; }
 .beat .me small { font-size: 12px; font-weight: 900; color: #6b5248; }
-.beat .vs { font-size: 11px; font-weight: 900; color: var(--accent); }
 
 /* 幸运符号 */
-.face.sym { grid-template-columns: repeat(4, 1fr); }
+.face.sym { grid-template-columns: 1fr; }
+.sym .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .sym .cell { font-size: clamp(24px, 7.5vw, 32px); padding: 6px 0; }
 .sym .cell small { font-size: 11px; color: #2b1a14; }
 
-/* 老虎机 */
+/* 老虎机: each row's reels in one area, its prize in a box of its own */
 .face.slots { grid-template-columns: 1fr; gap: 6px; }
-.slots .srow { display: grid; grid-template-columns: repeat(3, 1fr) 1.15fr; gap: 5px; border-radius: 12px; padding: 4px; background: rgba(0, 0, 0, 0.05); }
+.slots .srow { display: grid; grid-template-columns: 3fr 1.15fr; gap: 6px; border-radius: 12px; }
+.slots .srow.caps { margin-bottom: -2px; }
+.slots .reels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 5px; }
 .slots .reel { display: grid; place-items: center; border-radius: 10px; background: #fff; box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.08); font-size: clamp(26px, 8vw, 34px); padding: 8px 0; }
 .slots .sprize { display: grid; place-items: center; font-size: 14px; font-weight: 900; }
 
-/* 21点 */
-.face.bj { grid-template-columns: 1fr 1fr; gap: 6px; }
-.bj .dealer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 13px; }
+/* 21点: the dealer's points in a box of their own, each hand in its own area */
+.face.bj { grid-template-columns: 1fr 1fr; gap: 8px 6px; }
+.bj .dealer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px 10px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 900; font-size: 13px; }
+.bj .dbox { display: grid; place-items: center; min-width: 64px; padding: 4px 10px; color: #2b1a14; }
 .bj .dealer b { font-size: 26px; }
-.bj .hand { display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.04); padding: 7px 4px; }
+.bj .hand-wrap { display: grid; gap: 4px; min-width: 0; }
+.bj .hand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 4px; }
 .bj .cards { display: flex; gap: 6px; }
 .pcard { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 34px; height: 46px; border-radius: 6px; background: #fff; border: 1.5px solid #2b1a14; color: #2b1a14; line-height: 1; }
 .pcard b { font-size: 17px; font-weight: 900; }
@@ -367,7 +410,8 @@ button.pill { cursor: pointer; }
 .bingo .bc.daub::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: rgba(232, 72, 58, 0.32); animation: daub 0.25s ease-out; }
 .bingo .bc.win { background: #ffe59a; border-color: var(--gold-deep); }
 @keyframes daub { from { transform: scale(0.3); opacity: 0; } }
-.face.calls { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.face.calls { grid-template-columns: 1fr; }
+.calls .calls-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .calls .call { display: grid; place-items: center; border-radius: 10px; background: rgba(0, 0, 0, 0.04); padding: 6px 0; font-size: 17px; font-weight: 900; }
 
 /* 集字: the words are printed in the open; "我的字" are under the foil */
@@ -376,11 +420,12 @@ button.pill { cursor: pointer; }
 .wordlist .word i { font-style: normal; font-weight: 900; font-size: 17px; width: 1.2em; text-align: center; color: rgba(43, 26, 20, 0.45); border-radius: 4px; }
 .wordlist .word i.got { color: #2b1a14; background: rgba(232, 72, 58, 0.2); }
 .wordlist .word.done { background: #ffe59a; border-color: var(--gold-deep); }
-.face.chars { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.face.chars { grid-template-columns: 1fr; }
+.chars .chars-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 .chars .char { display: grid; place-items: center; border-radius: 10px; background: rgba(0, 0, 0, 0.04); padding: 8px 0; font-size: 22px; font-weight: 900; }
 
 /* 多区域 */
-.combo .area-label { font-size: 12px; font-weight: 900; color: var(--on-accent); background: var(--accent); border-radius: 8px; padding: 2px 8px; justify-self: start; }
+.combo .area-label { font-size: 12px; font-weight: 900; color: var(--on-accent); background: var(--accent); border-radius: 8px; padding: 2px 8px; justify-self: start; margin-top: 2px; }
 .mine.wide { grid-template-columns: repeat(5, 1fr); }
 .mine.wide .slot b { font-size: 20px; }
 .mine.wide .slot small { font-size: 10.5px; }
@@ -392,7 +437,13 @@ button.pill { cursor: pointer; }
 
 /* printed along the bottom of every ticket */
 .ticket-foot { display: flex; align-items: center; gap: 10px; padding: 0 12px 10px; color: #6b5248; }
+.ticket-foot .tf-code { flex: none; display: grid; gap: 3px; width: 92px; }
 .ticket-foot .barcode { width: 92px; height: 22px; flex: none; fill: #2b1a14; opacity: 0.8; }
+/* 保安区: printed to look like coating; on a real ticket it is scratched only by the lottery shop */
+.ticket-foot .guard {
+  display: block; text-align: center; font-size: 9px; font-weight: 900; line-height: 15px; letter-spacing: 0.5px; color: #4d5566; border-radius: 4px;
+  background: linear-gradient(135deg, #b9c0ca, #eef1f5 45%, #c4cad3 70%, #e2e6ec); box-shadow: inset 0 0 0 1px rgba(40, 46, 60, 0.3);
+}
 .ticket-foot .tf-text { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 10.5px; font-weight: 800; line-height: 1.35; }
 
 .result {
@@ -655,7 +706,7 @@ textarea.input { min-height: 84px; resize: vertical; }
   .seg button { min-width: 0; padding: 4px 6px; }
   .btn { flex-wrap: wrap; }
   .btn.big { padding: 8px 10px; }
-  .ticket-foot .barcode { display: none; }
+  .ticket-foot .tf-code { display: none; }
   .hint-hand { white-space: normal; max-width: 90%; text-align: center; }
 }
 /* the short last line of a paragraph keeps a word or two, not a single character */
@@ -665,7 +716,7 @@ p, .muted { text-wrap: pretty; }
    with the card's width, so the card narrows until its whole foil fits on screen; the buy bar
    stays in the page flow instead of floating over the card. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .stage .gcard, .stage .buybar, .stage .tray, .stage .feed { max-width: 280px; }
+  .stage .gcard, .stage .buybar, .stage .tray, .stage .feed { max-width: 270px; }
   .buybar.sticky { position: static; }
 }
 .poster { display: block; width: 100%; max-width: 320px; margin: 0 auto; border-radius: 14px; border: 3px solid var(--line); box-shadow: var(--shadow); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }

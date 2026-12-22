@@ -60,12 +60,30 @@ function useCls(layout: Layout, revealed: boolean) {
   return (i: number) => (revealed ? (winners.has(i) ? 'win' : anyWin ? 'dim' : '') : '');
 }
 
+/** A caption printed on the ticket itself, outside the foil (like 中奖号码 / 我的号码 on a real one). */
+function Cap({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`cap ${className}`}>{children}</div>;
+}
+
+/**
+ * A separate patch of foil (data-foil): the part of the ticket under it is printed on a security
+ * pattern and covered until scratched. `label`: 'main' takes the card's foil label; other text is a
+ * small caption printed on the coating; '' is just the coating.
+ */
+function Spot({ label = '', className = '', children }: { label?: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={`spot ${className}`} data-foil={label}>
+      {children}
+    </div>
+  );
+}
+
 function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; unit: number; cls: (i: number) => string; offset?: number; symbol?: string }) {
   const fmt = useFmt();
   return (
     <>
-      <div className="row-label">中奖号码</div>
-      <div className="lucky">
+      <Cap>中奖号码</Cap>
+      <Spot className="lucky">
         {l.winning.map((n) => (
           <div key={n} className="ball">
             <span className="zi" data-zone>
@@ -73,9 +91,9 @@ function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; u
             </span>
           </div>
         ))}
-      </div>
-      <div className="row-label">我的号码 · 对上即中得下方奖金</div>
-      <div className={`mine ${l.mine.length > 6 ? 'wide' : ''}`}>
+      </Spot>
+      <Cap>我的号码 · 号码下方为奖金</Cap>
+      <Spot label="main" className={`mine ${l.mine.length > 6 ? 'wide' : ''}`}>
         {l.mine.map((m, i) => (
           <div key={i} className={`slot ${cls(i + offset)}`}>
             <span className="zi" data-zone>
@@ -84,7 +102,7 @@ function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; u
             </span>
           </div>
         ))}
-      </div>
+      </Spot>
     </>
   );
 }
@@ -98,7 +116,11 @@ function PlayingCard({ rank, suit }: { rank: number; suit: number }) {
   );
 }
 
-/** The part of the ticket under the foil. */
+/**
+ * The play area of the ticket. Like a real one, captions are printed in the open (中奖号码,
+ * 我的号码, 倍数…) and each area has its own patch of foil (Spot); the foil canvas is painted only
+ * over those patches.
+ */
 export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement {
   const fmt = useFmt();
   const def = tierDef(tier);
@@ -108,13 +130,16 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
     case 'match3':
       return (
         <div className="face m3">
-          {layout.cells.map((s, i) => (
-            <div key={i} className={`cell ${cls(i)}`}>
-              <span className="zi" data-zone>
-                {def.symbols[s]}
-              </span>
-            </div>
-          ))}
+          <Cap>游戏区</Cap>
+          <Spot label="main" className="grid3">
+            {layout.cells.map((s, i) => (
+              <div key={i} className={`cell ${cls(i)}`}>
+                <span className="zi" data-zone>
+                  {def.symbols[s]}
+                </span>
+              </div>
+            ))}
+          </Spot>
         </div>
       );
     case 'numbers':
@@ -126,119 +151,149 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
     case 'treasure':
       return (
         <div className="face chest">
-          {layout.boxes.map((b, i) => (
-            <div key={i} className={`cell ${cls(i)}`}>
-              <span className="zi" data-zone>
-                <span>{b > 0 ? def.symbols[symbolFor(b)] : '🦴'}</span>
-                <b>{b > 0 ? fmt(b * unit) : '空'}</b>
-              </span>
-            </div>
-          ))}
+          <Cap>宝箱 · 每个宝箱各刮各的</Cap>
+          <div className="chest-grid">
+            {layout.boxes.map((b, i) => (
+              <Spot key={i} label="宝箱" className={`cell ${cls(i)}`}>
+                <span className="zi" data-zone>
+                  <span>{b > 0 ? def.symbols[symbolFor(b)] : '🦴'}</span>
+                  <b>{b > 0 ? fmt(b * unit) : '空'}</b>
+                </span>
+              </Spot>
+            ))}
+          </div>
         </div>
       );
     case 'multiplier':
       return (
         <div className="face mult">
-          {layout.amounts.map((a, i) => (
-            <div key={i} className={`amt ${cls(i)}`}>
-              <span className="zi" data-zone>
-                <span style={{ fontSize: 26 }}>{a > 0 ? '💴' : '🥣'}</span>
-                <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
-              </span>
-            </div>
-          ))}
+          <Cap>奖金区 · 刮出的奖金相加</Cap>
+          <Spot label="main" className="amts">
+            {layout.amounts.map((a, i) => (
+              <div key={i} className={`amt ${cls(i)}`}>
+                <span className="zi" data-zone>
+                  <span style={{ fontSize: 26 }}>{a > 0 ? '💴' : '🥣'}</span>
+                  <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
+                </span>
+              </div>
+            ))}
+          </Spot>
           <div className="x">
-            <span>奖金合计 ×</span>
-            <b className="zi" data-zone>
-              {layout.mult}
-            </b>
+            <span>奖金合计 × 倍数</span>
+            <Spot label="倍数" className="xbox">
+              <b className="zi" data-zone>
+                {layout.mult}
+              </b>
+            </Spot>
           </div>
         </div>
       );
     case 'lines': {
       const lines = revealed ? new Set(winningLines(layout)) : new Set<number>();
-      // line prize labels: rows on the right, columns along the bottom, diagonals in the corner
+      // the line prizes are printed in the open at the end of each line: rows on the right, columns
+      // along the bottom, diagonals in the corner; only the paws are under the foil
       const lp = (i: number) => (
         <div key={`l${i}`} className={`lp ${lines.has(i) ? 'on' : ''}`}>
           {fmt(layout.prizes[i] * unit)}
         </div>
       );
-      const cells: ReactElement[] = [];
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-          const i = r * 3 + c;
-          cells.push(
-            <div key={i} className={`cell ${cls(i)}`}>
-              {/* a fixed 1em box either way: an empty cell must be scratched like a paw, or the zones would give the paws away */}
-              <span className="zi pawbox" data-zone>
-                {layout.paws[i] ? '🐾' : <span style={{ opacity: 0.25 }}>·</span>}
-              </span>
-            </div>,
-          );
-        }
-        cells.push(lp(r));
-      }
-      cells.push(lp(3), lp(4), lp(5));
-      cells.push(
-        <div key="diag" className="lp" style={{ flexDirection: 'column' }}>
-          <span className={lines.has(6) ? 'on' : ''}>↘{fmt(layout.prizes[6] * unit)}</span>
-          <span className={lines.has(7) ? 'on' : ''}>↙{fmt(layout.prizes[7] * unit)}</span>
-        </div>,
+      return (
+        <div className="face lines">
+          <Cap>游戏区 · 线端为该线奖金</Cap>
+          <div className="lines-grid">
+            <Spot label="main" className="paws">
+              {layout.paws.map((p, i) => (
+                <div key={i} className={`cell ${cls(i)}`}>
+                  {/* a fixed 1em box either way: an empty cell must be scratched like a paw, or the zones would give the paws away */}
+                  <span className="zi pawbox" data-zone>
+                    {p ? '🐾' : <span style={{ opacity: 0.25 }}>·</span>}
+                  </span>
+                </div>
+              ))}
+            </Spot>
+            <div className="lp-col">{[0, 1, 2].map(lp)}</div>
+            <div className="lp-row">{[3, 4, 5].map(lp)}</div>
+            <div className="lp diag">
+              <span className={lines.has(6) ? 'on' : ''}>↘{fmt(layout.prizes[6] * unit)}</span>
+              <span className={lines.has(7) ? 'on' : ''}>↙{fmt(layout.prizes[7] * unit)}</span>
+            </div>
+          </div>
+        </div>
       );
-      return <div className="face lines">{cells}</div>;
     }
     case 'beat':
       return (
         <div className="face beat">
-          <div className="bhead">
-            <span>对方点数</span>
-            <span />
-            <span>我的点数 · 奖金</span>
+          <Cap>对方点数</Cap>
+          <span />
+          <Cap>我的点数 · 奖金</Cap>
+          <Spot className="bcol">
+            {layout.rows.map((r, i) => (
+              <div key={i} className={`bcell ${cls(i)}`}>
+                <span className="zi them" data-zone>
+                  {r.them}
+                </span>
+              </div>
+            ))}
+          </Spot>
+          <div className="vs-col" aria-hidden>
+            {layout.rows.map((_, i) => (
+              <span key={i} className="vs">
+                VS
+              </span>
+            ))}
           </div>
-          {layout.rows.map((r, i) => (
-            <div key={i} className={`brow ${cls(i)}`}>
-              <span className="zi them" data-zone>
-                {r.them}
-              </span>
-              <span className="vs">VS</span>
-              <span className="zi me" data-zone>
-                <b>{r.me}</b>
-                <small>{fmt(r.units * unit)}</small>
-              </span>
-            </div>
-          ))}
+          <Spot label="main" className="bcol">
+            {layout.rows.map((r, i) => (
+              <div key={i} className={`bcell ${cls(i)}`}>
+                <span className="zi me" data-zone>
+                  <b>{r.me}</b>
+                  <small>{fmt(r.units * unit)}</small>
+                </span>
+              </div>
+            ))}
+          </Spot>
         </div>
       );
     case 'symbol':
       return (
         <div className="face sym">
-          {layout.cells.map((c, i) => (
-            <div key={i} className={`cell ${cls(i)}`}>
-              <span className="zi" data-zone>
-                <span>{SYMBOL_GLYPHS[c.s]}</span>
-                <small>{fmt(c.units * unit)}</small>
-              </span>
-            </div>
-          ))}
+          <Cap>游戏区 · 符号下方为奖金</Cap>
+          <Spot label="main" className="grid4">
+            {layout.cells.map((c, i) => (
+              <div key={i} className={`cell ${cls(i)}`}>
+                <span className="zi" data-zone>
+                  <span>{SYMBOL_GLYPHS[c.s]}</span>
+                  <small>{fmt(c.units * unit)}</small>
+                </span>
+              </div>
+            ))}
+          </Spot>
         </div>
       );
     case 'slots':
       return (
         <div className="face slots">
+          <div className="srow caps">
+            <Cap>图案</Cap>
+            <Cap>该排奖金</Cap>
+          </div>
           {layout.rows.map((r, i) => (
             <div key={i} className={`srow ${cls(i)}`}>
-              {r.reels.map((s, j) => (
-                <div key={j} className="reel">
-                  <span className="zi" data-zone>
-                    {def.symbols[s]}
-                  </span>
-                </div>
-              ))}
-              <div className="sprize">
+              <Spot className="reels">
+                {r.reels.map((s, j) => (
+                  <div key={j} className="reel">
+                    <span className="zi" data-zone>
+                      {def.symbols[s]}
+                    </span>
+                  </div>
+                ))}
+              </Spot>
+              <Spot className="sprize">
                 <span className="zi" data-zone>
                   {fmt(r.units * unit)}
                 </span>
-              </div>
+              </Spot>
             </div>
           ))}
         </div>
@@ -248,23 +303,28 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
         <div className="face bj">
           <div className="dealer">
             <span>庄家点数</span>
-            <b className="zi" data-zone>
-              {layout.dealer}
-            </b>
+            <Spot className="dbox">
+              <b className="zi" data-zone>
+                {layout.dealer}
+              </b>
+            </Spot>
           </div>
           {layout.hands.map((h, i) => (
-            <div key={i} className={`hand ${cls(i)}`}>
-              <div className="cards">
-                {h.cards.map((c, j) => (
-                  <span key={j} className="zi" data-zone>
-                    <PlayingCard rank={c} suit={h.suits[j]} />
-                  </span>
-                ))}
-              </div>
-              <span className="zi hprize" data-zone>
-                {fmt(h.units * unit)}
-              </span>
-              {revealed && <small className="htotal">{isBlackjack(h.cards) ? `21点 ×${BJ_TRIPLE}` : `${bjTotal(h.cards)} 点`}</small>}
+            <div key={i} className="hand-wrap">
+              <Cap>第 {i + 1} 手 · 牌与奖金</Cap>
+              <Spot className={`hand ${cls(i)}`}>
+                <div className="cards">
+                  {h.cards.map((c, j) => (
+                    <span key={j} className="zi" data-zone>
+                      <PlayingCard rank={c} suit={h.suits[j]} />
+                    </span>
+                  ))}
+                </div>
+                <span className="zi hprize" data-zone>
+                  {fmt(h.units * unit)}
+                </span>
+                {revealed && <small className="htotal">{isBlackjack(h.cards) ? `21点 ×${BJ_TRIPLE}` : `${bjTotal(h.cards)} 点`}</small>}
+              </Spot>
             </div>
           ))}
         </div>
@@ -272,25 +332,31 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
     case 'bingo':
       return (
         <div className="face calls">
-          {layout.calls.map((n, i) => (
-            <div key={i} className="call">
-              <span className="zi" data-zone={`c${i}`}>
-                {n}
-              </span>
-            </div>
-          ))}
+          <Cap>开奖号码 · 刮出后在上方宾果卡上标记</Cap>
+          <Spot label="main" className="calls-grid">
+            {layout.calls.map((n, i) => (
+              <div key={i} className="call">
+                <span className="zi" data-zone={`c${i}`}>
+                  {n}
+                </span>
+              </div>
+            ))}
+          </Spot>
         </div>
       );
     case 'words':
       return (
         <div className="face chars">
-          {layout.mine.map((ch, i) => (
-            <div key={i} className="char">
-              <span className="zi" data-zone={`w${i}`}>
-                {ch}
-              </span>
-            </div>
-          ))}
+          <Cap>我的字 · 刮出后点亮上方词语</Cap>
+          <Spot label="main" className="chars-grid">
+            {layout.mine.map((ch, i) => (
+              <div key={i} className="char">
+                <span className="zi" data-zone={`w${i}`}>
+                  {ch}
+                </span>
+              </div>
+            ))}
+          </Spot>
         </div>
       );
     case 'combo':
@@ -299,7 +365,7 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
           <div className="area-label">游戏一 · 对号码</div>
           <NumbersBody l={layout.main} unit={unit} cls={cls} symbol="🐉" />
           <div className="area-label">游戏二 · 奖中奖</div>
-          <div className="bonus">
+          <Spot className="bonus">
             {layout.bonus.cells.map((c, i) => (
               <div key={i} className={`slot ${cls(i + layout.main.mine.length)}`}>
                 <span className="zi" data-zone>
@@ -308,7 +374,7 @@ export function Face({ layout, unit, tier, revealed }: FaceProps): ReactElement 
                 </span>
               </div>
             ))}
-          </div>
+          </Spot>
         </div>
       );
   }
@@ -456,7 +522,13 @@ export function TicketFooter({ tier, uid, winRate }: { tier: number; uid: string
   const no = ticketNumber(tier, uid);
   return (
     <div className="ticket-foot">
-      <Barcode value={no} />
+      <div className="tf-code">
+        <Barcode value={no} />
+        {/* printed to look like coating, as on a real ticket: it is for the lottery shop, not the player */}
+        <span className="guard" aria-label="保安区，请勿刮开">
+          保安区 · 请勿刮开
+        </span>
+      </div>
       <div className="tf-text">
         <span className="num">票号 {no}</span>
         <span>

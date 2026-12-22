@@ -189,3 +189,25 @@ test('at 200% zoom on a phone (about 180 px wide) rows reflow instead of one cha
   const segs = await page.locator('.seg button').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().height)));
   expect(segs).toBeLessThan(70);
 });
+
+test('a long piece of news across the whole header row stays inside it while the coin count changes width', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await boot(page, fixture('midgame'));
+  await store(page, `(s) => s.setState((st) => ({ game: { ...st.game, coins: 123456789012 } }))`);
+  await page.waitForTimeout(700);
+  await store(page, `(s) => { const st = s.getState(); for (const x of st.ui.toasts) st.dismissToast(x.id); st.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '「我的 › 设置」里添加，没网也能玩', tone: 'info' }); }`);
+  await page.waitForTimeout(200);
+  // the coin count narrows (spending) while the news is up
+  await store(page, `(s) => s.setState((st) => ({ game: { ...st.game, coins: 5 } }))`);
+  await page.waitForTimeout(800);
+  const [news, row] = await page.evaluate(() => {
+    const t = document.querySelector('.toasts')!.getBoundingClientRect();
+    const r = document.querySelector('.toasts')!.closest('.hud-row')!.getBoundingClientRect();
+    return [
+      { l: t.left, r: t.right },
+      { l: r.left, r: r.right },
+    ];
+  });
+  expect(news.l).toBeGreaterThanOrEqual(row.l - 0.5);
+  expect(news.r).toBeLessThanOrEqual(row.r + 0.5);
+});

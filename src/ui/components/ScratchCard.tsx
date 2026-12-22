@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { ScratchSurface, type CoverPainter, type Zone } from '../../engine/scratch';
+import { ScratchSurface, type CoverPainter, type Patch, type Zone } from '../../engine/scratch';
 import { sfx } from '../../engine/audio';
 import { fx } from '../../engine/fx';
 import { hapticStrokeEnd, hapticStrokeStart, hapticTick } from '../../platform/native';
@@ -81,6 +81,23 @@ function measureZones(wrap: HTMLElement): Zone[] | null {
 }
 
 /**
+ * Foil patches = elements of the face marked `data-foil` (a real ticket's separate scratch areas:
+ * 中奖号码, 我的号码, a 倍数 box…), measured like the zones. None: the foil covers the whole face.
+ */
+function measurePatches(wrap: HTMLElement): Patch[] | null {
+  if (!wrap.clientWidth || !wrap.clientHeight) return null;
+  const out: Patch[] = [];
+  for (const el of wrap.querySelectorAll<HTMLElement>('[data-foil]')) {
+    const b = layoutBox(el, wrap);
+    if (!b || b.w < 1 || b.h < 1) return null;
+    const rad = getComputedStyle(el).borderTopLeftRadius;
+    const r = rad.endsWith('%') ? (Math.min(b.w, b.h) * parseFloat(rad)) / 100 : parseFloat(rad) || 0;
+    out.push({ ...b, r, label: el.dataset.foil ?? '' });
+  }
+  return out;
+}
+
+/**
  * A face (children) under a scratchable foil. Remount with a new `key` for a new card.
  * Display layer: the foil canvas — only the player's strokes erase it. Judgement layer: the face's
  * `data-zone` boxes around the key information; once every one is scratched enough, the card
@@ -133,6 +150,8 @@ export function ScratchCard(props: Props) {
           // emoji fonts can finish loading after the first measure: refresh the boxes as a stroke begins
           const zones = measureZones(el);
           if (zones) s.setZones(zones);
+          const patches = measurePatches(el);
+          if (patches) s.setPatches(patches, el.clientWidth, el.clientHeight);
         },
         onStroke: ({ clientX, clientY, speed }) => {
           setScratching(true);
@@ -183,6 +202,9 @@ export function ScratchCard(props: Props) {
       // hidden or collapsed: nothing to fit (and nothing must be judged against a zero-sized face)
       if (!el.clientWidth || !el.clientHeight) return;
       s.cfg.brush = Math.max(12, el.clientWidth * cb.current.brushFraction);
+      // the patches first, so the foil is painted once, in its patches
+      const patches = measurePatches(el);
+      if (patches) s.setPatches(patches, el.clientWidth, el.clientHeight);
       s.resize(el.clientWidth, el.clientHeight);
       const zones = measureZones(el);
       if (zones) s.setZones(zones);
@@ -194,6 +216,8 @@ export function ScratchCard(props: Props) {
     void document.fonts?.ready.then(() => {
       const zones = alive ? measureZones(el) : null;
       if (zones) s.setZones(zones);
+      const patches = alive ? measurePatches(el) : null;
+      if (patches) s.setPatches(patches, el.clientWidth, el.clientHeight);
     });
     return () => {
       alive = false;

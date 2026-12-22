@@ -286,7 +286,7 @@ test('a 三选一 box chosen but not opened still counts as received', async ({ 
   await expect.poll(() => store<number>(page, '(s) => s.getState().gifts.received.length')).toBe(1);
 });
 
-test('the foil keeps a visible focus ring inside its edge', async ({ page }) => {
+test('the foil keeps a visible focus ring that nothing clips', async ({ page }) => {
   await boot(page);
   await dismissTutorial(page);
   await page.getByTestId('buy-card').click();
@@ -295,11 +295,14 @@ test('the foil keeps a visible focus ring inside its edge', async ({ page }) => 
   await page.keyboard.press('Tab');
   const style = await page.locator('[data-testid=game-card] [data-testid=scratch-cover]').evaluate((el) => {
     const cs = getComputedStyle(el);
-    return { outline: cs.outlineStyle, offset: parseFloat(cs.outlineOffset), focused: document.activeElement === el };
+    const wrap = getComputedStyle(el.parentElement!);
+    return { outline: cs.outlineStyle, offset: parseFloat(cs.outlineOffset), focused: document.activeElement === el, clips: wrap.overflow !== 'visible' };
   });
   expect(style.focused).toBe(true);
   expect(style.outline).toBe('solid');
-  expect(style.offset).toBeLessThan(0);
+  // inside the edge where the play area clips, around it (off the printed captions) where it doesn't
+  if (style.clips) expect(style.offset).toBeLessThan(0);
+  else expect(style.offset).toBeGreaterThan(0);
 });
 
 test('a keyboard player stays on the card: after it opens, and on the next card bought with Space', async ({ page }) => {

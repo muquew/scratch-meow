@@ -40,7 +40,23 @@ export interface ScratchConfig {
   onContextLost?(lost: boolean): void;
 }
 
-export type CoverPainter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+/**
+ * One patch of foil, in CSS px of the surface. Like a real ticket, a card may have several separate
+ * patches (中奖号码, 我的号码, a 倍数 box…) with the ticket's printing showing between them; with no
+ * patches the foil covers the whole surface.
+ */
+export interface Patch {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** corner radius */
+  r: number;
+  /** 'main': the card's foil label goes here; other text: a small caption printed on this patch */
+  label: string;
+}
+
+export type CoverPainter = (ctx: CanvasRenderingContext2D, w: number, h: number, patches?: readonly Patch[]) => void;
 
 const MAX_DPR = 2;
 /** How long an opened card keeps absorbing strokes after the last finger lifts (see settle). */
@@ -60,6 +76,8 @@ export class ScratchSurface {
   private cov: CoverageGrid | null = null;
   /** key zones, normalised to 0..1 of the surface so they survive resizes */
   private zonesN: Zone[] = [];
+  /** foil patches, normalised the same way (empty: the foil covers everything) */
+  private patchesN: Patch[] = [];
   private zoneOpen: boolean[] = [];
   /** active pointers; `rubbing` turns true once the pointer has moved beyond TAP_SLOP */
   private pointers = new Map<number, { x: number; y: number; t: number; rubbing: boolean }>();
@@ -146,6 +164,29 @@ export class ScratchSurface {
     this.queueProgress();
   }
 
+  /**
+   * Foil patches in CSS px, measured on a surface of size `w`×`h` (see ScratchCard). Set them before
+   * the first resize and the foil is painted once, as patches; a later change repaints it (with the
+   * strokes made so far).
+   */
+  setPatches(patches: readonly Patch[], w: number, h: number) {
+    if (!w || !h) return;
+    const next = patches.map((p) => ({ x: p.x / w, y: p.y / h, w: p.w / w, h: p.h / h, r: p.r / w, label: p.label }));
+    const same =
+      next.length === this.patchesN.length &&
+      next.every((p, i) => {
+        const q = this.patchesN[i];
+        return Math.abs(p.x - q.x) * w < 0.5 && Math.abs(p.y - q.y) * h < 0.5 && Math.abs(p.w - q.w) * w < 0.5 && Math.abs(p.h - q.h) * h < 0.5 && p.label === q.label;
+      });
+    if (same) return;
+    this.patchesN = next;
+    if (this.w && this.h && !this.done) this.redraw();
+  }
+
+  private patches(): Patch[] {
+    return this.patchesN.map((p) => ({ x: p.x * this.w, y: p.y * this.h, w: p.w * this.w, h: p.h * this.h, r: p.r * this.w, label: p.label }));
+  }
+
   /** Key zones in CSS px of the current surface size (see ScratchCard, which measures them). */
   setZones(zones: Zone[]) {
     if (!this.w || !this.h) return;
@@ -175,7 +216,7 @@ export class ScratchSurface {
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, this.w, this.h);
     if (this.done) return;
-    this.paint(ctx, this.w, this.h);
+    this.paint(ctx, this.w, this.h, this.patches());
     this.cov = new CoverageGrid(this.w, this.h);
     const segs = this.segments;
     for (let i = 0; i < segs.length; i += SEG) {
@@ -358,10 +399,13 @@ export class ScratchSurface {
     this.cfg.onStroke?.({ clientX: e.clientX, clientY: e.clientY, speed: dist / dt });
   };
 
-  /** Does a brush stroke from (x0,y0) to (x1,y1) touch the foil at all? */
+  /** Does a brush stroke from (x0,y0) to (x1,y1) touch the foil at all (a patch of it, if it has patches)? */
   private reachesFoil(x0: number, y0: number, x1: number, y1: number) {
     const r = this.cfg.brush;
-    return Math.max(x0, x1) >= -r && Math.min(x0, x1) <= this.w + r && Math.max(y0, y1) >= -r && Math.min(y0, y1) <= this.h + r;
+    const hits = (px: number, py: number, pw: number, ph: number) =>
+      Math.max(x0, x1) >= px - r && Math.min(x0, x1) <= px + pw + r && Math.max(y0, y1) >= py - r && Math.min(y0, y1) <= py + ph + r;
+    if (!this.patchesN.length) return hits(0, 0, this.w, this.h);
+    return this.patchesN.some((p) => hits(p.x * this.w, p.y * this.h, p.w * this.w, p.h * this.h));
   }
 
   private onUp = (e: PointerEvent) => {

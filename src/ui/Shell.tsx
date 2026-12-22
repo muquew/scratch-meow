@@ -178,19 +178,19 @@ export function TabBar() {
 export function Toasts() {
   const toasts = useStore((s) => s.ui.toasts);
   const ref = useRef<HTMLDivElement>(null);
-  const [over, setOver] = useState(0);
+  // too long to sit beside the coin count: it takes the whole header row for its moment
+  const [wide, setWide] = useState(false);
   const shown = toasts[toasts.length - 1]?.id;
   useLayoutEffect(() => {
     const el = ref.current;
     const side = el?.parentElement;
-    const row = side?.parentElement;
-    if (!el || !side || !row) return;
+    if (!el || !side) return;
     // News sits beside the coin count when its words fit there; when they don't (a narrow phone, large
     // text, a long message) it takes the whole row for its moment rather than being cut off.
     const fit = () => {
       const toast = el.querySelector<HTMLElement>('.toast');
       const words = toast?.querySelector<HTMLElement>(':scope > div');
-      if (!toast || !words) return setOver(0);
+      if (!toast || !words) return setWide(false);
       // the words' own width (a line box stretches to the toast, so measure its text instead)
       const textWidth = (l: Element) => {
         const r = document.createRange();
@@ -203,7 +203,7 @@ export function Toasts() {
       const icon = toast.querySelector<HTMLElement>('.ic')?.offsetWidth ?? 0;
       const chrome = px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth) + icon + px(cs.columnGap);
       const need = chrome + Math.max(0, ...[...words.children].map(textWidth)) + 1;
-      setOver(need > side.getBoundingClientRect().width ? side.getBoundingClientRect().left - row.getBoundingClientRect().left : 0);
+      setWide(need > side.getBoundingClientRect().width);
     };
     fit();
     // the room changes with the coin count's width, the screen and the text size
@@ -211,9 +211,16 @@ export function Toasts() {
     ro.observe(side);
     return () => ro.disconnect();
   }, [shown]);
+  // the whole row: laid out against the header row itself (no measured offset that could go stale
+  // when the coin count changes width)
+  useLayoutEffect(() => {
+    const side = ref.current?.parentElement;
+    side?.classList.toggle('news-wide', wide);
+    return () => side?.classList.remove('news-wide');
+  }, [wide]);
   return (
     // seen here; heard through NewsAnnouncer (this header is out of reach while a dialog is up)
-    <div className="toasts" aria-hidden ref={ref} style={over ? { left: -over } : undefined}>
+    <div className="toasts" aria-hidden ref={ref}>
       {/* one at a time, beside the coin count: the rest wait their turn (see the store) */}
       {toasts.slice(-1).map((t) => (
         <div key={t.id} className={`toast ${t.tone}`}>
