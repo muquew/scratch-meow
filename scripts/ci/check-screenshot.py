@@ -24,8 +24,10 @@ def avg(box):
     return r, g, b
 
 
-# middle of the screen: the tutorial dialog (cream). The splash is red with the icon in the middle.
-dialog = avg((int(w * 0.25), int(h * 0.42), int(w * 0.75), int(h * 0.5)))
+# the tutorial dialog (cream), wherever its height puts it on this screen: the best-matching band in
+# the middle of the screen's width. The splash is red with the icon in the middle.
+bands = [avg((int(w * 0.25), int(h * y / 100), int(w * 0.75), int(h * (y + 4) / 100))) for y in range(30, 92, 2)]
+dialog = max(bands, key=min)
 # the header band at the very top (under the status bar too): red, dimmed by the dialog backdrop
 shop = avg((0, int(h * 0.02), w, int(h * 0.06)))
 cream = min(dialog) > 200
