@@ -99,6 +99,18 @@ function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPaylo
   return { ...p, h: p.h || '（写点什么）', o: p.o && p.o.length >= 2 ? p.o : ['选项一', '选项二'] };
 }
 
+/** An edit as the text before it, what it added, and the text after it (what it replaced is gone). */
+function splitEdit(prev: string, next: string): { head: string; added: string; tail: string } {
+  let p = 0;
+  const max = Math.min(prev.length, next.length);
+  while (p < max && prev[p] === next[p]) p++;
+  let s = 0;
+  while (s < max - p && prev[prev.length - 1 - s] === next[next.length - 1 - s]) s++;
+  // never split a character made of two code units
+  while (p > 0 && /[\uDC00-\uDFFF]/.test(next[p] ?? '')) p--;
+  return { head: next.slice(0, p), added: next.slice(p, next.length - s), tail: next.slice(next.length - s) };
+}
+
 type FieldProps = {
   id: string;
   value: string;
@@ -124,14 +136,24 @@ function LimitedField({ id, value, limit, onValue, lines = false, multiline = fa
   const composing = useRef(false);
   const before = useRef(value);
   const accept = (raw: string, prev: string, el: HTMLInputElement | HTMLTextAreaElement) => {
-    let v = lines ? tidyLines(raw) : raw;
-    if (graphemes(v).length > limit) {
-      if (graphemes(prev).length >= limit) v = prev; // already full: the typing is refused
-      else v = clipText(v, limit); // a paste: what fits
+    let v = raw;
+    let caret = el.selectionStart ?? raw.length;
+    if (graphemes(raw).length > limit) {
+      // Like a browser's own length limit: what was typed or pasted (wherever the caret was) is cut to
+      // what still fits; the text that was already there is never pushed out.
+      const { head, added, tail } = splitEdit(prev, raw);
+      const room = Math.max(0, limit - graphemes(head + tail).length);
+      const kept = clipText(added, room);
+      v = head + kept + tail;
+      caret = (head + kept).length;
+    }
+    if (lines) {
+      const tidy = tidyLines(v);
+      if (tidy !== v) caret = Math.min(caret, tidy.length);
+      v = tidy;
     }
     if (v !== raw) {
       // the field shows something other than what was typed: put the caret back where it belongs
-      const caret = Math.max(0, Math.min(v.length, (el.selectionStart ?? v.length) - (raw.length - v.length)));
       requestAnimationFrame(() => {
         if (document.activeElement === el) el.setSelectionRange(caret, caret);
       });
@@ -281,7 +303,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <>
             <div className="field">
               <label htmlFor="g-h">
-                刮开后的大字 <small>必填</small>
+                刮开后的大字 <small>{LIMITS.headline} 字内，必填</small>
               </label>
               <LimitedField id="g-h" value={p.h ?? ''} limit={LIMITS.headline} placeholder={tpl.headlineHint} onValue={(v) => set({ h: v })} />
               {p.t === 'gender' && (
@@ -325,7 +347,8 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
                 disabled={optionsFull}
                 placeholder={optionsFull ? `最多 ${LIMITS.options} 个选项` : '添加一个选项'}
                 onValue={setNewOpt}
-                onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addOption()}
+                // (Safari reports the Enter that confirms an input method as keyCode 229)
+                onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && addOption()}
               />
               <button className="btn" onClick={addOption} aria-label="添加选项" disabled={optionsFull}>
                 <Icon name="plus" />
@@ -539,6 +562,8 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
     return () => setInnerBack(null);
   }, [view.kind]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  /** a template chosen while another card is still half-written: asked about first, on the page */
+  const [switchTo, setSwitchTo] = useState<GiftTemplateId | null>(null);
   useEffect(() => {
     if (!confirmDelete) return;
     const t = setTimeout(() => setConfirmDelete(null), 3000);
@@ -568,13 +593,18 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
     else openCode(text);
   };
   const draft = view.kind === 'home' ? loadDraft() : null;
-  const openTemplate = (id: GiftTemplateId) => {
+  const openTemplate = (id: GiftTemplateId, sure = false) => {
     if (draft && draft.t === id) setView({ kind: 'edit', p: draft });
     else {
-      if (draft && !window.confirm(`放弃没写完的「${templateById(draft.t).name}」，改做「${templateById(id).name}」？`)) return;
+      if (draft && !sure) {
+        setSwitchTo(id);
+        screenTop();
+        return;
+      }
       saveDraft(null);
       setView({ kind: 'edit', p: fromTemplate(id) });
     }
+    setSwitchTo(null);
     screenTop();
   };
 
@@ -600,7 +630,22 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
         <h2>做一张刮刮卡送人</h2>
         <p className="muted" style={{ margin: 0 }}>把想说的话、礼物线索、红包口令藏在涂层下面。对方点开链接，用手指刮开——惊喜由 TA 亲手揭晓。</p>
       </div>
-      {draft && (
+      {draft && switchTo && (
+        <div className="panel draft-banner" data-testid="draft-switch" role="alert">
+          <b>
+            放弃没写完的「{templateById(draft.t).name}」，改做「{templateById(switchTo).name}」？
+          </b>
+          <div className="row">
+            <button className="btn primary grow" data-testid="draft-switch-yes" onClick={() => openTemplate(switchTo, true)}>
+              改做「{templateById(switchTo).name}」
+            </button>
+            <button className="btn grow" data-testid="draft-switch-no" onClick={() => setSwitchTo(null)}>
+              先不换
+            </button>
+          </div>
+        </div>
+      )}
+      {draft && !switchTo && (
         <div className="panel draft-banner" data-testid="draft-banner">
           <b>
             {templateById(draft.t).icon} 有一张没写完的「{templateById(draft.t).name}」

@@ -123,7 +123,18 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
   await p2.reload().catch(() => {}); await p2.waitForTimeout(2500);
   t = await st2();
   check(t.running, `offline afterwards: game starts (${t.build}, running=${t.running})`);
-  await b2.close(); srv.close();
+  await b2.close();
+
+  // scenario C: the first worker that keeps a record of versions finds a copy made by an older worker
+  // (which kept no record): that copy is the version open pages may still run — it is kept too
+  up = true; root = path.join(W, 'v2');
+  const b3 = await chromium.launch(); const c3 = await b3.newContext(); const p3 = await c3.newPage();
+  await p3.goto(U + 'no-such-page');
+  await p3.evaluate(async () => { const c = await caches.open('guaguamiao-olderbuild'); await c.put('./x', new Response('x')); });
+  await p3.goto(U); await p3.waitForTimeout(3000);
+  const left = await p3.evaluate(async () => (await caches.keys()).sort());
+  check(left.includes('guaguamiao-olderbuild') && left.includes('guaguamiao-' + buildOf('v2')), `an older worker's copy is kept one version back (${left})`);
+  await b3.close(); srv.close();
   console.log(fails ? `${fails} FAILED` : 'ALL PASS');
   fs.rmSync(W, { recursive: true, force: true });
   process.exit(fails ? 1 : 0);

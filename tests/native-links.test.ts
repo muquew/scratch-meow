@@ -89,3 +89,23 @@ describe('gift links in the apps', () => {
     expect(await again.native.launchUrl()).toBe(link);
   });
 });
+
+describe('gift links in the iOS app', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-22T10:00:00Z'));
+    session.clear();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("a friend's card opened while the app runs does not open again when iOS reloads the page", async () => {
+    const run = await startApp();
+    expect(await run.native.launchUrl()).toBeNull();
+    vi.setSystemTime(new Date('2026-12-22T10:30:00Z'));
+    cap.fire('appUrlOpen', { url: 'guaguamiao://g/FRIEND' });
+    expect(run.opened).toEqual(['guaguamiao://g/FRIEND']);
+    // later iOS kills and reloads the web page; getLaunchUrl now reports the last link opened
+    const reload = await startApp('guaguamiao://g/FRIEND');
+    expect(await reload.native.launchUrl()).toBeNull();
+  });
+});

@@ -83,3 +83,12 @@ describe('a tip that waits its turn', () => {
     expect(useStore.getState().game.hints.nudgeCat).toBe(true);
   });
 });
+
+describe('invisible characters as a browser writes them into an address', () => {
+  it('a link opened with a zero-width space (etc.) inside still reads the right code', () => {
+    const code = encodeGift(card, 'zw01');
+    for (const esc of ['%E2%80%8B', '%E2%81%A0', '%C2%AD', '%EF%BB%BF', '%e2%80%8c']) {
+      expect(extractGiftCode(`#/g/${code.slice(0, 9)}${esc}${code.slice(9)}`)).toBe(code);
+    }
+  });
+});

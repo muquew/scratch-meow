@@ -195,8 +195,11 @@ const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD]/g;
  * Undo what chat apps and browsers do to a link on its way: invisible characters, and percent-escapes
  * of the characters a link is made of — "#" as %23, "/" as %2F, "+" as %2B, even escaped twice over.
  */
+/** The same invisible characters as a browser writes them into an address (percent-escaped UTF-8). */
+const INVISIBLE_ESCAPED = /%E2%80%8[B-D]|%E2%81%A0|%EF%BB%BF|%C2%AD/gi;
+
 export function unmangleLink(text: string): string {
-  let t = text.replace(INVISIBLE, '');
+  let t = text.replace(INVISIBLE, '').replace(INVISIBLE_ESCAPED, '');
   for (let i = 0; i < 3 && /%(?:2[0-9A-F]|3[DF]|24|26)/i.test(t); i++) {
     t = t.replace(/%(25|23|2F|2B|24|3D|3F|26|20)/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
   }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ACHIEVEMENTS, ECON, LEVEL_NAMES, PRIZE_MULTS, RISK_NAMES, TIERS, type RiskProfile } from '../../game/config';
 import { achievementCount, bonusAchievementCount, collectionComplete, evFor, probsFor, totalCats } from '../../game/economy';
-import { formatDuration, type NumberFormat } from '../../game/format';
+import { formatChance, formatDuration, type NumberFormat } from '../../game/format';
 import { statValue } from '../../game/logic';
 import { useStore } from '../../game/store';
 import { Icon } from '../components/Icon';
@@ -17,7 +17,6 @@ function Odds() {
   const profiles: RiskProfile[] = ['steady', 'balanced', 'volatile'];
   const tierOf = (r: RiskProfile) => TIERS.find((t) => t.risk === r)!.id;
   const tables = profiles.map((r) => probsFor(game, tierOf(r)));
-  const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
   return (
     <div className="panel">
       <h2>概率公示</h2>
@@ -43,7 +42,7 @@ function Odds() {
                 {i > 0 ? ` ${m}倍` : ''}
               </td>
               {tables.map((p, j) => (
-                <td key={j}>{pct(p[i])}</td>
+                <td key={j}>{formatChance(p[i], tables.map((t) => t[i]))}</td>
               ))}
             </tr>
           ))}

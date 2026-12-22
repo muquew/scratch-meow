@@ -92,9 +92,9 @@ test('drafts: 返回 keeps the card, the gift page offers to continue or drop it
   // tapping 送卡 again goes to the list; the draft is still there
   await page.getByTestId('tab-gift').click();
   await expect(page.getByTestId('draft-banner')).toBeVisible();
-  // starting a different template asks first
-  page.once('dialog', (d) => void d.dismiss());
+  // starting a different template asks first (on the page); 先不换 keeps the draft
   await page.getByTestId('tpl-birthday').click();
+  await page.getByTestId('draft-switch-no').click();
   await expect(page.getByTestId('draft-banner')).toBeVisible();
   await page.getByTestId('draft-discard').click();
   await expect(page.getByTestId('draft-banner')).toHaveCount(0);

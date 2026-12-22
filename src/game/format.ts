@@ -60,3 +60,15 @@ export function formatDuration(seconds: number): string {
   if (m > 0) return `${m} 分 ${sec} 秒`;
   return `${sec} 秒`;
 }
+
+/**
+ * A published chance, the way tickets print it: a percentage while it is easy to read as one, else
+ * "1/N". `like` (the other chances shown beside it, e.g. one prize level across card types) makes them
+ * all use the same form, so they can be compared at a glance.
+ */
+export function formatChance(x: number, like: readonly number[] = [x]): string {
+  const smallest = Math.min(...like.filter((v) => v > 0), x > 0 ? x : 1);
+  if (x <= 0) return '0';
+  if (smallest >= 0.01) return `${(x * 100).toFixed(1)}%`;
+  return `1/${Math.round(1 / x).toLocaleString()}`;
+}

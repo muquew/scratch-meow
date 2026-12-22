@@ -4,7 +4,7 @@ import { catCost, cheerBoost, cheering, evFor, manualMult, fuBonusPer, goldenMul
 import { BINGO_PATTERNS, chancesToWin, generateLayout } from '../game/layouts';
 import { seeded } from '../game/rng';
 import { ruleText } from './components/Faces';
-import { formatDuration } from '../game/format';
+import { formatChance, formatDuration } from '../game/format';
 import * as L from '../game/logic';
 import { canBuyTalent, dailyAvailable, prestigeGain } from '../game/logic';
 import { challengeGoalText, resetCleared } from './screens/UpgradesScreen';
@@ -133,13 +133,28 @@ export function TabBar() {
   };
   return (
     <nav className="tabbar" aria-label="主菜单">
-      <div className="tablist" role="tablist" aria-label="主菜单">
+      <div
+        className="tablist"
+        role="tablist"
+        aria-label="主菜单"
+        // the arrow keys move between tabs (as a tab list does); Tab goes on to the page
+        onKeyDown={(e) => {
+          const i = TABS.findIndex(([id]) => id === tab);
+          const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -2;
+          if (to === -2) return;
+          e.preventDefault();
+          const next = TABS[(to + TABS.length) % TABS.length][0];
+          setTab(next);
+          (e.currentTarget.querySelector(`[data-testid="tab-${next}"]`) as HTMLElement | null)?.focus();
+        }}
+      >
       {TABS.map(([id, label, icon]) => (
         <button
           key={id}
           className="tab"
           role="tab"
           aria-selected={tab === id}
+          tabIndex={tab === id ? 0 : -1}
           onClick={() => {
             sfx.unlock();
             if (tab !== id) sfx.click();
@@ -159,9 +174,6 @@ export function TabBar() {
 
 /* ---------------- toasts ---------------- */
 
-/** With less room than this beside the coin count (about 13 characters of the header's text — large
- *  text makes both the count and this wider), news takes the whole row for its moment. */
-const NEWS_MIN_EM = 13;
 
 export function Toasts() {
   const toasts = useStore((s) => s.ui.toasts);
@@ -173,10 +185,25 @@ export function Toasts() {
     const side = el?.parentElement;
     const row = side?.parentElement;
     if (!el || !side || !row) return;
+    // News sits beside the coin count when its words fit there; when they don't (a narrow phone, large
+    // text, a long message) it takes the whole row for its moment rather than being cut off.
     const fit = () => {
-      const room = side.getBoundingClientRect().width;
-      const need = NEWS_MIN_EM * (parseFloat(getComputedStyle(side).fontSize) || 13);
-      setOver(room < need ? side.getBoundingClientRect().left - row.getBoundingClientRect().left : 0);
+      const toast = el.querySelector<HTMLElement>('.toast');
+      const words = toast?.querySelector<HTMLElement>(':scope > div');
+      if (!toast || !words) return setOver(0);
+      // the words' own width (a line box stretches to the toast, so measure its text instead)
+      const textWidth = (l: Element) => {
+        const r = document.createRange();
+        r.selectNodeContents(l);
+        return r.getBoundingClientRect().width;
+      };
+      // around the words: padding, border, the icon and the gap (fixed, whichever mode it is in)
+      const cs = getComputedStyle(toast);
+      const px = (v: string) => parseFloat(v) || 0;
+      const icon = toast.querySelector<HTMLElement>('.ic')?.offsetWidth ?? 0;
+      const chrome = px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth) + icon + px(cs.columnGap);
+      const need = chrome + Math.max(0, ...[...words.children].map(textWidth)) + 1;
+      setOver(need > side.getBoundingClientRect().width ? side.getBoundingClientRect().left - row.getBoundingClientRect().left : 0);
     };
     fit();
     // the room changes with the coin count's width, the screen and the text size
@@ -404,7 +431,10 @@ export function Modals() {
               onClick={() => {
                 close();
                 const g = prestige();
-                if (g > 0) toast({ icon: '🔄', title: `转运成功，获得 ${fmt(g)} 点福气`, body: '去「转运 · 天赋」里点亮天赋吧', tone: 'gold' });
+                if (g > 0) {
+                  const here = useStore.getState().ui.tab === 'upgrades';
+                  toast({ icon: '🔄', title: `转运成功，获得 ${fmt(g)} 点福气`, body: here ? '下面就能点亮天赋' : '新的一轮开始了', tone: 'gold' });
+                }
               }}
             >
               转运
@@ -685,7 +715,6 @@ export function Modals() {
       const unit = price(modal.tier); // printed amounts; bonuses below
       const p = probsFor(game, modal.tier);
       const winRate = 1 - p[0];
-      const pct = (x: number) => (x >= 0.01 ? `${(x * 100).toFixed(1)}%` : x >= 0.0001 ? `${(x * 100).toFixed(3)}%` : `1/${Math.round(1 / x).toLocaleString()}`);
       body = (
         <>
           <h2>{def.name} · 玩法与奖级</h2>
@@ -702,20 +731,20 @@ export function Modals() {
             下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{mult(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
           </p>
           <dl className="stats-list" data-testid="rules-table">
+            <div style={{ display: 'contents' }}>
+              <dt>未中奖</dt>
+              <dd>{formatChance(p[0])}</dd>
+            </div>
             {PRIZE_MULTS.map((m, i) =>
               i === 0 ? null : (
                 <div key={i} style={{ display: 'contents' }}>
                   <dt>
                     {prizeLabel(def.mechanic, i)} · {fmt(m * unit)}
                   </dt>
-                  <dd>{pct(p[i])}</dd>
+                  <dd>{formatChance(p[i])}</dd>
                 </div>
               ),
             )}
-            <div style={{ display: 'contents' }}>
-              <dt>未中奖</dt>
-              <dd>{pct(p[0])}</dd>
-            </div>
             <div style={{ display: 'contents' }}>
               <dt>平均每张返还（按票价）</dt>
               <dd>{Math.round(evFor(game, modal.tier) * 100)}%</dd>

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import { ACHIEVEMENTS, TIERS, UPGRADES, type ChallengeId, type TalentId, type UpgradeId } from './config';
+import { ACHIEVEMENTS, TALENTS, TIERS, UPGRADES, type ChallengeId, type TalentId, type UpgradeId } from './config';
 import { bus, type RevealSummary } from './bus';
 import { catCost, collectionComplete, maxAffordableCats, tierDef, totalCats, totalIncome, unlockCost, upgradeCost, upgradeMax } from './economy';
 import { formatNumber } from './format';
@@ -354,12 +354,6 @@ export const useStore = create<Store>()(
       },
 
       setTab(tab) {
-        // a page refresh comes back to the same tab (this visit only)
-        try {
-          sessionStorage.setItem(TAB_KEY, tab);
-        } catch {
-          /* not kept: a refresh opens 刮卡 */
-        }
         set((s) => {
           // tapping the tab you're on starts that screen afresh (e.g. back to the 送卡 editor)
           if (s.ui.tab === tab) s.ui.retap++;
@@ -547,9 +541,14 @@ export const useStore = create<Store>()(
         if (gain > 0) clearNews(set);
         if (gain > 0 && ended) push({ icon: '🏁', title: `挑战「${L.challengeDef(ended).name}」已结束`, body: '转运会结束挑战，随时可再开', tone: 'info' });
         if (gain > 0) {
+          // with 福 to spend on a talent, the player stays where the talents are; otherwise the new run
+          // starts on 刮卡
+          const g = get().game;
+          const canSpend = TALENTS.some((t) => L.canBuyTalent(g, t.id));
           set((s) => {
             s.ui.lastReveal = null;
-            s.ui.tab = 'scratch';
+            s.ui.tab = canSpend ? 'upgrades' : 'scratch';
+            if (canSpend) s.ui.upgradesSeg = 'fu';
           });
           bus.emit({ type: 'prestige', gain });
         }

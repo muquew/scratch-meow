@@ -38,10 +38,12 @@ self.addEventListener('activate', (e) => {
     (async () => {
       const meta = await caches.open(BUILDS);
       const res = await meta.match('./__builds__');
-      const order = res ? await res.json() : [];
+      const keys = await caches.keys();
+      // no record yet (the first worker that keeps one): the newest copy there is is the previous one
+      // (caches are listed in the order they were made)
+      const order = res ? await res.json() : keys.filter((k) => k.startsWith('guaguamiao-') && k !== BUILDS && k !== CACHE).slice(-1);
       const keep = [...order.filter((k) => k !== CACHE), CACHE].slice(-2);
       await meta.put('./__builds__', new Response(JSON.stringify(keep)));
-      const keys = await caches.keys();
       await Promise.all(keys.filter((k) => k.startsWith('guaguamiao-') && k !== BUILDS && !keep.includes(k)).map((k) => caches.delete(k)));
       await self.clients.claim();
     })(),

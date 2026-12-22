@@ -249,10 +249,10 @@ export function onDeepLink(cb: (url: string) => void): void {
     // iOS also reports the start link here, right at start-up: that echo is handled once. Any later
     // tap opens its card — the same link tapped again too (the player went back to a friend's card).
     if (early && url === startLink) return;
-    if (early && !startLink) {
-      startLink = url;
-      sessionSet(LAST_LAUNCH, url);
-    }
+    if (early && !startLink) startLink = url;
+    // remembered for this run: iOS hands back the LAST link opened (not just the start link) when the
+    // page is reloaded — a friend's card opened earlier must not open again by itself then
+    sessionSet(LAST_LAUNCH, url);
     cb(url);
   });
 }

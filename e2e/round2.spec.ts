@@ -132,7 +132,10 @@ test('a crowded header on a 320 px phone: badges show whole or not at all, and n
     }
   }
   await expect(page.getByTestId('envelope')).toBeInViewport();
-  await store(page, `(s) => s.getState().toast({ icon: '🏆', title: '成就达成：一条很长很长的消息标题', body: '还有说明', tone: 'gold' })`);
+  // (a short piece of news, which fits beside the coin count; one that doesn't fit takes the whole row
+  // instead of being cut off — see round4.spec.ts)
+  await store(page, `(s) => { const st = s.getState(); for (let i = 0; i < 12 && s.getState().ui.toasts.length; i++) st.dismissToast(s.getState().ui.toasts[0].id); st.toast({ icon: '🏆', title: '成就达成', body: '奖金 +2%', tone: 'gold' }); }`);
+  await expect(page.locator('.toast')).toContainText('奖金 +2%');
   await expect(page.locator('.toast')).toBeVisible();
   // both measured at the same instant (the coin count may still be gliding to a new width)
   const { coinsRight, toastLeft } = await page.evaluate(() => ({

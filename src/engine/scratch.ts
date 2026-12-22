@@ -212,7 +212,8 @@ export class ScratchSurface {
    * After the card opens, people keep rubbing for a moment (they haven't noticed yet). If the card
    * were an ordinary scrolling part of the page by then, that rubbing would scroll it and fling on
    * release — and the browser would spend the next tap (on 再来一张) stopping the fling. So strokes
-   * on the card are still absorbed until it has been left alone for a moment.
+   * on the card are still absorbed for a moment after the opening stroke lifts (a fixed moment:
+   * later touches don't extend it).
    */
   private settle() {
     clearTimeout(this.settleTimer);
@@ -281,11 +282,10 @@ export class ScratchSurface {
 
   private onDown = (e: PointerEvent) => {
     if (this.done) {
-      // opened, still settling (see settle): the stroke is absorbed, nothing more happens
-      if (this.released || (e.target instanceof Element && e.target.closest('button, a, input, select, textarea'))) return;
-      e.preventDefault();
-      clearTimeout(this.settleTimer);
-      this.pointers.set(e.pointerId, { x: 0, y: 0, t: e.timeStamp, rubbing: true });
+      // opened, still settling (see settle): a new touch is absorbed (onTouch) — but it is not
+      // followed, and it doesn't stretch the settling: the card lets go on time even while the player
+      // keeps swiping on it, and a mouse released elsewhere can't leave it holding on
+      if (!this.released && !(e.target instanceof Element && e.target.closest('button, a, input, select, textarea'))) e.preventDefault();
       return;
     }
     if (this.cfg.disabled) return;

@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { noteUserInput, savedTab, useStore } from './game/store';
+import { noteUserInput, savedTab, TAB_KEY, useStore } from './game/store';
 import { BACKUP_KEY, normalizeSave, parseSave, SAVE_KEY, serialize, type SaveFile } from './game/save';
 import { isNative, launchUrl, onAppActiveChange, onDeepLink, setReminders, storageGet, storageSet, type Reminder } from './platform/native';
 import { offlineCapSeconds, totalIncome } from './game/economy';
@@ -94,8 +94,11 @@ async function loadSave(now: number): Promise<{ save: SaveFile; broken: boolean 
  */
 const OWNER_KEY = 'guaguamiao.owner';
 const windowId = Math.random().toString(36).slice(2);
+/** whether the game was ever played in this window (not just a friend's card shown) */
+let playedHere = false;
 function claimWindow() {
   if (isNative) return;
+  playedHere = true;
   try {
     if (localStorage.getItem(OWNER_KEY) !== windowId) localStorage.setItem(OWNER_KEY, windowId);
   } catch {
@@ -232,7 +235,23 @@ async function boot() {
     );
   }
   window.addEventListener('hashchange', () => {
-    if (!stale && !onGiftRoute()) claimWindow();
+    if (onGiftRoute()) return;
+    // a window that only showed a friend's card while the game was played elsewhere: going on into the
+    // game simply loads the latest progress (nothing here was played, so there is nothing to lose)
+    if (stale && !playedHere) {
+      location.reload();
+      return;
+    }
+    if (!stale) claimWindow();
+  });
+  // a page refresh comes back to the tab on screen — whatever put it there (a tap, 转运, an import…)
+  useStore.subscribe((s, prev) => {
+    if (s.ui.tab === prev.ui.tab) return;
+    try {
+      sessionStorage.setItem(TAB_KEY, s.ui.tab);
+    } catch {
+      /* not kept: a refresh opens 刮卡 */
+    }
   });
   // cards opened in a window that isn't the one saving go to the one that is (see takeInbox)
   useStore.subscribe((s, prev) => {
@@ -273,7 +292,8 @@ async function boot() {
     if (e.key !== SAVE_KEY || e.newValue === null || stale) return;
     stale = true;
     stop();
-    useStore.getState().setStale();
+    // (a window that only shows a friend's card isn't interrupted: see the hashchange listener)
+    if (playedHere || !onGiftRoute()) useStore.getState().setStale();
   });
 
   onDeepLink((url) => {
