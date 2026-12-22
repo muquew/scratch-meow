@@ -68,7 +68,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
         if (g.hints.nudgeInstall || g.stats.handCards < 40 || (g.current && !g.current.revealed) || s.ui.modal || s.ui.holdModals) return;
         if (!installWay()) return;
         s.markHint('nudgeInstall');
-        s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '「我的 › 设置」里添加，没网也能玩', tone: 'info' });
+        s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '在「我的 › 设置」', tone: 'info' });
       }),
     [],
   );

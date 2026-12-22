@@ -6,7 +6,7 @@ import {
 import { canBuyTalent, challengeDef, prestigeGain, speedrunTarget } from '../../game/logic';
 import type { GameState } from '../../game/state';
 import { useStore } from '../../game/store';
-import { formatDuration, formatMultiplier } from '../../game/format';
+import { formatMultiplier } from '../../game/format';
 import { CoinIcon, FuIcon } from '../components/Icon';
 import { UpgradeIcon } from '../components/UpgradeIcon';
 import { useFmt, useMult } from '../components/Num';
@@ -21,19 +21,19 @@ function effectText(g: GameState, id: UpgradeId, fmt: (n: number) => string): [s
     case 'paw':
       return [`手刮奖金 ×${manualMult(g)}`, `×${manualMult(next)}`];
     case 'blade':
-      return [`刮痕宽 ${Math.round(brushFraction(g) * 100)}% 卡宽 · 每个图案刮出 ${Math.round(revealThreshold(g) * 100)}% 就算`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
+      return [`刮痕 ${Math.round(brushFraction(g) * 100)}% · 刮出 ${Math.round(revealThreshold(g) * 100)}% 即算`, `${Math.round(brushFraction(next) * 100)}% · ${Math.round(revealThreshold(next) * 100)}%`];
     case 'luck': {
       const w = (x: GameState) => Math.round((1 - probsFor(x)[0]) * 100);
-      return [`平均返还 ${evFor(g).toFixed(2)} 倍 · 均衡型中奖率 ${w(g)}%`, `${evFor(next).toFixed(2)} 倍 · ${w(next)}%`];
+      return [`返还 ${evFor(g).toFixed(2)} 倍 · 中奖率 ${w(g)}%`, `${evFor(next).toFixed(2)} 倍 · ${w(next)}%`];
     }
     case 'catfood':
-      return [`猫速 ×${times(catSpeedMult(g, 0, false), fmt)}`, `×${times(catSpeedMult(next, 0, false), fmt)}`];
+      return [`猫咪速度 ×${times(catSpeedMult(g, 0, false), fmt)}`, `×${times(catSpeedMult(next, 0, false), fmt)}`];
     case 'gild':
       return [`奖金 ×${times(GILD_STEP ** lv, fmt)}`, `×${times(GILD_STEP ** (lv + 1), fmt)}`];
     case 'radar':
-      return [`间隔 ×${(0.88 ** lv).toFixed(2)}`, `×${(0.88 ** (lv + 1)).toFixed(2)}`];
+      return [`红包间隔 ×${(0.88 ** lv).toFixed(2)}`, `×${(0.88 ** (lv + 1)).toFixed(2)}`];
     case 'pillow':
-      return [`离线上限 ${formatDuration(offlineCapSeconds(g))}`, formatDuration(offlineCapSeconds(next))];
+      return [`离开最多攒 ${Math.round(offlineCapSeconds(g) / 3600)} 小时`, `${Math.round(offlineCapSeconds(next) / 3600)} 小时`];
   }
   return ['', ''];
 }
@@ -60,14 +60,13 @@ function Upgrades() {
               <div className="t">
                 {u.name} <span className="lv">Lv.{lv}{Number.isFinite(max) ? `/${max}` : ''}</span>
               </div>
-              <div className="d">{u.desc}</div>
               <div className="d" style={{ color: 'var(--ink)' }}>
                 {now}
                 {!maxed && <> → <b>{next}</b></>}
               </div>
               {barred && (
                 <div className="d" style={{ color: 'var(--bad)', fontWeight: 800 }} data-testid="upg-barred">
-                  挑战「{challengeDef(game.challenge!).name}」中，这一轮不能买（放弃挑战就能恢复）
+                  挑战「{challengeDef(game.challenge!).name}」中不能买
                 </div>
               )}
             </div>
@@ -110,20 +109,18 @@ function Prestige() {
   return (
     <>
       <div className="panel fu-hero">
-        <div className="muted">现有福气（可用于天赋）</div>
+        <div className="muted">福气</div>
         <div className="big num">
           <FuIcon /> {fmt(game.fu)}
         </div>
         <div className="muted">
-          累计获得 {fmt(game.fuTotal)} 点 · 每点让所有奖金永久 +{per}%（当前 ×{mult(1 + fuBonusPer(game) * game.fuTotal)}）
+          每点奖金 +{per}% · 当前 ×{mult(1 + fuBonusPer(game) * game.fuTotal)}
         </div>
       </div>
 
       <div className="panel">
         <h2>转运</h2>
-        <p className="muted" style={{ marginTop: 0 }}>
-          关店重开：{resetCleared(game)}清零，换来福气。成就、图鉴、天赋和福气永久保留。本轮赚得越多，福气越多。
-        </p>
+        <p className="muted" style={{ marginTop: 0 }}>{resetCleared(game)}清零，换福气</p>
         <div className="row" style={{ justifyContent: 'space-between', fontWeight: 900 }}>
           <span>本轮已赚</span>
           <span className="num">{fmt(game.runEarned)}</span>
@@ -147,11 +144,11 @@ function Prestige() {
         >
           {gain < 1 ? `本轮赚到 ${fmt(earnedForFu(1))} 才能转运` : recommended ? `转运！获得 ${fmt(gain)} 点福气` : `转运（可得 ${fmt(gain)} 点福气）`}
         </button>
-        {gain >= 1 && !recommended && <div className="muted" style={{ marginTop: 6 }}>小提示：福气能翻倍时再转运最划算（至少 {fmt(Math.max(5, game.fuTotal))} 点）。</div>}
+        {gain >= 1 && !recommended && <div className="muted" style={{ marginTop: 6 }}>攒到 {fmt(Math.max(5, game.fuTotal))} 点再转更划算</div>}
       </div>
 
       <div className="section-title">
-        天赋 <span className="muted">用福气点亮，永久生效</span>
+        天赋
       </div>
       <div className="talents">
         {TALENTS.map((t) => {
@@ -183,9 +180,6 @@ function Prestige() {
         })}
       </div>
       <Challenges />
-      <div className="muted" style={{ color: '#fff3e3', margin: '12px 4px' }}>
-        本轮赚得越多福气越多：赚到 {fmt(earnedForFu(1))} 得 1 点、{fmt(earnedForFu(2))} 得 2 点、{fmt(earnedForFu(3))} 得 3 点……（多赚 8 倍，福气翻倍{challengeDone(game, 'speedrun') ? '；闪电转运奖励再 ×1.2' : ''}）。转运后前面的卡会飞快重来，新的卡种需要天赋解锁。
-      </div>
     </>
   );
 }
@@ -222,11 +216,11 @@ function Challenges() {
       <div className="section-title">
         挑战{' '}
         <span className="muted">
-          有限制的一轮，完成目标得永久奖励 · {done}/{CHALLENGES.length}
+          {done}/{CHALLENGES.length}
         </span>
       </div>
       {game.prestiges === 0 ? (
-        <div className="panel muted">第一次转运之后开放。挑战不限时开放、不会过期，随时可以放弃。</div>
+        <div className="panel muted">第一次转运后开放</div>
       ) : (
         <div className="challenges">
           {CHALLENGES.map((c) => {

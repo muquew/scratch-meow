@@ -36,11 +36,12 @@ for (const def of TIERS) {
     await closeDialogs(page);
     await buy(page, def.id);
     const card = page.getByTestId('game-card');
-    // a real ticket's print: rules, ticket number, chances, win rate, "no cash value"
-    await expect(card.locator('.legend .rule')).toContainText(/即中得|中得|拼成|标记|兼中兼得|相加|大于/);
+    // a real ticket's print, kept short: area names on the face, ticket number and win rate below;
+    // the full rule is one tap away (?), not printed on the card
+    await expect(card.locator('.legend .rule')).toHaveCount(0);
+    await expect(card.locator('.scratch-content .cap').first()).toBeVisible();
     await expect(card.locator('.ticket-foot')).toContainText('票号');
-    await expect(card.locator('.ticket-foot')).toContainText('次中奖机会');
-    await expect(card.locator('.ticket-foot')).toContainText('无现金价值');
+    await expect(card.locator('.ticket-foot')).toContainText(/中奖率|必中/);
     await noHorizontalOverflow(page);
     await scratch(page, '[data-testid=game-card] .scratch-wrap', 12);
     await expect(page.getByTestId('result')).toBeVisible();

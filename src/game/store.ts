@@ -167,6 +167,13 @@ const TOAST_MS = 3000;
 const TOAST_BUSY_MS = 2000;
 let lastTick = 0;
 let lastInputAt = Date.now();
+/**
+ * An open game that nobody has touched for this long counts as away, like a closed one: the shop
+ * earns nothing more live, and the whole stretch is credited on return the way time away is —
+ * capped (午睡软垫) and at the away rate. Leaving the app open doesn't get around the cap.
+ */
+export const AWAY_AFTER_MS = 5 * 60_000;
+let awayInPlace = false;
 /** Called on any touch/key: lets an untouched, open app count as a break. */
 export function noteUserInput(now: number) {
   lastInputAt = now;
@@ -242,23 +249,23 @@ const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id
   {
     key: 'nudgeCat',
     when: (g) => totalCats(g) === 0 && g.prestiges === 0 && g.coins >= catCost(1, 0, 1),
-    toast: { icon: '🐱', title: '可以雇第一只猫了', body: '去「猫咪」页雇它，自动帮你刮', tone: 'good' },
+    toast: { icon: '🐱', title: '可以雇第一只猫了', body: '在「猫咪」页', tone: 'good' },
   },
   {
     key: 'nudgeUnlock',
     when: (g) => !g.tiers[1].unlocked && g.prestiges === 0 && g.coins >= unlockCost(2),
-    toast: { icon: '🗂️', title: '新卡可以解锁了', body: '「猫咪」页底部解锁，奖金高十倍', tone: 'good' },
+    toast: { icon: '🗂️', title: '新卡可以解锁了', body: '在「猫咪」页底部', tone: 'good' },
   },
   {
     // the tip names 肉垫按摩, so it waits until that one is affordable (金刚刮片 is cheaper)
     key: 'nudgeUpgrade',
     when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && upgradeMax(g, 'paw') > 0 && g.coins >= upgradeCost('paw', 0, g),
-    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '「升级」页肉垫按摩：手刮奖金更高', tone: 'good' },
+    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '在「升级」页', tone: 'good' },
   },
   {
     key: 'nudgePrestige',
     when: (g) => g.prestiges === 0 && L.prestigeGain(g) >= 5,
-    toast: { icon: '🔄', title: '可以转运了', body: '「升级 › 转运」：奖金永久提升', tone: 'gold' },
+    toast: { icon: '🔄', title: '可以转运了', body: '在「升级 › 转运」', tone: 'gold' },
   },
 ];
 
@@ -585,6 +592,16 @@ export const useStore = create<Store>()(
           });
         }
         if (dt > 60_000) {
+          get().applyOffline(now);
+          return;
+        }
+        if (now - lastInputAt >= AWAY_AFTER_MS) {
+          // nobody here: the shop's clock (lastSeen) stops until the player is back (see AWAY_AFTER_MS)
+          awayInPlace = true;
+          return;
+        }
+        if (awayInPlace) {
+          awayInPlace = false;
           get().applyOffline(now);
           return;
         }

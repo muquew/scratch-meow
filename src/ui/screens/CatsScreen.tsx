@@ -2,8 +2,8 @@ import { memo, useEffect, useState } from 'react';
 import { sfx } from '../../engine/audio';
 import { TALENTS, TIERS } from '../../game/config';
 import {
-  canEverUnlock, catCost, catSpeedBase, catSpeedMult, maxAffordableCats, nextMilestone, prevMilestone, price, tierCardsPerSec,
-  tierIncome, totalIncome, unlockCost,
+  canEverUnlock, catCost, catSpeedBase, catSpeedMult, maxAffordableCats, nextMilestone, offlineCapSeconds, offlineEfficiency, prevMilestone, price,
+  tierCardsPerSec, tierIncome, totalIncome, unlockCost,
 } from '../../game/economy';
 import { useStore } from '../../game/store';
 import { CatFace } from '../components/CatFace';
@@ -61,7 +61,7 @@ const CounterRow = memo(function CounterRow({
               <i style={{ width: `${((cats - pm) / (nm - pm)) * 100}%` }} />
             </div>
             <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
-              满 {nm} 只速度 ×2（还差 {nm - cats} 只）
+              再雇 {nm - cats} 只 · 速度 ×2
             </div>
           </div>
         )}
@@ -115,9 +115,6 @@ export function CatsScreen() {
         <div className="row">
           <div className="grow">
             <h2 style={{ margin: 0 }}>猫咪刮卡铺</h2>
-            <div className="muted">
-              猫咪会自动买卡、自动刮，奖金全归你 · 你亲手刮卡时它们还会给你助威
-            </div>
           </div>
         </div>
         {/* with large text the buy-amount buttons go under the income instead of off the edge */}
@@ -127,6 +124,10 @@ export function CatsScreen() {
             <div style={{ fontSize: 24, fontWeight: 900 }} className="num">
               <CoinIcon /> {fmt(income)}
               {frenzy && <span style={{ color: 'var(--red)', fontSize: 14 }}> 加班中 ×6</span>}
+            </div>
+            {/* how much the shop earns while nobody's here: capped (see applyOffline) */}
+            <div className="muted" style={{ fontSize: 12 }} data-testid="away-cap">
+              离开后最多攒 {Math.round(offlineCapSeconds(game) / 3600)} 小时 · 效率 {Math.round(offlineEfficiency(game) * 100)}%
             </div>
           </div>
           <div className="seg" style={{ margin: 0, background: 'rgba(0,0,0,.08)' }} role="group" aria-label="购买数量">
@@ -200,9 +201,6 @@ export function CatsScreen() {
         );
       })}
 
-      <div className="muted" style={{ color: '#fff3e3', textAlign: 'center', padding: '4px 10px' }}>
-        越往后的卡越贵、刮得越慢，但奖金高得多。猫咪雇满 10、25、50、100… 只时整个柜台速度翻倍。
-      </div>
     </>
   );
 }

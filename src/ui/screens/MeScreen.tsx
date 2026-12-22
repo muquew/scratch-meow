@@ -21,7 +21,7 @@ function Odds() {
     <div className="panel">
       <h2>概率公示</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        当前好运铃铛 Lv.{luck}。你和猫咪刮的卡用同一套概率；结果在买卡时就已决定，刮的过程只是揭晓。没中的卡面完全随机生成，不会刻意做成“差一点就中”。三种卡型的平均返还完全相同，只是奖金分布不同。
+        好运铃铛 Lv.{luck} · 买卡时结果已定 · 没中的卡面随机生成 · 游戏道具，无现金价值
       </p>
       {/* on a narrow screen or with large text the table scrolls sideways instead of being cut off */}
       <div className="table-scroll" tabIndex={0} role="region" aria-label="各奖级概率">
@@ -70,7 +70,7 @@ function Collection() {
       <div className="panel">
         <h2>刮卡图鉴</h2>
         <p className="muted" style={{ margin: 0 }}>
-          每种卡刮出过的奖级会点亮（猫咪刮中的也算）。集齐一种卡的 7 个奖级，这种卡奖金永久 ×{1 + ECON.COLLECTION_BONUS}。已集齐 {done}/{TIERS.length}。
+          集齐 7 个奖级，该卡奖金永久 ×{1 + ECON.COLLECTION_BONUS} · {done}/{TIERS.length}
         </p>
       </div>
       <div className="coll">
@@ -126,7 +126,7 @@ function Achievements() {
           成就 {n}/{ACHIEVEMENTS.length}
         </h2>
         <p className="muted" style={{ margin: 0 }}>
-          每个成就让所有奖金永久 +{ECON.ACHIEVEMENT_BONUS * 100}%，当前合计 +{Math.round(bonus * ECON.ACHIEVEMENT_BONUS * 100)}%。送卡相关的成就只是纪念徽章，不加奖金。
+          每个奖金 +{ECON.ACHIEVEMENT_BONUS * 100}% · 合计 +{Math.round(bonus * ECON.ACHIEVEMENT_BONUS * 100)}%
         </p>
       </div>
       <div className="ach-grid">
@@ -264,7 +264,7 @@ function InstallPanel() {
   return (
     <div className="panel" data-testid="install-panel">
       <h2>放到手机桌面</h2>
-      <p className="muted" style={{ marginTop: 0 }}>像 App 一样从桌面图标打开，全屏显示，没网也能玩。</p>
+      <p className="muted" style={{ marginTop: 0 }}>全屏打开，没网也能玩</p>
       {way === 'prompt' ? (
         <button
           className="btn primary block"
@@ -349,7 +349,7 @@ function Settings() {
       <InstallPanel />
       <div className="panel" style={{ display: 'grid', gap: 10 }}>
         <h2>存档</h2>
-        <p className="muted" style={{ margin: 0 }}>进度自动保存在本机。换手机或换浏览器时，用存档码搬家。</p>
+        <p className="muted" style={{ margin: 0 }}>换设备时用存档码搬家</p>
         {saveFailed && (
           <p style={{ margin: 0, color: 'var(--bad)', fontWeight: 800 }} role="alert" data-testid="save-failed-note">
             ⚠️ 进度暂时存不进本机（存储空间满了，或浏览器禁止了本地存储，例如无痕模式）。游戏照常能玩，但关掉就没了：先导出存档码备份。

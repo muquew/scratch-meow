@@ -523,3 +523,59 @@ export function chancesToWin(mechanic: Mechanic): number {
       return COMBO_MINE + BONUS_CELLS;
   }
 }
+
+/**
+ * Wins the player can already see: what the zones scratched open so far prove (a matching number
+ * whose winning number is also open, three alike, a full line…). Nothing still under the foil is
+ * used, so this never gives away more than the ticket shows.
+ *
+ * `opened` holds the zone keys printed on the face (see Faces.tsx): match3/symbol `s#`, numbers
+ * `n#` (winning) and `m#` (mine), treasure `t#`, multiplier `a#`, lines `p#`, beat `h#` (theirs) and
+ * `m#`, slots `r#-#`, blackjack `d` and `k#-#`, bingo `c#`, words `w#`, the combo's bonus `b#`.
+ * `cells` uses the indices of winningCells (words: completed word indices); `lines` the lines of a
+ * 连线 card.
+ */
+export function provenWins(layout: Layout, opened: ReadonlySet<string>): { cells: number[]; lines: number[] } {
+  const has = (k: string) => opened.has(k);
+  const nums = (l: NumbersLayout, offset = 0) =>
+    numberWins(l)
+      .filter((i) => has(`m${i}`) && (l.mine[i].n === 0 || l.winning.some((w, j) => w === l.mine[i].n && has(`n${j}`))))
+      .map((i) => i + offset);
+  switch (layout.kind) {
+    case 'match3': {
+      const seen = new Map<number, number[]>();
+      layout.cells.forEach((s, i) => {
+        if (has(`s${i}`)) seen.set(s, [...(seen.get(s) ?? []), i]);
+      });
+      return { cells: [...seen.values()].filter((c) => c.length >= 3).flat(), lines: [] };
+    }
+    case 'numbers':
+      return { cells: nums(layout), lines: [] };
+    case 'treasure':
+      return { cells: winningCells(layout).filter((i) => has(`t${i}`)), lines: [] };
+    case 'multiplier':
+      return { cells: winningCells(layout).filter((i) => has(`a${i}`)), lines: [] };
+    case 'lines': {
+      const lines = winningLines(layout).filter((li) => LINES[li].every((c) => has(`p${c}`)));
+      return { cells: [...new Set(lines.flatMap((li) => LINES[li]))], lines };
+    }
+    case 'beat':
+      return { cells: winningCells(layout).filter((i) => has(`h${i}`) && has(`m${i}`)), lines: [] };
+    case 'symbol':
+      return { cells: winningCells(layout).filter((i) => has(`s${i}`)), lines: [] };
+    case 'slots':
+      return { cells: winningCells(layout).filter((i) => layout.rows[i].reels.every((_, j) => has(`r${i}-${j}`))), lines: [] };
+    case 'blackjack':
+      return { cells: has('d') ? winningCells(layout).filter((i) => layout.hands[i].cards.every((_, j) => has(`k${i}-${j}`))) : [], lines: [] };
+    case 'bingo': {
+      const seen = layout.calls.filter((_, i) => has(`c${i}`));
+      return { cells: bingoResult(layout.board, seen).cells, lines: [] };
+    }
+    case 'words':
+      return { cells: completedWords(layout.words, layout.mine.filter((_, i) => has(`w${i}`))), lines: [] };
+    case 'combo': {
+      const bonus = layout.bonus.cells.map((c, i) => (c.win && has(`b${i}`) ? i + layout.main.mine.length : -1)).filter((i) => i >= 0);
+      return { cells: [...nums(layout.main), ...bonus], lines: [] };
+    }
+  }
+}

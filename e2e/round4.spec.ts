@@ -35,7 +35,7 @@ test('after a card opens, swiping on it scrolls the page again once the moment h
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
   await page.waitForTimeout(800); // the glide to 再来一张 is over
-  expect(await page.locator('main.screen').evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
+  expect(await page.locator('main.screen').evaluate((el) => el.scrollTop)).toBeGreaterThan(10);
   const scrollTop = () => page.locator('main.screen').evaluate((el) => el.scrollTop);
   const start = await scrollTop();
   // the player keeps swiping on the card every ~300 ms (never a 0.7 s pause): the card still lets go

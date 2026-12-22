@@ -295,7 +295,6 @@ export function ScratchScreen() {
             onReveal={onReveal}
             enter={!card.revealed}
             winRate={winRate}
-            showRule={!game.hints[`rules${card.tier}`]}
           />
         ) : (
           <CardBack tier={tier} />
@@ -332,7 +331,7 @@ export function ScratchScreen() {
           )}
           {!busy && !canAfford && !free && (
             <div className="muted" style={{ textAlign: 'center', color: '#fff3e3' }} data-testid="short-of-coins">
-              还差 {fmt(p - game.coins)} 金币 · {income > 0 ? '猫咪正在努力赚钱' : game.manualTier > 1 ? '先刮便宜一点的卡，或雇只猫咪帮你赚' : '去「猫咪」页雇只猫咪帮你赚'}
+              还差 {fmt(p - game.coins)} 金币{income > 0 ? '' : ' · 去「猫咪」雇只猫'}
             </div>
           )}
         </div>

@@ -388,15 +388,13 @@ export function Modals() {
           </div>
           <h2>欢迎回来！</h2>
           <p style={{ textAlign: 'center' }}>
-            你离开了 {formatDuration(r.elapsed)}，猫咪们一直在刮卡
-            {r.elapsed > r.seconds + 1 && <>（离线最多记 {formatDuration(r.seconds)}）</>}
+            离开了 {formatDuration(r.elapsed)}
+            {r.elapsed > r.seconds + 1 && <> · 最多算 {formatDuration(r.seconds)}</>}
           </p>
           <div className="amount">
             <CoinIcon /> +{fmt(r.earned)}
           </div>
-          <p className="muted" style={{ textAlign: 'center' }}>
-            离线效率 {Math.round(offlineEfficiency(game) * 100)}% · 在「升级」里加长午睡软垫可以存更久
-          </p>
+          <p className="muted" style={{ textAlign: 'center' }}>效率 {Math.round(offlineEfficiency(game) * 100)}%</p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="offline-ok">
               收下
@@ -591,9 +589,9 @@ export function Modals() {
         <>
           <div className="hero">🍵</div>
           <h2>歇一会儿吧</h2>
-          <p>你已经连续玩了 {modal.minutes} 分钟。起来走走、喝口水，猫咪会帮你看店，离开期间的收益照常累积。</p>
+          <p>连续玩了 {modal.minutes} 分钟，起来走走吧。</p>
           <p className="muted">
-            这次一共亲手刮了 {fmt(game.stats.handCards - session.handCards)} 张，赚到 {fmt(game.stats.lifetimeEarned - session.earned)} 金币。提醒间隔可以在「我的 › 设置」里改或关掉。
+            这次亲手刮了 {fmt(game.stats.handCards - session.handCards)} 张 · 赚了 {fmt(game.stats.lifetimeEarned - session.earned)}
           </p>
           <div className="actions">
             <button className="btn primary" onClick={close} data-testid="break-ok">
@@ -609,9 +607,7 @@ export function Modals() {
         <>
           <div className="hero">🏆</div>
           <h2>大结局：十二金卡老店</h2>
-          <p>
-            十二种刮刮卡的每一个奖级，都被你和猫咪们刮出来过了。小小的刮卡铺，成了远近闻名的老店。谢谢你一路刮到这里！
-          </p>
+          <p>十二种卡的每个奖级都刮出来了！</p>
           <dl className="stats-list">
             <dt>游戏时长</dt>
             <dd>{formatDuration(game.stats.timePlayedMs / 1000)}</dd>
@@ -624,7 +620,6 @@ export function Modals() {
             <dt>完成挑战</dt>
             <dd>{Object.keys(game.challengesDone).length} 个</dd>
           </dl>
-          <p className="muted">游戏会继续：没完成的挑战、成就和更大的数字都还在。想休息也完全可以，店会一直在这里。</p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="ending-ok">
               继续经营
@@ -774,20 +769,11 @@ export function Modals() {
         <>
           <h2>怎么玩</h2>
           <ol style={{ paddingLeft: 20, margin: '6px 0', display: 'grid', gap: 6 }}>
-            <li>
-              <b>买卡、刮卡：</b>用手指来回抹（点一下不算）。卡上的图案、号码、金额都刮出来，这张卡就刮完了。亲手刮的奖金翻倍。
-            </li>
-            <li>
-              <b>连着刮：</b>{ECON.COMBO_WINDOW_MS / 1000} 秒内刮下一张，奖金一层层往上加。
-            </li>
-            <li>
-              <b>雇猫咪：</b>猫咪会自己买卡刮卡，奖金都归你；你在刮的时候它们干得更快。
-            </li>
-            <li>
-              <b>抢红包：</b>顶上时不时飘来红包，点一下就是你的。
-            </li>
+            <li>用手指来回抹，刮开涂层</li>
+            <li>亲手刮，奖金翻倍</li>
+            <li>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮，奖金越叠越高</li>
+            <li>雇猫咪自动刮，红包点一下就拿</li>
           </ol>
-          <p className="muted" style={{ margin: '6px 0 0' }}>升级、新卡、转运、挑战和送卡，玩到了会一个个告诉你。每张卡的玩法点卡头的「?」就能看。</p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="tutorial-ok">
               开刮！

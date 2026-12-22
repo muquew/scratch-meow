@@ -1,10 +1,13 @@
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { LEVEL_NAMES } from '../../game/config';
 import { tierDef } from '../../game/economy';
 import { useStore } from '../../game/store';
 import type { CardInstance } from '../../game/state';
 import type { RevealSummary } from '../../game/bus';
 import { foilPainter } from '../../engine/foil';
+import { provenWins } from '../../game/layouts';
+import { sfx } from '../../engine/audio';
+import { hapticSuccess } from '../../platform/native';
 import { ScratchCard } from './ScratchCard';
 import { CoinIcon } from './Icon';
 import { useFmt, useMult } from './Num';
@@ -21,8 +24,6 @@ interface Props {
   enter?: boolean;
   /** chance this card wins anything (printed on the ticket as 中奖率) */
   winRate: number;
-  /** print the full rule text (until the player has played this tier once) */
-  showRule?: boolean;
 }
 
 /** Title row shared by a bought card and the card shown before buying. */
@@ -51,15 +52,31 @@ export function CardHead({ tier, price, kindLabel }: { tier: number; price: numb
 }
 
 /** Memoised: only re-renders when the card itself (or its result) changes, not on every game tick. */
-export const GameCard = memo(function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter, winRate, showRule = true }: Props) {
+export const GameCard = memo(function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter, winRate }: Props) {
   const def = tierDef(card.tier);
-  // decided once per card: revealing this card must not make its rule text vanish under the finger
-  const [ruleShown] = useState(showRule);
   // zones scratched open so far: the open part of the ticket (bingo board, word list) follows them
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const onZoneOpen = useCallback((key: string) => {
     if (key) setOpened((prev) => new Set(prev).add(key));
   }, []);
+  // a win already scratched into view (a matching number, three alike…) shows at once — the rest of
+  // the card can still be scratched for more
+  const proven = useMemo(() => {
+    const p = provenWins(card.layout, opened);
+    return { cells: new Set(p.cells), lines: new Set(p.lines) };
+  }, [card.layout, opened]);
+  const seenWin = proven.cells.size > 0;
+  const mountedAt = useRef(0);
+  useEffect(() => {
+    mountedAt.current = performance.now();
+  }, []);
+  useEffect(() => {
+    // the moment it is spotted (not when a half-scratched card comes back already showing it)
+    if (!seenWin || card.revealed || !mountedAt.current || performance.now() - mountedAt.current < 400) return;
+    sfx.sparkle();
+    hapticSuccess(false);
+  }, [seenWin, card.revealed]);
+  const sealed = card.revealed ? card.level > 0 : seenWin;
   const painter = useMemo(
     () =>
       foilPainter({
@@ -80,9 +97,14 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
     <div className={`gcard ${card.kind} ${enter ? 'enter' : ''}`} style={style} data-testid="game-card" data-tier={card.tier} data-level={card.level} ref={cardRef}>
       {kindLabel && <div className="gcard-kind">{kindLabel}</div>}
       <CardHead tier={card.tier} price={card.paid} kindLabel={kindLabel} />
-      <Legend layout={card.layout} tier={card.tier} unit={card.unit} showRule={ruleShown} />
+      <Legend layout={card.layout} tier={card.tier} unit={card.unit} />
       <div className="play">
-        <FaceOpen layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} opened={opened} />
+        {sealed && (
+          <div className="seal" role="status" aria-label="中奖了">
+            中奖
+          </div>
+        )}
+        <FaceOpen layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} opened={opened} proven={proven} />
         <ScratchCard
           key={card.uid}
           touchTarget={cardRef}
@@ -98,7 +120,7 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
           memoryKey={card.uid}
           className="patched"
         >
-          <Face layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} />
+          <Face layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} proven={proven} />
         </ScratchCard>
       </div>
       <TicketFooter tier={card.tier} uid={card.uid} winRate={winRate} />
@@ -136,7 +158,6 @@ function ResultBadge({ r }: { r: RevealSummary }) {
     return (
       <div className="result lose" data-testid="result">
         <div className="big">这张没中</div>
-        <div className="why">下一张是新的一张，和这张无关</div>
       </div>
     );
   }

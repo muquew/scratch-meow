@@ -251,7 +251,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
 
       <div style={{ marginBottom: 12 }}>
         <GiftCard payload={valid ?? previewOf(p, tpl.mode)} round={round} tapReveal={tapReveal} />
-        {tpl.mode === 'random' && <p className="muted" style={{ margin: '6px 0 0', textAlign: 'center' }}>这里试刮的结果不算数：对方刮到哪个，由发出去的链接决定。</p>}
+        {tpl.mode === 'random' && <p className="muted" style={{ margin: '6px 0 0', textAlign: 'center' }}>试刮不算数</p>}
         <div style={{ textAlign: 'center', marginTop: 8 }}>
           <button className="btn small" onClick={() => setRound((r) => r + 1)}>
             <Icon name="refresh" /> 重新盖上涂层试刮
@@ -469,10 +469,10 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
       </div>
       <div className="panel share-box" data-testid="share-panel">
         {info.url ? (
-          <p style={{ margin: 0, fontWeight: 800 }}>把链接或二维码发给 {record.payload.to || 'TA'}，对方不用安装任何东西，打开就能刮。</p>
+          <p style={{ margin: 0, fontWeight: 800 }}>发给 {record.payload.to || 'TA'}，打开就能刮</p>
         ) : (
           <p style={{ margin: 0, fontWeight: 800 }}>
-            把口令发给 {record.payload.to || 'TA'}：对方在「刮刮喵」的「送卡 › 收到别人的卡」里粘贴就能刮。（配置了网页地址后，这里会变成任何人都能直接打开的链接。）
+            把口令发给 {record.payload.to || 'TA'}，在「送卡」里粘贴就能刮
           </p>
         )}
         {info.url && !qrFailed && <canvas ref={qrRef} className="qr" aria-label="分享二维码" />}
@@ -510,11 +510,11 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
             <Icon name="open" /> 预览
           </button>
         </div>
-        <p className="muted" style={{ margin: 0 }}>卡片内容全部写在链接里，不经过任何服务器。懂技术的人可以从链接解出内容，别放真正的秘密。</p>
+        <p className="muted" style={{ margin: 0 }}>内容写在链接里，别放真正的秘密</p>
       </div>
       <div className="panel share-box" data-testid="poster-panel">
         <h2 style={{ margin: 0 }}>发微信更稳：分享图</h2>
-        <p className="muted" style={{ margin: 0 }}>链接在微信里有时会被折叠。生成一张带二维码的图片发过去，对方长按识别就能刮。</p>
+        <p className="muted" style={{ margin: 0 }}>微信里链接被折叠时，发图片更稳</p>
         {poster ? (
           <>
             <img className="poster" src={poster} alt="分享图：刮刮卡封面和二维码" data-testid="poster" />
@@ -628,7 +628,6 @@ export function GiftScreen({ retap = 0 }: { retap?: number }) {
     <>
       <div className="panel">
         <h2>做一张刮刮卡送人</h2>
-        <p className="muted" style={{ margin: 0 }}>把想说的话、礼物线索、红包口令藏在涂层下面。对方点开链接，用手指刮开——惊喜由 TA 亲手揭晓。</p>
       </div>
       {draft && switchTo && (
         <div className="panel draft-banner" data-testid="draft-switch" role="alert">
