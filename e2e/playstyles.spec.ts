@@ -40,8 +40,9 @@ for (const def of TIERS) {
     // the full rule is one tap away (?), not printed on the card
     await expect(card.locator('.legend .rule')).toHaveCount(0);
     await expect(card.locator('.scratch-content .cap').first()).toBeVisible();
-    await expect(card.locator('.ticket-foot')).toContainText('票号');
-    await expect(card.locator('.ticket-foot')).toContainText(/中奖率|必中/);
+    await expect(card.locator('.ticket-foot')).toContainText('卡号');
+    // every card says what it is: a game card, not a lottery ticket
+    await expect(card.getByTestId('not-lottery')).toHaveText('娱乐卡 · 非彩票');
     await noHorizontalOverflow(page);
     await scratch(page, '[data-testid=game-card] .scratch-wrap', 12);
     await expect(page.getByTestId('result')).toBeVisible();
@@ -103,7 +104,9 @@ test('the "?" on a card opens its rules and prize table', async ({ page }) => {
   const table = page.getByTestId('rules-table');
   await expect(table).toBeVisible();
   await expect(table).toContainText('头奖');
-  await expect(page.locator('.modal')).toContainText('65%');
+  // no comparison with real lotteries any more: just what the coins are
+  await expect(page.locator('.modal')).toContainText('不能提现');
+  await expect(page.locator('.modal')).not.toContainText('彩票');
   await page.locator('.modal .actions button').click();
   await expect(table).toBeHidden();
   // the card is untouched: the button never started a stroke

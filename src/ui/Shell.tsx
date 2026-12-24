@@ -172,6 +172,9 @@ export function TabBar() {
   );
 }
 
+/** The one line that says what the coins are (and aren't): in the tutorial, the rules and 关于. */
+const NO_CASH = '喵币只在游戏里用：不能购买，不能提现，没有现金价值。';
+
 /* ---------------- toasts ---------------- */
 
 
@@ -570,11 +573,9 @@ export function Modals() {
             <CatFace look={tierDef(12).cat} size={96} />
           </div>
           <h2>刮刮喵</h2>
-          <p>一家由猫咪经营的刮刮卡小铺：亲手刮卡、雇猫自动刮、升级、转运，再把惊喜刮刮卡送给朋友。</p>
-          <p className="muted">
-            纯娱乐小游戏。金币只是游戏里的数字：不能充值、不能购买、不能兑换任何东西。每种卡的中奖概率点卡头的「?」就能看，「我的 › 图鉴」底部有完整的概率公示，没有暗改。
-          </p>
-          <p className="muted">进度只保存在你的设备上，不上传任何服务器。版本 {__APP_VERSION__}</p>
+          <p>猫咪开的刮卡小铺：亲手刮、雇猫刮，再把惊喜卡送给朋友。娱乐卡，非彩票。</p>
+          <p className="muted">{NO_CASH}概率在「我的 › 图鉴」公示。</p>
+          <p className="muted">进度只存在你的设备上。版本 {__APP_VERSION__}</p>
           <div className="actions">
             <button className="btn primary" onClick={close}>
               好的
@@ -730,7 +731,7 @@ export function Modals() {
             每张 {fmt(price(modal.tier))} · {RISK_NAMES[def.risk]} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
           </p>
           <p className="muted">
-            下表是票面印的奖金。你的加成在兑奖时另算：奖金 ×{mult(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
+            表里是卡面奖金，你的加成另算：奖金 ×{mult(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
           </p>
           <dl className="stats-list" data-testid="rules-table">
             <div style={{ display: 'contents' }}>
@@ -752,9 +753,7 @@ export function Modals() {
               <dd>{Math.round(evFor(game, modal.tier) * 100)}%</dd>
             </div>
           </dl>
-          <p className="muted" style={{ fontSize: 13 }}>
-            和现实不一样：现实中的即开型彩票，每张平均只返还票价的六到七成（国内法定返奖率 65%），大约每三四张才中一次奖，买得越多平均亏得越多。这里为了好玩，奖金调得远比现实慷慨；金币也只是游戏里的数字，不能兑换任何东西。
-          </p>
+          <p className="muted" style={{ fontSize: 13 }}>{NO_CASH}</p>
           <div className="actions">
             <button className="btn primary" onClick={close}>
               知道了
@@ -774,6 +773,9 @@ export function Modals() {
             <li>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮，奖金越叠越高</li>
             <li>雇猫咪自动刮，红包点一下就拿</li>
           </ol>
+          <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }} data-testid="no-cash">
+            {NO_CASH}
+          </p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="tutorial-ok">
               开刮！

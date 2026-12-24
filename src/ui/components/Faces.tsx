@@ -51,9 +51,7 @@ function symbolFor(units: number): number {
 }
 
 const SYMBOL_GLYPHS = ['🧧', '🏮', '🍊', '🧨', '🎐', '🎋', '🐲', '🎊'];
-const SUITS = ['♠', '♥', '♣', '♦'];
-const RANKS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const BINGO_HEAD = ['B', 'I', 'N', 'G', 'O'];
+const BINGO_HEAD = ['九', '命', '连', '珠', '喵'];
 
 function useCls(layout: Layout, revealed: boolean, proven?: ReadonlySet<number>) {
   const winners = revealed ? new Set(winningCells(layout)) : new Set<number>();
@@ -84,7 +82,7 @@ function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; u
   const fmt = useFmt();
   return (
     <>
-      <Cap>中奖号码</Cap>
+      <Cap>幸运号码</Cap>
       <Spot className="lucky">
         {l.winning.map((n, j) => (
           <div key={n} className="ball">
@@ -109,11 +107,12 @@ function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; u
   );
 }
 
-function PlayingCard({ rank, suit }: { rank: number; suit: number }) {
+/** A star tile of the 凑星 card: its value in stars (J, Q, K count 10; an ace counts 11). */
+function StarTile({ rank }: { rank: number }) {
   return (
-    <span className={`pcard ${suit % 2 ? 'red' : ''}`}>
-      <b>{RANKS[rank]}</b>
-      <i>{SUITS[suit]}</i>
+    <span className="pcard star">
+      <b>{rank === 1 ? 11 : Math.min(rank, 10)}</b>
+      <i>★</i>
     </span>
   );
 }
@@ -174,7 +173,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
             {layout.amounts.map((a, i) => (
               <div key={i} className={`amt ${cls(i)}`}>
                 <span className="zi" data-zone={`a${i}`}>
-                  <span style={{ fontSize: 26 }}>{a > 0 ? '💴' : '🥣'}</span>
+                  <span style={{ fontSize: 26 }}>{a > 0 ? '🪙' : '🥣'}</span>
                   <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
                 </span>
               </div>
@@ -304,7 +303,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
       return (
         <div className="face bj">
           <div className="dealer">
-            <span>庄家点数</span>
+            <span>守关喵</span>
             <Spot className="dbox">
               <b className="zi" data-zone="d">
                 {layout.dealer}
@@ -313,19 +312,19 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
           </div>
           {layout.hands.map((h, i) => (
             <div key={i} className="hand-wrap">
-              <Cap>第 {i + 1} 手</Cap>
+              <Cap>第 {i + 1} 组</Cap>
               <Spot className={`hand ${cls(i)}`}>
                 <div className="cards">
                   {h.cards.map((c, j) => (
                     <span key={j} className="zi" data-zone={`k${i}-${j}`}>
-                      <PlayingCard rank={c} suit={h.suits[j]} />
+                      <StarTile rank={c} />
                     </span>
                   ))}
                 </div>
                 <span className="zi hprize" data-zone={`kp${i}`}>
                   {fmt(h.units * unit)}
                 </span>
-                {revealed && <small className="htotal">{isBlackjack(h.cards) ? `21点 ×${BJ_TRIPLE}` : `${bjTotal(h.cards)} 点`}</small>}
+                {revealed && <small className="htotal">{isBlackjack(h.cards) ? `凑满 21 ×${BJ_TRIPLE}` : `${bjTotal(h.cards)} 星`}</small>}
               </Spot>
             </div>
           ))}
@@ -334,7 +333,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'bingo':
       return (
         <div className="face calls">
-          <Cap>开奖号码</Cap>
+          <Cap>幸运号码</Cap>
           <Spot label="main" className="calls-grid">
             {layout.calls.map((n, i) => (
               <div key={i} className="call">
@@ -390,7 +389,7 @@ export function FaceOpen({ layout, revealed, opened, proven }: FaceProps): React
     const marked = bingoMarked(layout.board, seen);
     const win = revealed ? new Set(bingoResult(layout.board, layout.calls).cells) : new Set(proven?.cells ?? []);
     return (
-      <div className="bingo" aria-label="宾果卡">
+      <div className="bingo" aria-label="连珠卡">
         {BINGO_HEAD.map((h) => (
           <div key={h} className="bh">
             {h}
@@ -424,33 +423,33 @@ export function FaceOpen({ layout, revealed, opened, proven }: FaceProps): React
   return null;
 }
 
-/** Rule wording in the style printed on real tickets. */
+/** How a card is played, in a sentence or two (shown behind the card's 「?」). */
 export function ruleText(layout: Layout): string {
   switch (layout.kind) {
     case 'match3':
-      return '刮开覆盖膜，如果出现三个相同的图案，即中得该图案对应的奖金。';
+      return '刮出三个一样的图案，得这个图案的奖金。';
     case 'numbers':
-      return '刮开覆盖膜，如果「我的号码」中任意一个与「中奖号码」之一相同，即中得该号码下方所示的奖金。';
+      return '我的号码对上任一幸运号码，得它下面的奖金。';
     case 'treasure':
-      return '刮开覆盖膜，如果出现奖金，即中得该奖金；多个奖金兼中兼得。';
+      return '宝箱里刮出的奖金都归你。';
     case 'multiplier':
-      return '刮开覆盖膜，刮出的奖金相加，再乘以「倍数」框中的倍数，即为所得奖金。';
+      return '刮出的奖金加起来，再乘以倍数。';
     case 'lines':
-      return '刮开覆盖膜，如果三个爪印连成一线（横、竖、斜），即中得该线末端所示的奖金。';
+      return '三个爪印连成一线（横、竖、斜），得线端的奖金。';
     case 'beat':
-      return '刮开覆盖膜，如果同一行「我的点数」大于「对方点数」，即中得该行奖金；点数相同不中奖。';
+      return '同一行我的数比对面大，得这一行的奖金；一样大不算。';
     case 'symbol':
-      return `刮开覆盖膜，如果出现🧧，即中得其下方奖金；出现🏮，中得其下方奖金的 ${LANTERN_X} 倍。`;
+      return `刮出🧧得它下面的奖金，刮出🏮得 ${LANTERN_X} 倍。`;
     case 'slots':
-      return '刮开覆盖膜，如果同一横排出现三个相同的图案，即中得该排右侧所示的奖金。';
+      return '同一排三个一样，得这一排右边的奖金。';
     case 'blackjack':
-      return `两张牌点数相加（A 算 11，两张 A 算 12；J、Q、K 算 10），大于「庄家点数」即中得该手奖金；两张牌正好 21 点，奖金 ×${BJ_TRIPLE}。`;
+      return `一组两颗星加起来比守关喵大，得这一组的奖金；正好凑满 21，奖金 ×${BJ_TRIPLE}（两颗 11 合计算 12）。`;
     case 'bingo':
-      return '刮开涂层里的开奖号码，上方宾果卡上相同的号码会被标记（中间为免费格）。完成下列图案之一即中奖，只按最高的一个图案计奖。';
+      return '刮出的幸运号码会在上面的连珠卡上标出（中间格免费）。连成下面的图案之一就中，只算最高的一个。';
     case 'words':
-      return '刮开涂层里的字，上方词语的每个字都刮出来，就算拼成这个词。拼成的词越多，奖金越高。';
+      return '刮出的字会点亮上面的词，拼成的词越多奖越大。';
     case 'combo':
-      return `游戏一：「我的号码」与任一「中奖号码」相同，即中得该号码下方奖金；刮出🐉，中得其下方奖金的 ${COMBO_X} 倍。游戏二：刮出「奖」字，即中得该奖金。两个游戏兼中兼得。`;
+      return `游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 ${COMBO_X} 倍。游戏二：刮出「奖」字得它的奖金。两个游戏都算。`;
   }
 }
 
@@ -520,20 +519,19 @@ export function Barcode({ value }: { value: string }) {
 }
 
 /** Footer printed along the bottom of every ticket. */
-export function TicketFooter({ tier, uid, winRate }: { tier: number; uid: string; winRate: number }) {
+export function TicketFooter({ tier, uid }: { tier: number; uid: string }) {
   const no = ticketNumber(tier, uid);
   return (
     <div className="ticket-foot">
       <div className="tf-code">
         <Barcode value={no} />
-        {/* printed to look like coating, as on a real ticket: it is for the lottery shop, not the player */}
-        <span className="guard" aria-label="保安区，请勿刮开">
-          保安区 · 请勿刮开
+        {/* on every card: a game card, plainly not a lottery ticket */}
+        <span className="mark" data-testid="not-lottery">
+          娱乐卡 · 非彩票
         </span>
       </div>
       <div className="tf-text">
-        <span className="num">票号 {no}</span>
-        <span>{winRate >= 1 ? '必中' : `中奖率 1:${(1 / winRate).toFixed(2)}`}</span>
+        <span className="num">卡号 {no}</span>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { TIERS } from '../../game/config';
-import { brushFraction, canEverUnlock, hasTalent, price, probsFor, revealThreshold, tierDef, totalIncome, unlockCost } from '../../game/economy';
+import { brushFraction, canEverUnlock, hasTalent, price, revealThreshold, tierDef, totalIncome, unlockCost } from '../../game/economy';
 import { generateLayout } from '../../game/layouts';
 import { challengeDef, challengeProgress, dailyAvailable, freeCardAvailable } from '../../game/logic';
 import { challengeGoalText } from './UpgradesScreen';
@@ -95,7 +95,6 @@ function CardBack({ tier }: { tier: number }) {
   const painter = useMemo(() => foilPainter({ kind: 'silver', label: '刮开有奖', sub: `${def.name} · 先买一张再刮`, seed: tier * 13 }), [def.name, tier]);
   // tickets print plain amounts (the player's bonuses apply when a card pays out)
   const unit = price(tier);
-  const winRate = useStore((s) => 1 - probsFor(s.game, tier)[0]);
   const [paper, accent, onAccent] = def.colors;
   return (
     <div className="gcard" style={{ '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties} data-testid="card-back">
@@ -110,7 +109,7 @@ function CardBack({ tier }: { tier: number }) {
           </div>
         </ScratchCard>
       </div>
-      <TicketFooter tier={tier} uid={`back${tier}`} winRate={winRate} />
+      <TicketFooter tier={tier} uid={`back${tier}`} />
     </div>
   );
 }
@@ -191,9 +190,6 @@ export function ScratchScreen() {
   // the card in play, or the last one opened (with its result) until the player buys or picks another
   // type — a 金卡 or 福袋 is often of another type than the one picked, and its result must still show
   const card = game.current;
-  // must-win cards (金卡, 福袋) always win; ordinary ones print their type's real odds
-  const mustWin = !!card && (card.kind === 'golden' || card.kind === 'daily');
-  const winRate = mustWin ? 1 : 1 - probsFor(game, card?.tier ?? game.manualTier)[0];
   const tier = card && !card.revealed ? card.tier : game.manualTier;
   const income = totalIncome(game, now);
   const p = price(game.manualTier);
@@ -294,7 +290,6 @@ export function ScratchScreen() {
             showHint={!game.hints.firstReveal}
             onReveal={onReveal}
             enter={!card.revealed}
-            winRate={winRate}
           />
         ) : (
           <CardBack tier={tier} />

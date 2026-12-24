@@ -22,8 +22,6 @@ interface Props {
   showHint: boolean;
   onReveal(): void;
   enter?: boolean;
-  /** chance this card wins anything (printed on the ticket as 中奖率) */
-  winRate: number;
 }
 
 /** Title row shared by a bought card and the card shown before buying. */
@@ -52,7 +50,7 @@ export function CardHead({ tier, price, kindLabel }: { tier: number; price: numb
 }
 
 /** Memoised: only re-renders when the card itself (or its result) changes, not on every game tick. */
-export const GameCard = memo(function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter, winRate }: Props) {
+export const GameCard = memo(function GameCard({ card, result, brushFraction, threshold, tapReveal, showHint, onReveal, enter }: Props) {
   const def = tierDef(card.tier);
   // zones scratched open so far: the open part of the ticket (bingo board, word list) follows them
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
@@ -123,7 +121,7 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
           <Face layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} proven={proven} />
         </ScratchCard>
       </div>
-      <TicketFooter tier={card.tier} uid={card.uid} winRate={winRate} />
+      <TicketFooter tier={card.tier} uid={card.uid} />
       {card.revealed && (result && result.uid === card.uid ? <ResultBadge r={result} /> : <PlainResult card={card} />)}
     </div>
   );

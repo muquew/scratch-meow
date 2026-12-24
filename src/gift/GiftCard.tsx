@@ -179,6 +179,7 @@ function SingleCard({
         </ScratchCard>
       </div>
       {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
+      <div className="gc-mark" data-testid="not-lottery">刮刮喵 · 娱乐卡 · 非彩票</div>
     </div>
   );
 }
@@ -305,6 +306,7 @@ function PickCard({
         </div>
       )}
       {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
+      <div className="gc-mark" data-testid="not-lottery">刮刮喵 · 娱乐卡 · 非彩票</div>
     </div>
   );
 }

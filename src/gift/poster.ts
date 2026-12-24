@@ -147,7 +147,7 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
   ctx.fillStyle = ink;
   fitText(ctx, '长按识别二维码，用手指刮开', W / 2, qy + box + 52, W - 80, 32, 800);
   ctx.globalAlpha = 0.85;
-  fitText(ctx, '刮刮喵 · 卡片内容只存在链接里', W / 2, height - 22, W - 80, 22, 700);
+  fitText(ctx, '刮刮喵 · 娱乐卡 · 非彩票', W / 2, height - 22, W - 80, 22, 700);
   ctx.globalAlpha = 1;
   return canvas.toDataURL('image/png');
 }

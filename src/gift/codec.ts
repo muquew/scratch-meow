@@ -82,6 +82,19 @@ export function seedFromCode(code: string): number {
 }
 
 /** Clean any payload (ours or from an untrusted link) into a safe, bounded shape. */
+/**
+ * Lottery names and currency signs never appear on a gift card: a card that reads like a lottery
+ * ticket ("体彩 · ¥1,000,000") could be passed off as one. The editor refuses them; a link made some
+ * other way has them blanked out.
+ */
+const LOTTERY = '彩票|福彩|体彩|福利彩|体育彩|刮刮乐|顶呱刮|双色球|大乐透|七乐彩|七星彩|排列[三五3５5]|[¥￥]';
+export function hasLotteryWords(s: string | undefined): boolean {
+  return !!s && new RegExp(LOTTERY, 'i').test(s);
+}
+function maskLottery(s: string | undefined): string | undefined {
+  return s === undefined ? s : s.replace(new RegExp(LOTTERY, 'gi'), (m) => '＊'.repeat([...m].length));
+}
+
 export function sanitizePayload(raw: unknown): GiftPayload | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -93,19 +106,19 @@ export function sanitizePayload(raw: unknown): GiftPayload | null {
     v: 1,
     t: tpl.id,
     th,
-    to: clip(r.to, LIMITS.name),
-    fr: clip(r.fr, LIMITS.name),
-    c: clip(r.c, LIMITS.cover) ?? tpl.cover,
-    h: clip(r.h, LIMITS.headline),
-    m: clip(typeof r.m === 'string' ? tidyLines(r.m) : r.m, LIMITS.message),
+    to: maskLottery(clip(r.to, LIMITS.name)),
+    fr: maskLottery(clip(r.fr, LIMITS.name)),
+    c: maskLottery(clip(r.c, LIMITS.cover)) ?? tpl.cover,
+    h: maskLottery(clip(r.h, LIMITS.headline)),
+    m: maskLottery(clip(typeof r.m === 'string' ? tidyLines(r.m) : r.m, LIMITS.message)),
     e: clip(r.e, LIMITS.emoji) ?? tpl.emoji,
   };
   if (tpl.mode === 'random') {
-    const opts = Array.isArray(r.o) ? r.o.map((x) => clip(x, LIMITS.option)).filter((x): x is string => !!x) : [];
+    const opts = Array.isArray(r.o) ? r.o.map((x) => maskLottery(clip(x, LIMITS.option))).filter((x): x is string => !!x) : [];
     if (opts.length < 2) return null;
     out.o = opts.slice(0, LIMITS.options);
   } else if (tpl.mode === 'pick') {
-    const opts = Array.isArray(r.o) ? r.o.map((x) => clip(x, LIMITS.option)).filter((x): x is string => !!x) : [];
+    const opts = Array.isArray(r.o) ? r.o.map((x) => maskLottery(clip(x, LIMITS.option))).filter((x): x is string => !!x) : [];
     if (opts.length < PICK_BOXES) return null;
     out.o = opts.slice(0, PICK_BOXES);
     delete out.h; // the boxes are the answer: a pick card has no headline

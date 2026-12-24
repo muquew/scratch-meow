@@ -3,7 +3,7 @@ import { useStore } from '../game/store';
 import { Icon } from '../ui/components/Icon';
 import { copyText, isNative, readClipboard, shareImage, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
-import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, giftLinkProblem, graphemes, isFramed, LIMITS, sanitizePayload, shareBase, tidyLines, type GiftPayload, type GiftRecord } from './codec';
+import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, giftLinkProblem, graphemes, hasLotteryWords, isFramed, LIMITS, sanitizePayload, shareBase, tidyLines, type GiftPayload, type GiftRecord } from './codec';
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, PICK_BOXES, templateById, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
 import { setInnerBack } from '../ui/nav';
@@ -217,6 +217,11 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
   };
 
   const create = () => {
+    // a gift card is never mistaken for a lottery ticket: no lottery names, no ¥
+    if ([p.to, p.fr, p.c, p.h, p.m, ...(p.o ?? [])].some(hasLotteryWords)) {
+      setError('卡上不能写彩票相关的字，也不能用 ¥ 符号');
+      return;
+    }
     const clean = sanitizePayload(p);
     if (tpl.headlineRequired && !(p.h ?? '').trim()) {
       setError(tpl.headlineRequired);
