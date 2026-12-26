@@ -229,7 +229,7 @@ export const game: Record<string, string> = {
   '完成 4 个挑战': 'Complete 4 Challenges',
   挑战大师: 'Challenge Master',
   '完成全部 8 个挑战': 'Complete all 8 Challenges',
-  每日福袋: 'Daily Lucky Bag',
+  "每日福袋": "Daily Lucky bag",
   '领取 1 次每日福袋': 'Claim a daily Lucky bag',
   常来坐坐: 'Regular Visitor',
   '领取 7 次每日福袋': 'Claim the daily Lucky bag 7 times',
@@ -294,12 +294,9 @@ export const game: Record<string, string> = {
   '已复制存档码 ✔': 'Save code copied ✔',
   复制存档码: 'Copy save code',
   '再点一次：确认清空全部进度': 'Tap again to clear all progress',
-  清空进度重新开始: 'Clear progress and start over',
-
+  "清空进度重新开始": "Erase progress and start over",
   /* ---------------- add to home screen (platform/install.ts) ---------------- */
-  '在 Safari 里点底部的「分享」按钮（方框加向上箭头），往下找到「添加到主屏幕」，点「添加」。':
-    'In Safari, tap Share at the bottom (the square with an arrow), then "Add to Home Screen", then "Add".',
-  '先点右上角「···」，选「在浏览器打开」，再用浏览器菜单里的「添加到主屏幕」。':
-    'Tap "···" at the top right, choose "Open in Browser", then "Add to Home Screen" in the browser menu.',
+  "在 Safari 里点底部的「分享」按钮（方框加向上箭头），往下找到「添加到主屏幕」，点「添加」。": "In Safari, tap Share at the bottom (the square with an up arrow), scroll to \"Add to Home Screen\" and tap \"Add\".",
+  "先点右上角「···」，选「在浏览器打开」，再用浏览器菜单里的「添加到主屏幕」。": "Tap \"···\" at the top right, choose \"Open in Browser\", then use \"Add to Home Screen\" in the browser menu.",
   '点浏览器右上角的菜单（⋮），选「添加到主屏幕」或「安装应用」。': 'Open the browser menu (⋮) at the top right and choose "Add to Home screen" or "Install app".',
 };

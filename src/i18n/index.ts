@@ -60,13 +60,24 @@ export function chooseLang(choice: LangChoice) {
   if (resolve(choice) !== current) location.reload();
 }
 
+/** A key may carry a context after "|" (图案|emoji) when one Chinese text needs two translations; Chinese shows the part before it. */
+function base(zh: string): string {
+  const bar = zh.indexOf('|');
+  return bar < 0 ? zh : zh.slice(0, bar);
+}
+
 /** The text in the current language, with {placeholders} filled in. */
 export function t(zh: string, vars?: Record<string, string | number>): string {
-  const s = current === 'en' ? (EN[zh] ?? zh) : zh;
+  const s = current === 'en' ? (EN[zh] ?? EN[base(zh)] ?? base(zh)) : base(zh);
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
 
 /** True when a text has an English version (or needs none: no Chinese in it). */
 export function hasEnglish(zh: string): boolean {
   return zh in EN || !/[\u3400-\u9fff]/.test(zh);
+}
+
+/** The Chinese a key shows (without its |context). */
+export function chineseOf(zh: string): string {
+  return base(zh);
 }

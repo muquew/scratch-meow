@@ -371,7 +371,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           </div>
         )}
         <div className="field">
-          <label>{t('图案')}</label>
+          <label>{t('图案|emoji')}</label>
           <div className="chips">
             {EMOJI_CHOICES.map((e) => (
               <button key={e} className="emoji-pick" aria-pressed={p.e === e} onClick={() => set({ e })}>

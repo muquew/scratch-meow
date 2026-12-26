@@ -169,7 +169,7 @@ export const gift: Record<string, string> = {
   '最多 {n} 个选项': 'Max {n} options',
   添加一个选项: 'Add an option',
   添加选项: 'Add option',
-  图案: 'Emoji',
+  "图案|emoji": "Emoji",
   配色: 'Colors',
   署名: 'From',
   你的名字: 'Your name',
@@ -215,7 +215,7 @@ export const gift: Record<string, string> = {
   已复制: 'Copied',
   '已复制，去聊天里粘贴发送吧': 'Copied! Paste it into a chat',
   '去微信/QQ 里粘贴发给 TA': 'Paste it into a chat to send',
-  '复制失败，请长按手动复制': "Couldn't copy. Long-press to copy it",
+  "复制失败，请长按手动复制": "Couldn't copy. Long-press the text to copy it.",
   '分享失败，请长按链接手动复制': "Couldn't share. Long-press the link to copy it",
   // the share picture
   '发微信更稳：分享图': 'Share as a picture',
