@@ -446,12 +446,12 @@ button.pill { cursor: pointer; }
 
 /* printed along the bottom of every ticket */
 .ticket-foot { display: flex; align-items: center; gap: 10px; padding: 0 12px 10px; color: #6b5248; }
-.ticket-foot .tf-code { flex: none; display: grid; gap: 3px; width: 92px; }
+.ticket-foot .tf-code { flex: none; display: grid; gap: 3px; min-width: 92px; justify-items: start; }
 .ticket-foot .barcode { width: 92px; height: 22px; flex: none; fill: #2b1a14; opacity: 0.8; }
 /* 保安区: printed to look like coating; on a real ticket it is scratched only by the lottery shop */
 /* 娱乐卡 · 非彩票: on every card, so a screenshot or print-out can't pass for a lottery ticket */
 .ticket-foot .mark {
-  display: block; text-align: center; font-size: 9.5px; font-weight: 900; line-height: 15px; letter-spacing: 0.5px; color: #8a2a12; border-radius: 4px;
+  display: block; white-space: nowrap; padding: 0 6px; justify-self: stretch; text-align: center; font-size: 9.5px; font-weight: 900; line-height: 15px; letter-spacing: 0.5px; color: #8a2a12; border-radius: 4px;
   background: #fff7ec; box-shadow: inset 0 0 0 1.5px rgba(138, 42, 18, 0.55);
 }
 .ticket-foot .tf-text { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 10.5px; font-weight: 800; line-height: 1.35; }
@@ -702,6 +702,11 @@ textarea.input { min-height: 84px; resize: vertical; }
 .odds-table th { font-size: 12px; color: var(--ink-2); }
 .odds-table tr.sum td { font-weight: 900; border-bottom: 0; }
 .coll-row .syms .lvname { font-size: clamp(10px, 3.4vw, 13px); font-weight: 900; white-space: nowrap; margin-bottom: 8px; }
+/* English names are longer than the cells (Good luck, Top prize): they wrap, smaller */
+:lang(en) .coll-row .syms .lvname { white-space: normal; font-size: 9.5px; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
+/* English segment labels differ a lot in length (Achievements vs Stats): each takes the width it needs */
+:lang(en) .seg { grid-auto-columns: auto; }
+:lang(en) .seg button { font-size: 13px; padding: 0 6px; }
 .gcard-kind + .gcard-head .rules-btn { margin-right: 34px; }
 
 /* no smooth scrolling when motion is reduced (system setting or the in-game switch) */

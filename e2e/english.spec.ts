@@ -69,7 +69,8 @@ function lateSave() {
 }
 
 test.describe('English', () => {
-  test.beforeEach((_args, info) => {
+  test.beforeEach(({ browserName }, info) => {
+    void browserName;
     test.skip(info.project.name !== 'android-phone', 'one phone is enough');
   });
 

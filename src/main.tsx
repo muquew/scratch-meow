@@ -8,7 +8,7 @@ import { sfx } from './engine/audio';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { initInstall } from './platform/install';
-import { lang, t } from './i18n';
+import { lang, SAVE_NOW_EVENT, t } from './i18n';
 import './ui/styles/app.css';
 
 // as early as possible: the browser's install offer can arrive before the first render
@@ -290,6 +290,8 @@ async function boot() {
     }
   });
   window.addEventListener('beforeunload', () => void persist(true));
+  // asked for before a deliberate reload (switching language): the save may be slow on the apps
+  window.addEventListener(SAVE_NOW_EVENT, () => void persist(true));
 
   // another tab or window of the web build saved: this copy is now out of date
   window.addEventListener('storage', (e) => {

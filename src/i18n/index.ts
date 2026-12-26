@@ -49,6 +49,9 @@ export function setLangForTests(l: Lang) {
   current = l;
 }
 
+/** Fired before a deliberate reload: the game saves at once (see main.tsx). */
+export const SAVE_NOW_EVENT = 'guaguamiao:save-now';
+
 /** Save the player's choice and reload, so every text (including ones made at start-up) follows. */
 export function chooseLang(choice: LangChoice) {
   try {
@@ -57,7 +60,10 @@ export function chooseLang(choice: LangChoice) {
   } catch {
     /* not kept: the device language applies */
   }
-  if (resolve(choice) !== current) location.reload();
+  if (resolve(choice) === current) return;
+  window.dispatchEvent(new Event(SAVE_NOW_EVENT));
+  // a moment for the save (asynchronous in the apps) before the page goes
+  setTimeout(() => location.reload(), 400);
 }
 
 /** A key may carry a context after "|" (图案|emoji) when one Chinese text needs two translations; Chinese shows the part before it. */

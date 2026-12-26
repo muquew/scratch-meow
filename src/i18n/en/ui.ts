@@ -208,4 +208,5 @@ export const ui: Record<string, string> = {
   '刮出的字会点亮上面的词，拼成的词越多奖越大。': 'Letters you scratch light up the words above. The more words you complete, the bigger the prize.',
   '游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 {x} 倍。游戏二：刮出「{w}」字得它的奖金。两个游戏都算。':
     'Game 1: match any of My numbers to a Lucky number to win the prize under it; 🐉 wins it ×{x}. Game 2: find "{w}" to win its prize. Both games count.',
+  隐私政策: 'Privacy policy',
 };

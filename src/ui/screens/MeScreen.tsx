@@ -344,7 +344,15 @@ function Settings() {
         {/* (both names written in their own language, so either reader finds it) */}
         <div className="setting">
           <label htmlFor="set-lang">语言 · Language</label>
-          <select id="set-lang" className="input" style={{ width: 'auto', minHeight: 40 }} defaultValue={langChoice()} onChange={(e) => chooseLang(e.target.value as LangChoice)} data-testid="set-lang">
+          <select id="set-lang" className="input" style={{ width: 'auto', minHeight: 40 }} defaultValue={langChoice()} onChange={(e) => {
+              const choice = e.target.value as LangChoice;
+              // numbers follow the language when they were the other language's style (万/亿 ↔ K/M/B)
+              const next = choice === 'auto' ? (navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en') : choice;
+              const nf = useStore.getState().settings.numberFormat;
+              if (next === 'en' && nf === 'cn') setSetting('numberFormat', 'en');
+              if (next === 'zh' && nf === 'en') setSetting('numberFormat', 'cn');
+              chooseLang(choice);
+            }} data-testid="set-lang">
             <option value="auto">{t('跟随系统')} · Auto</option>
             <option value="zh">中文</option>
             <option value="en">English</option>

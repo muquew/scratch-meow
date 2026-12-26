@@ -13,7 +13,8 @@ import { useStore, type Tab } from '../game/store';
 import { bus } from '../game/bus';
 import { sfx } from '../engine/audio';
 import { fx, shake } from '../engine/fx';
-import { copyText, hapticImpact, hapticSuccess, setHapticsEnabled } from '../platform/native';
+import { copyText, hapticImpact, hapticSuccess, isNative, setHapticsEnabled } from '../platform/native';
+import { shareBase } from '../gift/codec';
 import { AnimatedNumber, useFmt, useGameNow, useMult } from './components/Num';
 import { CatFace } from './components/CatFace';
 import { CoinIcon, FuIcon, Icon } from './components/Icon';
@@ -176,6 +177,11 @@ export function TabBar() {
 
 /** The one line that says what the coins are (and aren't): in the tutorial, the rules and 关于. */
 const noCash = () => t('喵币只在游戏里用：不能购买，不能提现，没有现金价值。');
+
+/** The privacy policy page: on the public site (the apps open it in the browser), else next to this page. */
+function privacyUrl(): string {
+  return `${shareBase(isNative) ?? './'}privacy.html`;
+}
 
 /* ---------------- toasts ---------------- */
 
@@ -608,6 +614,11 @@ export function Modals() {
           <p>{t('猫咪开的刮卡小铺：亲手刮、雇猫刮，再把惊喜卡送给朋友。娱乐卡，非彩票。')}</p>
           <p className="muted">{t('{nocash}概率在「我的 › 图鉴」公示。', { nocash: noCash() })}</p>
           <p className="muted">{t('进度只存在你的设备上。版本 {v}', { v: __APP_VERSION__ })}</p>
+          <p className="muted">
+            <a href={privacyUrl()} target="_blank" rel="noopener" data-testid="privacy-link">
+              {t('隐私政策')}
+            </a>
+          </p>
           <div className="actions">
             <button className="btn primary" onClick={close}>
               {t('好的')}
