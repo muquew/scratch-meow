@@ -50,7 +50,7 @@ function sourceHtml(lines) {
   const total = pages.length;
   const picked = total <= 60 ? pages.map((p, i) => [i, p]) : [...pages.slice(0, 30).map((p, i) => [i, p]), ...pages.slice(-30).map((p, i) => [total - 30 + i, p])];
   const body = picked
-    .map(([i, p], k) => `<section class="page"><header><span>${NAME}</span><span>源程序 · 第 ${k + 1} 页</span></header><pre>${p.map(esc).join('\n')}</pre></section>`)
+    .map(([, p], k) => `<section class="page"><header><span>${NAME}</span><span>源程序 · 第 ${k + 1} 页</span></header><pre>${p.map(esc).join('\n')}</pre></section>`)
     .join('');
   return {
     total,
