@@ -65,10 +65,10 @@ export function CoinIcon({ className = 'coin-ic' }: { className?: string }) {
   );
 }
 
-/** 福 badge for the prestige currency. */
+/** 福 badge for the prestige currency (an emblem: the 福 stays in every language, hence data-glyph). */
 export function FuIcon({ className = 'coin-ic' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+    <svg viewBox="0 0 24 24" className={className} aria-hidden data-glyph>
       <rect x="3" y="3" width="18" height="18" rx="3" transform="rotate(45 12 12)" fill="#E8483A" stroke="#5a120c" strokeWidth="1.8" />
       <text x="12" y="16.3" textAnchor="middle" fontSize="11" fontWeight="900" fill="#FFE08A" fontFamily="'PingFang SC','Noto Sans SC',sans-serif">
         福

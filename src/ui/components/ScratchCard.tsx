@@ -4,6 +4,7 @@ import { sfx } from '../../engine/audio';
 import { fx } from '../../engine/fx';
 import { hapticStrokeEnd, hapticStrokeStart, hapticTick } from '../../platform/native';
 import { forgetStrokes, loadStrokes, saveStrokes } from '../../engine/strokeMemory';
+import { t } from '../../i18n';
 
 interface Props {
   painter: CoverPainter;
@@ -277,7 +278,7 @@ export function ScratchCard(props: Props) {
   const live = !props.revealed && !props.disabled;
   const control = {
     role: live ? 'button' : undefined,
-    'aria-label': live ? props.label ?? (props.tapReveal || noCanvas ? '轻点揭晓' : '用手指刮开涂层') : undefined,
+    'aria-label': live ? props.label ?? (props.tapReveal || noCanvas ? t('轻点揭晓') : t('用手指刮开涂层')) : undefined,
     tabIndex: live ? 0 : -1,
     onKeyDown: (e: KeyboardEvent) => {
       if (live && (e.key === 'Enter' || e.key === ' ')) {
@@ -305,10 +306,10 @@ export function ScratchCard(props: Props) {
           className="cover veil"
           {...control}
         >
-          轻点揭晓
+          {t('轻点揭晓')}
         </div>
       )}
-      {!props.revealed && hint && !props.disabled && <div className="hint-hand" aria-hidden>{props.hintText ?? (props.tapReveal ? '轻点揭晓 👆' : '👆 用手指来回刮')}</div>}
+      {!props.revealed && hint && !props.disabled && <div className="hint-hand" aria-hidden>{props.hintText ?? (props.tapReveal ? t('轻点揭晓 👆') : t('👆 用手指来回刮'))}</div>}
     </div>
   );
 }
