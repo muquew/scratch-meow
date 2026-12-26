@@ -13,6 +13,7 @@
  */
 import { PRIZE_MULTS, type Mechanic } from './config';
 import { composition, pick, randInt, shuffle, weightedIndex, type Rng } from './rng';
+import { lang } from '../i18n';
 
 /** One "我的号码" slot: a number, or (n = 0) a multiplier symbol that wins its amount × x outright. */
 export interface NumberSlot {
@@ -89,7 +90,7 @@ export const COMBO_WINNING = 3;
 export const COMBO_MINE = 10;
 export const COMBO_X = 10;
 export const BONUS_CELLS = 3;
-/** 附加玩法 characters: 「奖」 wins; the others are decoys */
+/** 附加玩法 characters: 「奖」 wins; the others are decoys (shown with t(): WIN, LUCK, JOY, GOLD, STAR) */
 export const BONUS_CHARS = ['奖', '福', '喜', '财', '禄'];
 
 /** Split an amount into 1..maxParts "nice" parts (multiples of a round step when possible). */
@@ -193,28 +194,82 @@ export const WORD_BANK = [
 ];
 const WORD_DECOYS = '喵爪尾须铃星云雪竹梅松山水灯糖茶果叶'.split('');
 
+/**
+ * The English card (same rules): three-letter words in capitals; a word counts once all its letters
+ * are among "my letters", which come from the whole alphabet (every letter in none of the card's
+ * words is a decoy). The words share letters a lot (most have one of five vowels), so nearly every
+ * draw of 7 fits in 15 letters; the few that don't are drawn again (see wordsFit).
+ */
+export const WORD_BANK_EN = [
+  'CAT', 'NAP', 'LAP', 'PET', 'PAL', 'MAT', 'RUG', 'BED', 'CUP', 'MUG', 'TEA', 'PIE',
+  'BUN', 'SUN', 'PAD', 'HUG', 'GEM', 'BUD', 'SIP', 'JOY', 'PAW', 'MEW', 'BOW', 'OWL',
+  'DEW', 'TOY', 'FUN', 'FUR', 'FIN', 'FIG', 'MAP', 'CAP', 'OAT', 'NUT', 'KIT', 'HAT',
+];
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
 export function completedWords(words: string[], mine: string[]): number[] {
   const have = new Set(mine);
   return words.map((w, i) => ([...w].every((ch) => have.has(ch)) ? i : -1)).filter((i) => i >= 0);
 }
 
+/**
+ * Whether these words can show every result 0..7: for each count, some that many words fit in
+ * 「我的字」 together without completing any of the others. (The rest of 「我的字」 can then always be
+ * filled without completing another word: each other word only has to miss one of its characters,
+ * and there are plenty of decoys — 18 in Chinese, at least 11 letters of the alphabet in English.)
+ * Every draw from the Chinese bank can; a few English draws can't (e.g. 7 words with 16 letters).
+ */
+export function wordsFit(words: string[]): boolean {
+  // each word as a bit mask of its letters (7 words of up to 3 letters: at most 21 different ones)
+  const bit = new Map<string, number>();
+  const letter = (ch: string) => {
+    if (!bit.has(ch)) bit.set(ch, bit.size);
+    return 1 << bit.get(ch)!;
+  };
+  const masks = words.map((w) => [...w].reduce((m, ch) => m | letter(ch), 0));
+  const ok = new Array<boolean>(words.length + 1).fill(false);
+  for (let set = 0; set < 1 << words.length; set++) {
+    let have = 0;
+    let count = 0;
+    masks.forEach((m, i) => {
+      if (set & (1 << i)) {
+        have |= m;
+        count++;
+      }
+    });
+    let letters = 0;
+    for (let x = have; x; x &= x - 1) letters++;
+    if (letters > WORD_MINE) continue;
+    // none of the other words is complete with these letters
+    if (masks.every((m, i) => (set & (1 << i)) !== 0 || (m & ~have) !== 0)) ok[count] = true;
+  }
+  return ok.every(Boolean);
+}
+
 function generateWords(level: number, rng: Rng): Layout {
+  const en = lang() === 'en';
+  const bank = en ? WORD_BANK_EN : WORD_BANK;
+  const decoys = en ? ALPHABET : WORD_DECOYS;
   // rejection sampling: the chosen words' characters, then uniformly random others, kept only when
   // exactly `level` words are complete — so losing faces are uniform among all losing faces
   let words: string[] = [];
   let pool: string[] = [];
   for (let attempt = 0; attempt < 5000; attempt++) {
     if (attempt % 100 === 0) {
-      words = shuffle(rng, [...WORD_BANK]).slice(0, WORD_COUNT);
-      pool = [...new Set([...words.join(''), ...WORD_DECOYS])];
+      // the words are drawn the same way whatever the result (the face prints them in the open)
+      for (let draw = 0; draw < 100; draw++) {
+        words = shuffle(rng, [...bank]).slice(0, WORD_COUNT);
+        if (wordsFit(words)) break;
+      }
+      pool = [...new Set([...words.join(''), ...decoys])];
     }
     const need = [...new Set(slotsFor(rng, WORD_COUNT, level).flatMap((i) => [...words[i]]))];
     if (need.length > WORD_MINE) continue;
     const filler = shuffle(rng, pool.filter((ch) => !need.includes(ch))).slice(0, WORD_MINE - need.length);
     const mine = shuffle(rng, [...need, ...filler]);
-    if (completedWords(words, mine).length === level) return { kind: 'words', words, mine };
+    if (mine.length === WORD_MINE && completedWords(words, mine).length === level) return { kind: 'words', words, mine };
   }
-  throw new Error('words: no face found'); // unreachable with the bank above (tested)
+  throw new Error('words: no face found'); // unreachable with the banks above (tested in both languages)
 }
 
 /* ---------------------------------------------------------------- amount-based faces */

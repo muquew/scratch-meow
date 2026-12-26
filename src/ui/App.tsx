@@ -11,6 +11,7 @@ import { MeScreen } from './screens/MeScreen';
 import { ScratchScreen } from './screens/ScratchScreen';
 import { UpgradesScreen } from './screens/UpgradesScreen';
 import { FxBridge, Hud, Modals, NewsAnnouncer, TabBar } from './Shell';
+import { t } from '../i18n';
 
 /** A gift route: its code, or '-' for a route whose code is missing or unreadable (shown as a broken card). */
 function giftCodeFromHash(): string | null {
@@ -68,7 +69,7 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
         if (g.hints.nudgeInstall || g.stats.handCards < 40 || (g.current && !g.current.revealed) || s.ui.modal || s.ui.holdModals) return;
         if (!installWay()) return;
         s.markHint('nudgeInstall');
-        s.toast({ icon: '📲', title: '可以把刮刮喵放到桌面', body: '在「我的 › 设置」', tone: 'info' });
+        s.toast({ icon: '📲', title: t('可以把刮刮喵放到桌面'), body: t('在「我的 › 设置」'), tone: 'info' });
       }),
     [],
   );
@@ -141,11 +142,11 @@ export function App({ onShown }: { onShown?: () => void } = {}) {
         <div className="modal-back" style={{ zIndex: 95 }}>
           <div className="modal" role="alertdialog" aria-modal="true">
             <div className="hero">🐾</div>
-            <h2>刮刮喵在别的窗口里玩着呢</h2>
-            <p style={{ textAlign: 'center' }}>另一个标签页或窗口保存了更新的进度。为了不互相覆盖，这里已暂停。</p>
+            <h2>{t('刮刮喵在别的窗口里玩着呢')}</h2>
+            <p style={{ textAlign: 'center' }}>{t('另一个标签页或窗口保存了更新的进度。为了不互相覆盖，这里已暂停。')}</p>
             <div className="actions">
               <button className="btn primary big" onClick={() => location.reload()} data-testid="stale-reload">
-                载入最新进度
+                {t('载入最新进度')}
               </button>
             </div>
           </div>

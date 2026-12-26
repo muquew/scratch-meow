@@ -9,6 +9,7 @@ import { defaultRng } from './rng';
 import { initialState, type GameState } from './state';
 import { defaultSettings, MINE_KEPT, type GiftBook, type SaveFile, type Settings } from './save';
 import { seedFromCode, type GiftRecord } from '../gift/codec';
+import { t } from '../i18n';
 
 export type Tab = 'scratch' | 'cats' | 'upgrades' | 'gift' | 'me';
 
@@ -194,29 +195,32 @@ function handleGameEvents(
     switch (e.type) {
       case 'achievement': {
         const a = ACHIEVEMENTS.find((x) => x.id === e.id);
-        if (a) push({ icon: a.icon, title: `成就达成：${a.name}`, body: a.badge ? `${a.desc} · 纪念徽章` : `${a.desc} · 奖金 +2%`, tone: 'gold' });
+        if (a) {
+          const desc = t(a.desc);
+          push({ icon: a.icon, title: t('成就达成：{name}', { name: t(a.name) }), body: a.badge ? t('{desc} · 纪念徽章', { desc }) : t('{desc} · 奖金 +2%', { desc }), tone: 'gold' });
+        }
         bus.emit({ type: 'achievement', id: e.id });
         break;
       }
       case 'collection': {
         const def = tierDef(e.tier);
-        push({ icon: '📖', title: `集齐「${def.name}」全部奖级`, body: '这种卡奖金永久 ×1.5', tone: 'gold' });
+        push({ icon: '📖', title: t('集齐「{card}」全部奖级', { card: t(def.name) }), body: t('这种卡奖金永久 ×1.5'), tone: 'gold' });
         bus.emit({ type: 'collection', tier: e.tier });
         break;
       }
       case 'challenge': {
         const def = L.challengeDef(e.id);
         if (e.result === 'done') {
-          push({ icon: def.icon, title: `挑战完成：${def.name}`, body: def.reward, tone: 'gold' });
+          push({ icon: def.icon, title: t('挑战完成：{name}', { name: t(def.name) }), body: t(def.reward), tone: 'gold' });
           bus.emit({ type: 'achievement', id: `challenge_${e.id}` });
         } else {
-          push({ icon: '⏱️', title: `挑战「${def.name}」时间到了`, body: '这一轮照常继续，随时可再试', tone: 'info' });
+          push({ icon: '⏱️', title: t('挑战「{name}」时间到了', { name: t(def.name) }), body: t('这一轮照常继续，随时可再试'), tone: 'info' });
         }
         break;
       }
       case 'milestone': {
         const def = tierDef(e.tier);
-        push({ icon: '⚡', title: `${def.cat.breed}团队壮大到 ${e.cats} 只`, body: `「${def.name}」柜台速度 ×2`, tone: 'good' });
+        push({ icon: '⚡', title: t('{cat}团队壮大到 {n} 只', { cat: t(def.cat.breed), n: e.cats }), body: t('「{card}」柜台速度 ×2', { card: t(def.name) }), tone: 'good' });
         bus.emit({ type: 'milestone', tier: e.tier, cats: e.cats });
         break;
       }
@@ -229,8 +233,8 @@ function handleGameEvents(
           const def = tierDef(e.tier);
           push({
             icon: e.level >= 7 ? '👑' : '🎉',
-            title: `${def.cat.breed}刮中${e.level >= 7 ? '头奖' : '巨奖'}！`,
-            body: `「${def.name}」+${fmt(e.amount)}`,
+            title: e.level >= 7 ? t('{cat}刮中头奖！', { cat: t(def.cat.breed) }) : t('{cat}刮中巨奖！', { cat: t(def.cat.breed) }),
+            body: t('「{card}」+{amount}', { card: t(def.name), amount: fmt(e.amount) }),
             tone: 'gold',
           });
         }
@@ -245,27 +249,27 @@ function handleGameEvents(
  * One-time nudges toward the next thing to try. Each fires once, only for a player who hasn't
  * done that thing yet, the first time it becomes possible.
  */
-const NUDGES: { key: string; when(g: GameState): boolean; toast: Omit<Toast, 'id'> }[] = [
+const NUDGES: { key: string; when(g: GameState): boolean; toast(): Omit<Toast, 'id'> }[] = [
   {
     key: 'nudgeCat',
     when: (g) => totalCats(g) === 0 && g.prestiges === 0 && g.coins >= catCost(1, 0, 1),
-    toast: { icon: '🐱', title: '可以雇第一只猫了', body: '在「猫咪」页', tone: 'good' },
+    toast: () => ({ icon: '🐱', title: t('可以雇第一只猫了'), body: t('在「猫咪」页'), tone: 'good' }),
   },
   {
     key: 'nudgeUnlock',
     when: (g) => !g.tiers[1].unlocked && g.prestiges === 0 && g.coins >= unlockCost(2),
-    toast: { icon: '🗂️', title: '新卡可以解锁了', body: '在「猫咪」页底部', tone: 'good' },
+    toast: () => ({ icon: '🗂️', title: t('新卡可以解锁了'), body: t('在「猫咪」页底部'), tone: 'good' }),
   },
   {
     // the tip names 肉垫按摩, so it waits until that one is affordable (金刚刮片 is cheaper)
     key: 'nudgeUpgrade',
     when: (g) => g.prestiges === 0 && UPGRADES.every((u) => g.upgrades[u.id] === 0) && upgradeMax(g, 'paw') > 0 && g.coins >= upgradeCost('paw', 0, g),
-    toast: { icon: '⬆️', title: '可以买第一个升级了', body: '在「升级」页', tone: 'good' },
+    toast: () => ({ icon: '⬆️', title: t('可以买第一个升级了'), body: t('在「升级」页'), tone: 'good' }),
   },
   {
     key: 'nudgePrestige',
     when: (g) => g.prestiges === 0 && L.prestigeGain(g) >= 5,
-    toast: { icon: '🔄', title: '可以转运了', body: '在「升级 › 转运」', tone: 'gold' },
+    toast: () => ({ icon: '🔄', title: t('可以转运了'), body: t('在「升级 › 转运」'), tone: 'gold' }),
   },
 ];
 
@@ -459,7 +463,7 @@ export const useStore = create<Store>()(
         const card = mutate((g) => L.claimDaily(g, Date.now(), defaultRng));
         if (card) {
           bus.emit({ type: 'daily' });
-          push({ icon: '👛', title: '每日福袋已放进待刮区', body: `一张必中的「${tierDef(card.tier).name}」，奖金 ×3`, tone: 'good' });
+          push({ icon: '👛', title: t('每日福袋已放进待刮区'), body: t('一张必中的「{card}」，奖金 ×3', { card: t(tierDef(card.tier).name) }), tone: 'good' });
         }
       },
 
@@ -503,7 +507,7 @@ export const useStore = create<Store>()(
         if (!wasUnlocked && get().game.tiers[tier - 1].unlocked) {
           const def = tierDef(tier);
           bus.emit({ type: 'purchase', what: 'unlock' });
-          push({ icon: def.icon, title: `新卡上架：「${def.name}」`, body: def.slogan, tone: 'good' });
+          push({ icon: def.icon, title: t('新卡上架：「{card}」', { card: t(def.name) }), body: t(def.slogan), tone: 'good' });
           mutate((g) => {
             g.manualTier = tier;
           });
@@ -521,7 +525,7 @@ export const useStore = create<Store>()(
         bus.emit(ok ? { type: 'purchase', what: 'talent' } : { type: 'denied' });
         if (ok) {
           const def = L.talentDef(id);
-          push({ icon: def.icon, title: `天赋「${def.name}」已点亮`, body: def.desc, tone: 'gold' });
+          push({ icon: def.icon, title: t('天赋「{name}」已点亮', { name: t(def.name) }), body: t(def.desc), tone: 'gold' });
         }
       },
 
@@ -539,14 +543,14 @@ export const useStore = create<Store>()(
       abandonChallenge() {
         const id = get().game.challenge;
         mutate((g) => L.abandonChallenge(g));
-        if (id) push({ icon: '🏳️', title: `已放弃挑战「${L.challengeDef(id).name}」`, body: '限制已解除，这一轮照常继续', tone: 'info' });
+        if (id) push({ icon: '🏳️', title: t('已放弃挑战「{name}」', { name: t(L.challengeDef(id).name) }), body: t('限制已解除，这一轮照常继续'), tone: 'info' });
       },
 
       prestige() {
         const ended = get().game.challenge;
         const gain = mutate((g) => L.prestige(g, Date.now()));
         if (gain > 0) clearNews(set);
-        if (gain > 0 && ended) push({ icon: '🏁', title: `挑战「${L.challengeDef(ended).name}」已结束`, body: '转运会结束挑战，随时可再开', tone: 'info' });
+        if (gain > 0 && ended) push({ icon: '🏁', title: t('挑战「{name}」已结束', { name: t(L.challengeDef(ended).name) }), body: t('转运会结束挑战，随时可再开'), tone: 'info' });
         if (gain > 0) {
           // with 福 to spend on a talent, the player stays where the talents are; otherwise the new run
           // starts on 刮卡
@@ -617,7 +621,7 @@ export const useStore = create<Store>()(
               // unseen, and comes back the next time it holds
               const key = n.key;
               queuedTips.add(key);
-              get().toast(n.toast, () => n.when(get().game), {
+              get().toast(n.toast(), () => n.when(get().game), {
                 shown: () => {
                   queuedTips.delete(key);
                   get().markHint(key);

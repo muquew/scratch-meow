@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 export type NumberFormat = 'cn' | 'en' | 'sci';
 
 /** Units as mainland money is written: 万, 亿, 万亿 (10¹²), 亿亿 (10¹⁶); beyond that, scientific. (兆 reads as
@@ -51,14 +53,15 @@ export function formatMultiplier(x: number, style: NumberFormat = 'cn'): string 
   return s.replace(/0$/, '').replace(/\.0$/, '');
 }
 
+/** "2 小时 5 分" / "2 h 5 min" */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
-  if (h > 0) return `${h} 小时 ${m} 分`;
-  if (m > 0) return `${m} 分 ${sec} 秒`;
-  return `${sec} 秒`;
+  if (h > 0) return t('{h} 小时 {m} 分', { h, m });
+  if (m > 0) return t('{m} 分 {s} 秒', { m, s: sec });
+  return t('{s} 秒', { s: sec });
 }
 
 /**
