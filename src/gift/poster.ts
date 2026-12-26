@@ -6,6 +6,7 @@
 import { foilPainter } from '../engine/foil';
 import type { GiftPayload } from './codec';
 import { headInk, templateById, themeById } from './templates';
+import { t } from '../i18n';
 
 const W = 750;
 const H = 1200;
@@ -71,9 +72,9 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
   ctx.fillStyle = ink;
   ctx.shadowColor = ink === '#ffffff' ? 'rgba(0,0,0,0.18)' : 'transparent';
   ctx.shadowOffsetY = 3;
-  fitText(ctx, p.fr ? `${p.fr} 送你一张刮刮卡` : '送你一张刮刮卡', W / 2, 108, W - 100, 54);
+  fitText(ctx, p.fr ? t('{fr} 送你一张刮刮卡', { fr: p.fr }) : t('送你一张刮刮卡'), W / 2, 108, W - 100, 54);
   ctx.shadowColor = 'transparent';
-  if (p.to) fitText(ctx, `给 ${p.to}`, W / 2, 168, W - 120, 34, 800);
+  if (p.to) fitText(ctx, t('给 {to}', { to: p.to }), W / 2, 168, W - 120, 34, 800);
 
   // the card with its foil cover
   const cx = 70;
@@ -101,7 +102,7 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
     ctx.fillStyle = theme.ink;
     fitText(ctx, p.c, W / 2, cy + 92, cw - 60, 40);
     ctx.globalAlpha = 0.75;
-    fitText(ctx, '三个格子只能刮一个', W / 2, cy + 142, cw - 60, 26, 800);
+    fitText(ctx, t('三个格子只能刮一个'), W / 2, cy + 142, cw - 60, 26, 800);
     ctx.globalAlpha = 1;
     const gap = 18;
     const bw = (fw - gap * 2) / 3;
@@ -122,7 +123,7 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
       ctx.restore();
     }
   } else if (fctx) {
-    foilPainter({ kind, label: p.c, sub: '刮开有惊喜', seed: 7 })(fctx, fw, fh);
+    foilPainter({ kind, label: p.c, sub: t('刮开有惊喜'), seed: 7 })(fctx, fw, fh);
     ctx.save();
     roundRect(ctx, cx + 30, cy + 30, fw, fh, 22);
     ctx.clip();
@@ -145,9 +146,9 @@ export async function makePoster(p: GiftPayload, qrText: string): Promise<string
   ctx.imageSmoothingEnabled = true;
 
   ctx.fillStyle = ink;
-  fitText(ctx, '长按识别二维码，用手指刮开', W / 2, qy + box + 52, W - 80, 32, 800);
+  fitText(ctx, t('长按识别二维码，用手指刮开'), W / 2, qy + box + 52, W - 80, 32, 800);
   ctx.globalAlpha = 0.85;
-  fitText(ctx, '刮刮喵 · 娱乐卡 · 非彩票', W / 2, height - 22, W - 80, 22, 700);
+  fitText(ctx, t('刮刮喵 · 娱乐卡 · 非彩票'), W / 2, height - 22, W - 80, 22, 700);
   ctx.globalAlpha = 1;
   return canvas.toDataURL('image/png');
 }

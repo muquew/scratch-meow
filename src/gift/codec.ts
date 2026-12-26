@@ -3,6 +3,7 @@
  * link (compressed), so no server is involved and links keep working forever.
  */
 import LZString from 'lz-string';
+import { lang } from '../i18n';
 import { GIFT_TEMPLATES, GIFT_THEMES, PICK_BOXES, type GiftTemplateId, type GiftThemeId } from './templates';
 
 export interface GiftPayload {
@@ -93,6 +94,12 @@ export function hasLotteryWords(s: string | undefined): boolean {
 }
 function maskLottery(s: string | undefined): string | undefined {
   return s === undefined ? s : s.replace(new RegExp(LOTTERY, 'gi'), (m) => '＊'.repeat([...m].length));
+}
+/** In English the editor also refuses these (a link is filtered by the list above only). */
+const LOTTERY_EN = /lotter(?:y|ies)|lotto|jackpot|[$€£]/i;
+/** What the editor refuses to put on a card: the words and signs above, and in English the English ones too. */
+export function refusedOnCard(s: string | undefined): boolean {
+  return hasLotteryWords(s) || (lang() === 'en' && !!s && LOTTERY_EN.test(s));
 }
 
 export function sanitizePayload(raw: unknown): GiftPayload | null {
