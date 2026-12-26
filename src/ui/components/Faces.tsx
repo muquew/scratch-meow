@@ -27,6 +27,7 @@ import {
   type Layout,
   type NumbersLayout,
 } from '../../game/layouts';
+import { t } from '../../i18n';
 import { useFmt } from './Num';
 
 export interface FaceProps {
@@ -51,7 +52,8 @@ function symbolFor(units: number): number {
 }
 
 const SYMBOL_GLYPHS = ['🧧', '🏮', '🍊', '🧨', '🎐', '🎋', '🐲', '🎊'];
-const BINGO_HEAD = ['九', '命', '连', '珠', '喵'];
+/** The five letters over the board's columns (九命连珠喵; M E O W S in English). */
+const bingoHead = () => [...t('九命连珠喵')];
 
 function useCls(layout: Layout, revealed: boolean, proven?: ReadonlySet<number>) {
   const winners = revealed ? new Set(winningCells(layout)) : new Set<number>();
@@ -82,7 +84,7 @@ function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; u
   const fmt = useFmt();
   return (
     <>
-      <Cap>幸运号码</Cap>
+      <Cap>{t('幸运号码')}</Cap>
       <Spot className="lucky">
         {l.winning.map((n, j) => (
           <div key={n} className="ball">
@@ -92,7 +94,7 @@ function NumbersBody({ l, unit, cls, offset = 0, symbol }: { l: NumbersLayout; u
           </div>
         ))}
       </Spot>
-      <Cap>我的号码</Cap>
+      <Cap>{t('我的号码')}</Cap>
       <Spot label="main" className={`mine ${l.mine.length > 6 ? 'wide' : ''}`}>
         {l.mine.map((m, i) => (
           <div key={i} className={`slot ${cls(i + offset)}`}>
@@ -131,7 +133,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'match3':
       return (
         <div className="face m3">
-          <Cap>游戏区</Cap>
+          <Cap>{t('游戏区')}</Cap>
           <Spot label="main" className="grid3">
             {layout.cells.map((s, i) => (
               <div key={i} className={`cell ${cls(i)}`}>
@@ -152,13 +154,13 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'treasure':
       return (
         <div className="face chest">
-          <Cap>宝箱</Cap>
+          <Cap>{t('宝箱')}</Cap>
           <div className="chest-grid">
             {layout.boxes.map((b, i) => (
-              <Spot key={i} label="宝箱" className={`cell ${cls(i)}`}>
+              <Spot key={i} label={t('宝箱')} className={`cell ${cls(i)}`}>
                 <span className="zi" data-zone={`t${i}`}>
                   <span>{b > 0 ? def.symbols[symbolFor(b)] : '🦴'}</span>
-                  <b>{b > 0 ? fmt(b * unit) : '空'}</b>
+                  <b>{b > 0 ? fmt(b * unit) : t('空')}</b>
                 </span>
               </Spot>
             ))}
@@ -168,20 +170,20 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'multiplier':
       return (
         <div className="face mult">
-          <Cap>奖金区</Cap>
+          <Cap>{t('奖金区')}</Cap>
           <Spot label="main" className="amts">
             {layout.amounts.map((a, i) => (
               <div key={i} className={`amt ${cls(i)}`}>
                 <span className="zi" data-zone={`a${i}`}>
                   <span style={{ fontSize: 26 }}>{a > 0 ? '🪙' : '🥣'}</span>
-                  <b>{a > 0 ? fmt(a * unit) : '空碗'}</b>
+                  <b>{a > 0 ? fmt(a * unit) : t('空碗')}</b>
                 </span>
               </div>
             ))}
           </Spot>
           <div className="x">
-            <span>奖金合计 × 倍数</span>
-            <Spot label="倍数" className="xbox">
+            <span>{t('奖金合计 × 倍数')}</span>
+            <Spot label={t('倍数')} className="xbox">
               <b className="zi" data-zone="x">
                 {layout.mult}
               </b>
@@ -200,7 +202,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
       );
       return (
         <div className="face lines">
-          <Cap>游戏区</Cap>
+          <Cap>{t('游戏区')}</Cap>
           <div className="lines-grid">
             <Spot label="main" className="paws">
               {layout.paws.map((p, i) => (
@@ -225,9 +227,9 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'beat':
       return (
         <div className="face beat">
-          <Cap>对方点数</Cap>
+          <Cap>{t('对方点数')}</Cap>
           <span />
-          <Cap>我的点数</Cap>
+          <Cap>{t('我的点数')}</Cap>
           <Spot className="bcol">
             {layout.rows.map((r, i) => (
               <div key={i} className={`bcell ${cls(i)}`}>
@@ -259,7 +261,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'symbol':
       return (
         <div className="face sym">
-          <Cap>游戏区</Cap>
+          <Cap>{t('游戏区')}</Cap>
           <Spot label="main" className="grid4">
             {layout.cells.map((c, i) => (
               <div key={i} className={`cell ${cls(i)}`}>
@@ -276,8 +278,8 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
       return (
         <div className="face slots">
           <div className="srow caps">
-            <Cap>图案</Cap>
-            <Cap>该排奖金</Cap>
+            <Cap>{t('图案')}</Cap>
+            <Cap>{t('该排奖金')}</Cap>
           </div>
           {layout.rows.map((r, i) => (
             <div key={i} className={`srow ${cls(i)}`}>
@@ -303,7 +305,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
       return (
         <div className="face bj">
           <div className="dealer">
-            <span>守关喵</span>
+            <span>{t('守关喵')}</span>
             <Spot className="dbox">
               <b className="zi" data-zone="d">
                 {layout.dealer}
@@ -312,7 +314,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
           </div>
           {layout.hands.map((h, i) => (
             <div key={i} className="hand-wrap">
-              <Cap>第 {i + 1} 组</Cap>
+              <Cap>{t('第 {n} 组', { n: i + 1 })}</Cap>
               <Spot className={`hand ${cls(i)}`}>
                 <div className="cards">
                   {h.cards.map((c, j) => (
@@ -324,7 +326,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
                 <span className="zi hprize" data-zone={`kp${i}`}>
                   {fmt(h.units * unit)}
                 </span>
-                {revealed && <small className="htotal">{isBlackjack(h.cards) ? `凑满 21 ×${BJ_TRIPLE}` : `${bjTotal(h.cards)} 星`}</small>}
+                {revealed && <small className="htotal">{isBlackjack(h.cards) ? t('凑满 21 ×{x}', { x: BJ_TRIPLE }) : t('{n} 星', { n: bjTotal(h.cards) })}</small>}
               </Spot>
             </div>
           ))}
@@ -333,7 +335,7 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'bingo':
       return (
         <div className="face calls">
-          <Cap>幸运号码</Cap>
+          <Cap>{t('幸运号码')}</Cap>
           <Spot label="main" className="calls-grid">
             {layout.calls.map((n, i) => (
               <div key={i} className="call">
@@ -348,11 +350,11 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'words':
       return (
         <div className="face chars">
-          <Cap>我的字</Cap>
+          <Cap>{t('我的字')}</Cap>
           <Spot label="main" className="chars-grid">
             {layout.mine.map((ch, i) => (
               <div key={i} className="char">
-                <span className="zi" data-zone={`w${i}`}>
+                <span className="zi" data-zone={`w${i}`} data-glyph>
                   {ch}
                 </span>
               </div>
@@ -363,14 +365,14 @@ export function Face({ layout, unit, tier, revealed, proven }: FaceProps): React
     case 'combo':
       return (
         <div className="face nums combo">
-          <div className="area-label">游戏一 · 对号码</div>
+          <div className="area-label">{t('游戏一 · 对号码')}</div>
           <NumbersBody l={layout.main} unit={unit} cls={cls} symbol="🐉" />
-          <div className="area-label">游戏二 · 奖中奖</div>
+          <div className="area-label">{t('游戏二 · 奖中奖')}</div>
           <Spot className="bonus">
             {layout.bonus.cells.map((c, i) => (
               <div key={i} className={`slot ${cls(i + layout.main.mine.length)}`}>
                 <span className="zi" data-zone={`b${i}`}>
-                  <b>{BONUS_CHARS[c.c]}</b>
+                  <b>{t(BONUS_CHARS[c.c])}</b>
                   <small>{fmt(c.units * unit)}</small>
                 </span>
               </div>
@@ -389,9 +391,9 @@ export function FaceOpen({ layout, revealed, opened, proven }: FaceProps): React
     const marked = bingoMarked(layout.board, seen);
     const win = revealed ? new Set(bingoResult(layout.board, layout.calls).cells) : new Set(proven?.cells ?? []);
     return (
-      <div className="bingo" aria-label="连珠卡">
-        {BINGO_HEAD.map((h) => (
-          <div key={h} className="bh">
+      <div className="bingo" aria-label={t('连珠卡')}>
+        {bingoHead().map((h, i) => (
+          <div key={i} className="bh">
             {h}
           </div>
         ))}
@@ -407,9 +409,9 @@ export function FaceOpen({ layout, revealed, opened, proven }: FaceProps): React
     const found = new Set(revealed ? layout.mine : layout.mine.filter((_, i) => opened?.has(`w${i}`)));
     const done = new Set(revealed ? completedWords(layout.words, layout.mine) : completedWords(layout.words, [...found]));
     return (
-      <div className="wordlist" aria-label="词语">
+      <div className="wordlist" aria-label={t('词语')}>
         {layout.words.map((w, i) => (
-          <span key={w} className={`word ${done.has(i) ? 'done' : ''}`}>
+          <span key={w} className={`word ${done.has(i) ? 'done' : ''}`} data-glyph>
             {[...w].map((ch, j) => (
               <i key={j} className={found.has(ch) ? 'got' : ''}>
                 {ch}
@@ -427,29 +429,29 @@ export function FaceOpen({ layout, revealed, opened, proven }: FaceProps): React
 export function ruleText(layout: Layout): string {
   switch (layout.kind) {
     case 'match3':
-      return '刮出三个一样的图案，得这个图案的奖金。';
+      return t('刮出三个一样的图案，得这个图案的奖金。');
     case 'numbers':
-      return '我的号码对上任一幸运号码，得它下面的奖金。';
+      return t('我的号码对上任一幸运号码，得它下面的奖金。');
     case 'treasure':
-      return '宝箱里刮出的奖金都归你。';
+      return t('宝箱里刮出的奖金都归你。');
     case 'multiplier':
-      return '刮出的奖金加起来，再乘以倍数。';
+      return t('刮出的奖金加起来，再乘以倍数。');
     case 'lines':
-      return '三个爪印连成一线（横、竖、斜），得线端的奖金。';
+      return t('三个爪印连成一线（横、竖、斜），得线端的奖金。');
     case 'beat':
-      return '同一行我的数比对面大，得这一行的奖金；一样大不算。';
+      return t('同一行我的数比对面大，得这一行的奖金；一样大不算。');
     case 'symbol':
-      return `刮出🧧得它下面的奖金，刮出🏮得 ${LANTERN_X} 倍。`;
+      return t('刮出🧧得它下面的奖金，刮出🏮得 {x} 倍。', { x: LANTERN_X });
     case 'slots':
-      return '同一排三个一样，得这一排右边的奖金。';
+      return t('同一排三个一样，得这一排右边的奖金。');
     case 'blackjack':
-      return `一组两颗星加起来比守关喵大，得这一组的奖金；正好凑满 21，奖金 ×${BJ_TRIPLE}（两颗 11 合计算 12）。`;
+      return t('一组两颗星加起来比守关喵大，得这一组的奖金；正好凑满 21，奖金 ×{x}（两颗 11 合计算 12）。', { x: BJ_TRIPLE });
     case 'bingo':
-      return '刮出的幸运号码会在上面的连珠卡上标出（中间格免费）。连成下面的图案之一就中，只算最高的一个。';
+      return t('刮出的幸运号码会在上面的连珠卡上标出（中间格免费）。连成下面的图案之一就中，只算最高的一个。');
     case 'words':
-      return '刮出的字会点亮上面的词，拼成的词越多奖越大。';
+      return t('刮出的字会点亮上面的词，拼成的词越多奖越大。');
     case 'combo':
-      return `游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 ${COMBO_X} 倍。游戏二：刮出「奖」字得它的奖金。两个游戏都算。`;
+      return t('游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 {x} 倍。游戏二：刮出「{w}」字得它的奖金。两个游戏都算。', { x: COMBO_X, w: t(BONUS_CHARS[0]) });
   }
 }
 
@@ -472,19 +474,19 @@ export function Legend({ layout, tier, unit, showRule = false }: { layout: Layou
       .reverse()
       .map((p) => (
         <span key={p.level}>
-          {p.name}={fmt(PRIZE_MULTS[p.level] * unit)}
+          {t(p.name)}={fmt(PRIZE_MULTS[p.level] * unit)}
         </span>
       ));
   } else if (layout.kind === 'words') {
     key = levels.map((l) => (
       <span key={l}>
-        拼成{l}个={fmt(PRIZE_MULTS[l] * unit)}
+        {l === 1 ? t('拼成1个') : t('拼成{n}个', { n: l })}={fmt(PRIZE_MULTS[l] * unit)}
       </span>
     ));
   }
   if (!showRule && !key) return null;
   return (
-    <div className="legend" aria-label="玩法与奖金表">
+    <div className="legend" aria-label={t('玩法与奖金表')}>
       {showRule && <p className="rule">{ruleText(layout)}</p>}
       {key}
     </div>
@@ -518,6 +520,13 @@ export function Barcode({ value }: { value: string }) {
   );
 }
 
+/** A mark too long for one line breaks only at its dots: "Game card ·" / "Not a lottery", never "Not a" / "lottery". */
+const keepWords = (s: string) =>
+  s
+    .split(' · ')
+    .map((part) => part.replace(/ /g, '\u00a0'))
+    .join(' · ');
+
 /** Footer printed along the bottom of every ticket. */
 export function TicketFooter({ tier, uid }: { tier: number; uid: string }) {
   const no = ticketNumber(tier, uid);
@@ -527,11 +536,13 @@ export function TicketFooter({ tier, uid }: { tier: number; uid: string }) {
         <Barcode value={no} />
         {/* on every card: a game card, plainly not a lottery ticket */}
         <span className="mark" data-testid="not-lottery">
-          娱乐卡 · 非彩票
+          {keepWords(t('娱乐卡 · 非彩票'))}
         </span>
       </div>
       <div className="tf-text">
-        <span className="num">卡号 {no}</span>
+        <span className="num">
+          {t('卡号')} {no}
+        </span>
       </div>
     </div>
   );

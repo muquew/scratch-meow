@@ -9,6 +9,7 @@ import { provenWins } from '../../game/layouts';
 import { sfx } from '../../engine/audio';
 import { hapticSuccess } from '../../platform/native';
 import { ScratchCard } from './ScratchCard';
+import { lang, t } from '../../i18n';
 import { CoinIcon } from './Icon';
 import { useFmt, useMult } from './Num';
 import { Face, FaceOpen, Legend, TicketFooter } from './Faces';
@@ -24,6 +25,20 @@ interface Props {
   enter?: boolean;
 }
 
+/*
+ * Two words whose English depends on where they sit, so it can't come from the dictionary by their
+ * Chinese key: the stamp on a winning card (中奖 is also the prize level "Medium"), and the sash
+ * across a special card's corner, which has room for one short word only (a longer one runs over the
+ * card's 「?」; elsewhere 金卡 / 福袋 are "Golden card" / "Lucky bag").
+ */
+const sealText = () => (lang() === 'en' ? 'WIN' : '中奖');
+function sashText(kind: CardInstance['kind']): string | null {
+  const en = lang() === 'en';
+  if (kind === 'golden') return en ? 'Golden' : '金卡';
+  if (kind === 'daily') return en ? 'Daily' : '福袋';
+  return kind === 'free' ? t('免费') : null;
+}
+
 /** Title row shared by a bought card and the card shown before buying. */
 export function CardHead({ tier, price, kindLabel }: { tier: number; price: number; kindLabel?: string | null }) {
   const fmt = useFmt();
@@ -33,16 +48,16 @@ export function CardHead({ tier, price, kindLabel }: { tier: number; price: numb
     <div className="gcard-head">
       <span style={{ fontSize: 30, lineHeight: 1 }}>{def.icon}</span>
       <div>
-        <div className="title">{def.name}</div>
-        <div className="slogan">{def.slogan}</div>
+        <div className="title">{t(def.name)}</div>
+        <div className="slogan">{t(def.slogan)}</div>
       </div>
       {!kindLabel && (
         <div className="price">
-          每张
+          {t('每张')}
           <b className="num">{fmt(price)}</b>
         </div>
       )}
-      <button className="rules-btn" aria-label={`${def.name} 玩法与奖级`} onClick={() => openModal({ kind: 'rules', tier })} data-testid="rules-btn">
+      <button className="rules-btn" aria-label={t('{name} 玩法与奖级', { name: t(def.name) })} onClick={() => openModal({ kind: 'rules', tier })} data-testid="rules-btn">
         ?
       </button>
     </div>
@@ -79,15 +94,15 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
     () =>
       foilPainter({
         kind: card.kind === 'golden' ? 'gold' : card.kind === 'daily' ? 'holo' : 'silver',
-        label: card.kind === 'golden' ? '金卡 · 必中' : card.kind === 'daily' ? '每日福袋' : '刮开有奖',
-        sub: def.name,
+        label: card.kind === 'golden' ? t('金卡 · 必中') : card.kind === 'daily' ? t('每日福袋') : t('刮开有奖'),
+        sub: t(def.name),
         seed: parseInt(card.uid.slice(0, 6), 36) || 7,
       }),
     [card.uid, card.kind, def.name],
   );
   const [paper, accent, onAccent] = def.colors;
   const style = { '--paper-c': paper, '--accent': accent, '--on-accent': onAccent } as CSSProperties;
-  const kindLabel = card.kind === 'golden' ? '金卡' : card.kind === 'daily' ? '福袋' : card.kind === 'free' ? '免费' : null;
+  const kindLabel = sashText(card.kind);
   // the whole card catches strokes: a finger may land on the frame or legend and slide onto the foil
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -98,8 +113,8 @@ export const GameCard = memo(function GameCard({ card, result, brushFraction, th
       <Legend layout={card.layout} tier={card.tier} unit={card.unit} />
       <div className="play">
         {sealed && (
-          <div className="seal" role="status" aria-label="中奖了">
-            中奖
+          <div className="seal" role="status" aria-label={t('中奖了')}>
+            {sealText()}
           </div>
         )}
         <FaceOpen layout={card.layout} unit={card.unit} tier={card.tier} revealed={card.revealed} opened={opened} proven={proven} />
@@ -134,13 +149,13 @@ function PlainResult({ card }: { card: CardInstance }) {
   if (!card.payout || card.level === 0) {
     return (
       <div className="result lose" data-testid="result">
-        <div className="big">这张没中</div>
+        <div className="big">{t('这张没中')}</div>
       </div>
     );
   }
   return (
     <div className="result" data-testid="result">
-      <div className="lvl">{LEVEL_NAMES[card.level]}</div>
+      <div className="lvl">{t(LEVEL_NAMES[card.level])}</div>
       <div className="big">
         <CoinIcon />+{fmt(card.payout)}
       </div>
@@ -155,20 +170,20 @@ function ResultBadge({ r }: { r: RevealSummary }) {
     // a losing card stays a losing card: the cats' cheer income is noted plainly, never as a win
     return (
       <div className="result lose" data-testid="result">
-        <div className="big">这张没中</div>
+        <div className="big">{t('这张没中')}</div>
       </div>
     );
   }
   const parts: string[] = [];
-  parts.push(`票面 ${fmt(r.base)}`);
-  if (r.bonus > 1) parts.push(`加成×${mult(r.bonus)}`);
-  if (r.manual > 1) parts.push(`手刮×${r.manual}`);
-  if (r.kindMult > 1) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}×${r.kindMult}`);
-  if (r.comboMult > 1) parts.push(`连刮×${mult(r.comboMult)}`);
-  if (r.cheer > 0) parts.push(`${r.kind === 'golden' ? '金卡' : '福袋'}红利+${fmt(r.cheer)}`);
+  parts.push(t('票面 {n}', { n: fmt(r.base) }));
+  if (r.bonus > 1) parts.push(t('加成×{x}', { x: mult(r.bonus) }));
+  if (r.manual > 1) parts.push(t('手刮×{x}', { x: r.manual }));
+  if (r.kindMult > 1) parts.push(r.kind === 'golden' ? t('金卡×{x}', { x: r.kindMult }) : t('福袋×{x}', { x: r.kindMult }));
+  if (r.comboMult > 1) parts.push(t('连刮×{x}', { x: mult(r.comboMult) }));
+  if (r.cheer > 0) parts.push(r.kind === 'golden' ? t('金卡红利+{n}', { n: fmt(r.cheer) }) : t('福袋红利+{n}', { n: fmt(r.cheer) }));
   return (
     <div className="result" data-testid="result">
-      <div className="lvl">{LEVEL_NAMES[r.level]}</div>
+      <div className="lvl">{t(LEVEL_NAMES[r.level])}</div>
       <div className="big">
         <CoinIcon />+{fmt(r.payout)}
       </div>

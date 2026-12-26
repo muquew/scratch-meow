@@ -17,6 +17,7 @@ import { copyText, hapticImpact, hapticSuccess, setHapticsEnabled } from '../pla
 import { AnimatedNumber, useFmt, useGameNow, useMult } from './components/Num';
 import { CatFace } from './components/CatFace';
 import { CoinIcon, FuIcon, Icon } from './components/Icon';
+import { t } from '../i18n';
 
 /* ---------------- HUD ---------------- */
 
@@ -41,7 +42,7 @@ export function Hud() {
   // header's height, so the card below never moves under a scratching finger.
   return (
     <header className="hud">
-      <h1 className="sr-only">刮刮喵</h1>
+      <h1 className="sr-only">{t('刮刮喵')}</h1>
       {/* Badges that don't fit a narrow screen drop out whole, least important last in each group
           (wrapped onto a hidden second line): nothing is ever cut in half or pushed off the edge. */}
       <div className="hud-row">
@@ -52,17 +53,17 @@ export function Hud() {
         <div className="hud-side">
           <div className="hud-pills fit">
             {saveFailed && (
-              <button className="pill warn" onClick={() => openModal({ kind: 'export' })} data-testid="save-failed" title="进度没能保存：点这里导出存档码">
-                ⚠️ 未保存
+              <button className="pill warn" onClick={() => openModal({ kind: 'export' })} data-testid="save-failed" title={t('进度没能保存：点这里导出存档码')}>
+                ⚠️ {t('未保存')}
               </button>
             )}
             {updateReady && (
-              <button className="pill gold" onClick={() => location.reload()} data-testid="update-ready" title="有新版本：点一下更新">
-                ↻ 更新
+              <button className="pill gold" onClick={() => location.reload()} data-testid="update-ready" title={t('有新版本：点一下更新')}>
+                ↻ {t('更新')}
               </button>
             )}
             {(fu > 0 || fuTotal > 0) && (
-              <span className="pill" title="福气" aria-label={`福气 ${fmt(fu)}`}>
+              <span className="pill" title={t('福气')} aria-label={`${t('福气')} ${fmt(fu)}`}>
                 <FuIcon /> {fmt(fu)}
               </span>
             )}
@@ -76,24 +77,25 @@ export function Hud() {
           {/* boosted income shows in gold (and ⚡ while the cats work overtime), even when there is no
               room for the boost's own label */}
           <span className={frenzyLeft > 0 || (cheering(game, now) && income > 0) ? 'frenzy' : undefined}>
-            {frenzyLeft > 0 ? '⚡' : ''}+{fmt(income)}/秒
+            {frenzyLeft > 0 ? '⚡' : ''}
+            {t('+{n}/秒', { n: fmt(income) })}
           </span>
           {frenzyLeft > 0 && (
-            <span className="frenzy" title={`猫咪集体加班：刮卡速度 ×${ECON.FRENZY_MULT}`} data-testid="frenzy">
-              加班×{ECON.FRENZY_MULT} {Math.ceil(frenzyLeft / 1000)}s
+            <span className="frenzy" title={t('猫咪集体加班：刮卡速度 ×{x}', { x: ECON.FRENZY_MULT })} data-testid="frenzy">
+              {t('加班×{x} {s}s', { x: ECON.FRENZY_MULT, s: Math.ceil(frenzyLeft / 1000) })}
             </span>
           )}
           {cheering(game, now) && income > 0 && (
-            <span className="frenzy" data-testid="cheering" title="猫咪助威：你在刮卡时猫咪刮得更快">
-              助威+{Math.round(cheerBoost(game) * 100)}%
+            <span className="frenzy" data-testid="cheering" title={t('猫咪助威：你在刮卡时猫咪刮得更快')}>
+              {t('助威+{n}%', { n: Math.round(cheerBoost(game) * 100) })}
             </span>
           )}
         </div>
         <div className="hud-pills fit">
           <Envelope />
           {combo > 1 && comboLeft > 0 && (
-            <span className="pill gold combo-pill" title="连刮：12 秒内接着刮，奖金更高" data-testid="combo">
-              🔥连刮 {combo}
+            <span className="pill gold combo-pill" title={t('连刮：{s} 秒内接着刮，奖金更高', { s: ECON.COMBO_WINDOW_MS / 1000 })} data-testid="combo">
+              🔥{t('连刮')} {combo}
               <i className="bar" style={{ width: `${comboLeft * 100}%` }} />
             </span>
           )}
@@ -123,20 +125,20 @@ export function TabBar() {
     scratch: g.pending.length > 0 || dailyAvailable(g, now),
     // dots only point at things the player can actually do (a challenge's rule may forbid some)
     cats:
-      (g.challenge !== 'nocats' && g.tiers.some((t, i) => t.unlocked && g.coins >= catCost(i + 1, t.cats, 1))) ||
+      (g.challenge !== 'nocats' && g.tiers.some((tr, i) => tr.unlocked && g.coins >= catCost(i + 1, tr.cats, 1))) ||
       g.tiers.some((_, i) => L.canUnlockTier(g, i + 1)),
     upgrades:
       UPGRADES.some((u) => L.canBuyUpgrade(g, u.id)) ||
       prestigeGain(g) >= Math.max(5, g.fuTotal) ||
-      TALENTS.some((t) => canBuyTalent(g, t.id)),
+      TALENTS.some((tal) => canBuyTalent(g, tal.id)),
     me: Object.keys(g.achievements).length > seen,
   };
   return (
-    <nav className="tabbar" aria-label="主菜单">
+    <nav className="tabbar" aria-label={t('主菜单')}>
       <div
         className="tablist"
         role="tablist"
-        aria-label="主菜单"
+        aria-label={t('主菜单')}
         // the arrow keys move between tabs (as a tab list does); Tab goes on to the page
         onKeyDown={(e) => {
           const i = TABS.findIndex(([id]) => id === tab);
@@ -163,8 +165,8 @@ export function TabBar() {
           data-testid={`tab-${id}`}
         >
           <Icon name={icon} />
-          {label}
-          {dots[id] && tab !== id && <span className="dot" aria-label="有新内容" />}
+          {t(label)}
+          {dots[id] && tab !== id && <span className="dot" aria-label={t('有新内容')} />}
         </button>
       ))}
       </div>
@@ -173,7 +175,7 @@ export function TabBar() {
 }
 
 /** The one line that says what the coins are (and aren't): in the tutorial, the rules and 关于. */
-const NO_CASH = '喵币只在游戏里用：不能购买，不能提现，没有现金价值。';
+const noCash = () => t('喵币只在游戏里用：不能购买，不能提现，没有现金价值。');
 
 /* ---------------- toasts ---------------- */
 
@@ -225,12 +227,12 @@ export function Toasts() {
     // seen here; heard through NewsAnnouncer (this header is out of reach while a dialog is up)
     <div className="toasts" aria-hidden ref={ref}>
       {/* one at a time, beside the coin count: the rest wait their turn (see the store) */}
-      {toasts.slice(-1).map((t) => (
-        <div key={t.id} className={`toast ${t.tone}`}>
-          <span className="ic">{t.icon}</span>
+      {toasts.slice(-1).map((n) => (
+        <div key={n.id} className={`toast ${n.tone}`}>
+          <span className="ic">{n.icon}</span>
           <div>
-            <b>{t.title}</b>
-            {t.body && <small>{t.body}</small>}
+            <b>{n.title}</b>
+            {n.body && <small>{n.body}</small>}
           </div>
         </div>
       ))}
@@ -241,10 +243,10 @@ export function Toasts() {
 /** The news, for screen readers: outside the part of the page a dialog makes inert, so news raised
  *  while a dialog is up (e.g. "存档码已复制") is still announced. */
 export function NewsAnnouncer() {
-  const t = useStore((s) => s.ui.toasts[s.ui.toasts.length - 1]);
+  const n = useStore((s) => s.ui.toasts[s.ui.toasts.length - 1]);
   return (
     <div className="sr-only" role="status" aria-live="polite" data-testid="news-announcer">
-      {t ? `${t.title}${t.body ? `，${t.body}` : ''}` : ''}
+      {n ? (n.body ? t('{title}，{body}', { title: n.title, body: n.body }) : n.title) : ''}
     </div>
   );
 }
@@ -268,7 +270,8 @@ export function Envelope() {
         fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, 18, '#FFD54A');
         catchEvent();
       }}
-      aria-label="抢红包"
+      // its full name for screen readers (抢红包 in Chinese); on the pill a short word beside the envelope
+      aria-label={t('抢{envelope}', { envelope: t('红包') })}
       data-testid="envelope"
     >
       <svg viewBox="0 0 66 84" width="18" height="23" aria-hidden>
@@ -276,7 +279,7 @@ export function Envelope() {
         <path d="M3 26c10 12 50 12 60 0" fill="#C92019" stroke="#2b1a14" strokeWidth="5" />
         <circle cx="33" cy="34" r="12" fill="#FFC83D" stroke="#2b1a14" strokeWidth="5" />
       </svg>
-      {first ? '抢红包!' : '抢红包'}
+      {first ? t('抢红包!') : t('抢红包')}
       <EnvelopeTimer until={ev.until} />
     </button>
   );
@@ -297,10 +300,14 @@ function EnvelopeTimer({ until }: { until: number }) {
 
 /** A prize level as the card itself names it: 宾果 by its pattern, 集字 by how many words it takes. */
 function prizeLabel(mechanic: string, level: number): string {
-  if (mechanic === 'bingo') return `${BINGO_PATTERNS.find((p) => p.level === level)?.name ?? LEVEL_NAMES[level]}（${LEVEL_NAMES[level]}）`;
-  if (mechanic === 'words') return `拼成 ${level} 个词（${LEVEL_NAMES[level]}）`;
-  return LEVEL_NAMES[level];
+  const name = t(LEVEL_NAMES[level]);
+  if (mechanic === 'bingo') return t('{pattern}（{level}）', { pattern: t(BINGO_PATTERNS.find((p) => p.level === level)?.name ?? LEVEL_NAMES[level]), level: name });
+  if (mechanic === 'words') return level === 1 ? t('拼成 1 个词（{level}）', { level: name }) : t('拼成 {n} 个词（{level}）', { n: level, level: name });
+  return name;
 }
+
+/** A bingo pattern's name, as the board's legend shows it. */
+const patternName = (level: number) => t(BINGO_PATTERNS.find((p) => p.level === level)?.name ?? '');
 
 /** The code is taken once when the dialog opens, so it can be selected and copied by hand. */
 function ExportBox() {
@@ -309,21 +316,21 @@ function ExportBox() {
   const [code] = useState(() => exportCode(useStore.getState().snapshot()));
   return (
     <>
-      <h2>导出存档码</h2>
-      <p className="muted">复制下面整段文字，在新设备的「我的 › 设置 › 导入存档码」里粘贴。</p>
+      <h2>{t('导出存档码')}</h2>
+      <p className="muted">{t('复制下面整段文字，在新设备的「我的 › 设置 › 导入存档码」里粘贴。')}</p>
       <textarea className="input" readOnly value={code} onFocus={(e) => e.currentTarget.select()} style={{ fontSize: 12, minHeight: 120 }} data-testid="export-code" />
       <div className="actions">
         <button
           className="btn primary big"
           onClick={async () => {
             const ok = await copyText(code);
-            toast(ok ? { icon: '📋', title: '存档码已复制', tone: 'good' } : { icon: '⚠️', title: '复制失败，请长按手动复制', tone: 'info' });
+            toast(ok ? { icon: '📋', title: t('存档码已复制'), tone: 'good' } : { icon: '⚠️', title: t('复制失败，请长按手动复制'), tone: 'info' });
           }}
         >
-          <Icon name="copy" /> 复制
+          <Icon name="copy" /> {t('复制')}
         </button>
         <button className="btn" onClick={close}>
-          关闭
+          {t('关闭')}
         </button>
       </div>
     </>
@@ -338,8 +345,8 @@ function ImportBox() {
   const [err, setErr] = useState('');
   return (
     <>
-      <h2>导入存档码</h2>
-      <p className="muted">粘贴从其他设备导出的存档码。当前进度会被覆盖。</p>
+      <h2>{t('导入存档码')}</h2>
+      <p className="muted">{t('粘贴从其他设备导出的存档码。当前进度会被覆盖。')}</p>
       <textarea className="input" id="import-code" value={text} onChange={(e) => setText(e.target.value)} placeholder="GGM1:..." />
       {err && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>{err}</p>}
       <div className="actions">
@@ -349,17 +356,17 @@ function ImportBox() {
           onClick={() => {
             const save = importCode(text, Date.now());
             if (!save) {
-              setErr('存档码无效，请确认复制完整（以 GGM1: 开头）');
+              setErr(t('存档码无效，请确认复制完整（以 GGM1: 开头）'));
               return;
             }
             replaceAll(save);
-            toast({ icon: '📦', title: '存档已导入', tone: 'good' });
+            toast({ icon: '📦', title: t('存档已导入'), tone: 'good' });
           }}
         >
-          导入
+          {t('导入')}
         </button>
         <button className="btn" onClick={close}>
-          取消
+          {t('取消')}
         </button>
       </div>
     </>
@@ -389,18 +396,18 @@ export function Modals() {
           <div className="hero">
             <CatFace look={tierDef(1).cat} size={96} sleeping />
           </div>
-          <h2>欢迎回来！</h2>
+          <h2>{t('欢迎回来！')}</h2>
           <p style={{ textAlign: 'center' }}>
-            离开了 {formatDuration(r.elapsed)}
-            {r.elapsed > r.seconds + 1 && <> · 最多算 {formatDuration(r.seconds)}</>}
+            {t('离开了 {d}', { d: formatDuration(r.elapsed) })}
+            {r.elapsed > r.seconds + 1 && <> · {t('最多算 {d}', { d: formatDuration(r.seconds) })}</>}
           </p>
           <div className="amount">
             <CoinIcon /> +{fmt(r.earned)}
           </div>
-          <p className="muted" style={{ textAlign: 'center' }}>效率 {Math.round(offlineEfficiency(game) * 100)}%</p>
+          <p className="muted" style={{ textAlign: 'center' }}>{t('效率 {n}%', { n: Math.round(offlineEfficiency(game) * 100) })}</p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="offline-ok">
-              收下
+              {t('收下')}
             </button>
           </div>
         </>
@@ -413,25 +420,28 @@ export function Modals() {
       body = (
         <>
           <div className="hero">🔄</div>
-          <h2>确定转运吗？</h2>
+          <h2>{t('确定转运吗？')}</h2>
           <div className="amount">
             <FuIcon /> +{fmt(gain)}
           </div>
           <p>
-            <b>会清零：</b>
+            <b>{t('会清零：')}</b>
             {resetCleared(game)}
           </p>
           <p>
-            <b>会保留：</b>福气、天赋、成就、图鉴、统计、送出的卡
+            <b>{t('会保留：')}</b>
+            {t('福气、天赋、成就、图鉴、统计、送出的卡')}
           </p>
           <p>
-            转运后所有奖金 ×{mult(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain))}
-            （现在 ×{mult(1 + fuBonusPer(game) * game.fuTotal)}）
+            {t('转运后所有奖金 ×{after}（现在 ×{now}）', {
+              after: mult(1 + (game.talents.fortune ? 0.1 : ECON.FU_BONUS) * (game.fuTotal + gain)),
+              now: mult(1 + fuBonusPer(game) * game.fuTotal),
+            })}
           </p>
           {game.challenge && (
-            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>转运会结束正在进行的挑战「{L.challengeDef(game.challenge).name}」，之后随时可以再开。</p>
+            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>{t('转运会结束正在进行的挑战「{name}」，之后随时可以再开。', { name: t(L.challengeDef(game.challenge).name) })}</p>
           )}
-          {pendingCount > 0 && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>注意：还有 {pendingCount} 张没刮的卡，转运后会作废。</p>}
+          {pendingCount > 0 && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>{t('注意：还有 {n} 张没刮的卡，转运后会作废。', { n: pendingCount })}</p>}
           <div className="actions">
             <button
               className="btn red big"
@@ -441,14 +451,14 @@ export function Modals() {
                 const g = prestige();
                 if (g > 0) {
                   const here = useStore.getState().ui.tab === 'upgrades';
-                  toast({ icon: '🔄', title: `转运成功，获得 ${fmt(g)} 点福气`, body: here ? '下面就能点亮天赋' : '新的一轮开始了', tone: 'gold' });
+                  toast({ icon: '🔄', title: t('转运成功，获得 {n} 点福气', { n: fmt(g) }), body: here ? t('下面就能点亮天赋') : t('新的一轮开始了'), tone: 'gold' });
                 }
               }}
             >
-              转运
+              {t('转运')}
             </button>
             <button className="btn" onClick={close}>
-              再想想
+              {t('再想想')}
             </button>
           </div>
         </>
@@ -461,9 +471,9 @@ export function Modals() {
         r.kind === 'golden' ? (
           <>
             <div className="hero">🌟</div>
-            <h2>抢到一张金卡！</h2>
+            <h2>{t('抢到一张金卡！')}</h2>
             <p style={{ textAlign: 'center' }}>
-              「{tierDef(r.card.tier).name}」金卡必中，奖金 ×{goldenMult(game)}，还要亲手刮才算数。
+              {t('「{name}」金卡必中，奖金 ×{x}，还要亲手刮才算数。', { name: t(tierDef(r.card.tier).name), x: goldenMult(game) })}
             </p>
             <div className="actions">
               <button
@@ -474,36 +484,34 @@ export function Modals() {
                   if (game.pending.some((c) => c.uid === r.card.uid)) selectPending(r.card.uid);
                 }}
               >
-                马上刮
+                {t('马上刮')}
               </button>
               <button className="btn" onClick={close}>
-                放进待刮区
+                {t('放进待刮区')}
               </button>
             </div>
           </>
         ) : r.kind === 'frenzy' ? (
           <>
             <div className="hero">⚡</div>
-            <h2>猫咪集体加班！</h2>
-            <p style={{ textAlign: 'center' }}>
-              接下来 {r.seconds} 秒，所有猫咪刮卡速度 ×{ECON.FRENZY_MULT}
-            </p>
+            <h2>{t('猫咪集体加班！')}</h2>
+            <p style={{ textAlign: 'center' }}>{t('接下来 {s} 秒，所有猫咪刮卡速度 ×{x}', { s: r.seconds, x: ECON.FRENZY_MULT })}</p>
             <div className="actions">
               <button className="btn primary big" onClick={close}>
-                冲！
+                {t('冲！')}
               </button>
             </div>
           </>
         ) : (
           <>
             <div className="hero">🧧</div>
-            <h2>红包到账</h2>
+            <h2>{t('红包到账')}</h2>
             <div className="amount">
               <CoinIcon /> +{fmt(r.amount)}
             </div>
             <div className="actions">
               <button className="btn primary big" onClick={close}>
-                收下
+                {t('收下')}
               </button>
             </div>
           </>
@@ -512,7 +520,7 @@ export function Modals() {
     }
     case 'bigwin': {
       const s = modal.summary;
-      const title = s.prize > 0 ? (s.level >= 7 ? '头奖！！！' : s.level >= 6 ? '巨奖！' : s.level >= 5 ? '大奖！' : LEVEL_NAMES[s.level]) : '红利到手';
+      const title = s.prize > 0 ? (s.level >= 7 ? t('头奖！！！') : s.level >= 6 ? t('巨奖！') : s.level >= 5 ? t('大奖！') : t(LEVEL_NAMES[s.level])) : t('红利到手');
       body = (
         <>
           <div className="hero">{s.level >= 7 ? '👑' : s.level >= 5 ? '🎉' : s.kind === 'golden' ? '🌟' : '🎁'}</div>
@@ -521,16 +529,40 @@ export function Modals() {
             <CoinIcon /> +{fmt(s.payout)}
           </div>
           <div className="breakdown">
-            {s.prize > 0 && <span>票面 {fmt(s.base)}</span>}
-            {s.prize > 0 && s.bonus > 1 && <span>加成 ×{mult(s.bonus)}</span>}
-            {s.prize > 0 && s.manual > 1 && <span>手刮 ×{s.manual}</span>}
-            {s.kindMult > 1 && <span>{s.kind === 'golden' ? '金卡' : '福袋'} ×{s.kindMult}</span>}
-            {s.comboMult > 1 && <span>连刮 ×{mult(s.comboMult)}</span>}
-            {s.cheer > 0 && <span>{s.kind === 'golden' ? '金卡' : '福袋'}红利 +{fmt(s.cheer)}</span>}
+            {s.prize > 0 && (
+              <span>
+                {t('票面')} {fmt(s.base)}
+              </span>
+            )}
+            {s.prize > 0 && s.bonus > 1 && (
+              <span>
+                {t('加成')} ×{mult(s.bonus)}
+              </span>
+            )}
+            {s.prize > 0 && s.manual > 1 && (
+              <span>
+                {t('手刮')} ×{s.manual}
+              </span>
+            )}
+            {s.kindMult > 1 && (
+              <span>
+                {s.kind === 'golden' ? t('金卡') : t('福袋')} ×{s.kindMult}
+              </span>
+            )}
+            {s.comboMult > 1 && (
+              <span>
+                {t('连刮')} ×{mult(s.comboMult)}
+              </span>
+            )}
+            {s.cheer > 0 && (
+              <span>
+                {s.kind === 'golden' ? t('金卡红利') : t('福袋红利')} +{fmt(s.cheer)}
+              </span>
+            )}
           </div>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="bigwin-ok">
-              太棒了
+              {t('太棒了')}
             </button>
           </div>
         </>
@@ -547,20 +579,20 @@ export function Modals() {
       body = (
         <>
           <div className="hero">⚠️</div>
-          <h2>清空全部进度？</h2>
-          <p>金币、猫咪、福气、天赋、成就、图鉴和做过的卡都会删除，无法恢复。建议先导出存档码。</p>
+          <h2>{t('清空全部进度？')}</h2>
+          <p>{t('金币、猫咪、福气、天赋、成就、图鉴和做过的卡都会删除，无法恢复。建议先导出存档码。')}</p>
           <div className="actions">
             <button
               className="btn red big"
               onClick={() => {
                 resetAll();
-                toast({ icon: '🧹', title: '已重新开始', tone: 'info' });
+                toast({ icon: '🧹', title: t('已重新开始'), tone: 'info' });
               }}
             >
-              确认清空
+              {t('确认清空')}
             </button>
             <button className="btn" onClick={close}>
-              取消
+              {t('取消')}
             </button>
           </div>
         </>
@@ -572,13 +604,13 @@ export function Modals() {
           <div className="hero">
             <CatFace look={tierDef(12).cat} size={96} />
           </div>
-          <h2>刮刮喵</h2>
-          <p>猫咪开的刮卡小铺：亲手刮、雇猫刮，再把惊喜卡送给朋友。娱乐卡，非彩票。</p>
-          <p className="muted">{NO_CASH}概率在「我的 › 图鉴」公示。</p>
-          <p className="muted">进度只存在你的设备上。版本 {__APP_VERSION__}</p>
+          <h2>{t('刮刮喵')}</h2>
+          <p>{t('猫咪开的刮卡小铺：亲手刮、雇猫刮，再把惊喜卡送给朋友。娱乐卡，非彩票。')}</p>
+          <p className="muted">{t('{nocash}概率在「我的 › 图鉴」公示。', { nocash: noCash() })}</p>
+          <p className="muted">{t('进度只存在你的设备上。版本 {v}', { v: __APP_VERSION__ })}</p>
           <div className="actions">
             <button className="btn primary" onClick={close}>
-              好的
+              {t('好的')}
             </button>
           </div>
         </>
@@ -589,14 +621,14 @@ export function Modals() {
       body = (
         <>
           <div className="hero">🍵</div>
-          <h2>歇一会儿吧</h2>
-          <p>连续玩了 {modal.minutes} 分钟，起来走走吧。</p>
+          <h2>{t('歇一会儿吧')}</h2>
+          <p>{t('连续玩了 {n} 分钟，起来走走吧。', { n: modal.minutes })}</p>
           <p className="muted">
-            这次亲手刮了 {fmt(game.stats.handCards - session.handCards)} 张 · 赚了 {fmt(game.stats.lifetimeEarned - session.earned)}
+            {t('这次亲手刮了 {cards} 张 · 赚了 {coins}', { cards: fmt(game.stats.handCards - session.handCards), coins: fmt(game.stats.lifetimeEarned - session.earned) })}
           </p>
           <div className="actions">
             <button className="btn primary" onClick={close} data-testid="break-ok">
-              好的
+              {t('好的')}
             </button>
           </div>
         </>
@@ -607,23 +639,23 @@ export function Modals() {
       body = (
         <>
           <div className="hero">🏆</div>
-          <h2>大结局：十二金卡老店</h2>
-          <p>十二种卡的每个奖级都刮出来了！</p>
+          <h2>{t('大结局：十二金卡老店')}</h2>
+          <p>{t('十二种卡的每个奖级都刮出来了！')}</p>
           <dl className="stats-list">
-            <dt>游戏时长</dt>
+            <dt>{t('游戏时长')}</dt>
             <dd>{formatDuration(game.stats.timePlayedMs / 1000)}</dd>
-            <dt>亲手刮开</dt>
-            <dd>{fmt(game.stats.handCards)} 张</dd>
-            <dt>猫咪刮开</dt>
-            <dd>{fmt(game.stats.catCards)} 张</dd>
-            <dt>转运</dt>
-            <dd>{game.prestiges} 次</dd>
-            <dt>完成挑战</dt>
-            <dd>{Object.keys(game.challengesDone).length} 个</dd>
+            <dt>{t('亲手刮开')}</dt>
+            <dd>{t('{n} 张', { n: fmt(game.stats.handCards) })}</dd>
+            <dt>{t('猫咪刮开')}</dt>
+            <dd>{t('{n} 张', { n: fmt(game.stats.catCards) })}</dd>
+            <dt>{t('转运')}</dt>
+            <dd>{t('{n} 次', { n: game.prestiges })}</dd>
+            <dt>{t('完成挑战')}</dt>
+            <dd>{t('{n} 个', { n: Object.keys(game.challengesDone).length })}</dd>
           </dl>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="ending-ok">
-              继续经营
+              {t('继续经营')}
             </button>
           </div>
         </>
@@ -634,8 +666,8 @@ export function Modals() {
       body = c ? (
         <>
           <div className="hero">🏳️</div>
-          <h2>放弃挑战「{c.name}」？</h2>
-          <p>限制会立刻解除，这一轮照常继续：金币、猫咪、升级都不受影响。这个挑战以后随时可以再开。</p>
+          <h2>{t('放弃挑战「{name}」？', { name: t(c.name) })}</h2>
+          <p>{t('限制会立刻解除，这一轮照常继续：金币、猫咪、升级都不受影响。这个挑战以后随时可以再开。')}</p>
           <div className="actions">
             <button
               className="btn red big"
@@ -645,20 +677,20 @@ export function Modals() {
               }}
               data-testid="confirm-abandon"
             >
-              放弃挑战
+              {t('放弃挑战')}
             </button>
             <button className="btn" onClick={close}>
-              继续挑战
+              {t('继续挑战')}
             </button>
           </div>
         </>
       ) : (
         <>
-          <h2>这个挑战已经结束了</h2>
-          <p className="muted">不用再放弃了，这一轮照常继续。</p>
+          <h2>{t('这个挑战已经结束了')}</h2>
+          <p className="muted">{t('不用再放弃了，这一轮照常继续。')}</p>
           <div className="actions">
             <button className="btn primary" onClick={close}>
-              好的
+              {t('好的')}
             </button>
           </div>
         </>
@@ -672,26 +704,30 @@ export function Modals() {
       body = (
         <>
           <div className="hero">{c.icon}</div>
-          <h2>挑战「{c.name}」</h2>
+          <h2>{t('挑战「{name}」', { name: t(c.name) })}</h2>
           <p>
-            <b>规则：</b>
-            {c.rule}
+            <b>{t('规则：')}</b>
+            {t(c.rule)}
           </p>
           <p>
-            <b>目标：</b>
+            <b>{t('目标：')}</b>
             {challengeGoalText(c, game, fmt)}
           </p>
           <p>
-            <b>奖励：</b>
-            {c.reward}
+            <b>{t('奖励：')}</b>
+            {t(c.reward)}
           </p>
           <p className="muted">
-            开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零{gain >= 1 ? `，本轮可得的 ${fmt(gain)} 点福气照常领取` : ''}。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。
+            {gain >= 1
+              ? t('开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零，本轮可得的 {n} 点福气照常领取。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。', { n: fmt(gain) })
+              : t('开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。')}
           </p>
           {game.challenge && game.challenge !== c.id && (
-            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>正在进行的挑战「{L.challengeDef(game.challenge).name}」会结束。</p>
+            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>{t('正在进行的挑战「{name}」会结束。', { name: t(L.challengeDef(game.challenge).name) })}</p>
           )}
-          {unscratched > 0 && <p style={{ color: 'var(--bad)', fontWeight: 800 }}>注意：还有 {unscratched} 张没刮的卡，开始挑战后会作废。先刮完再开始也可以。</p>}
+          {unscratched > 0 && (
+            <p style={{ color: 'var(--bad)', fontWeight: 800 }}>{t('注意：还有 {n} 张没刮的卡，开始挑战后会作废。先刮完再开始也可以。', { n: unscratched })}</p>
+          )}
           <div className="actions">
             <button
               className="btn primary big"
@@ -699,14 +735,14 @@ export function Modals() {
                 close();
                 const got = startChallenge(c.id);
                 // it starts like a 转运: the 福 it credits is news too
-                if (got > 0) toast({ icon: '🔄', title: `转运获得 ${fmt(got)} 点福气`, body: `挑战「${c.name}」开始`, tone: 'gold' });
+                if (got > 0) toast({ icon: '🔄', title: t('转运获得 {n} 点福气', { n: fmt(got) }), body: t('挑战「{name}」开始', { name: t(c.name) }), tone: 'gold' });
               }}
               data-testid="confirm-challenge"
             >
-              开始挑战
+              {t('开始挑战')}
             </button>
             <button className="btn" onClick={close}>
-              再想想
+              {t('再想想')}
             </button>
           </div>
         </>
@@ -720,22 +756,30 @@ export function Modals() {
       const winRate = 1 - p[0];
       body = (
         <>
-          <h2>{def.name} · 玩法与奖级</h2>
+          <h2>{t('{name} · 玩法与奖级', { name: t(def.name) })}</h2>
           <p>{ruleText(generateLayout(def.mechanic, 0, seeded(modal.tier)))}</p>
           {def.mechanic === 'bingo' && (
             <p className="muted" data-testid="bingo-patterns">
-              图案：横线、竖线、斜线是任意一整排、一整列、一条对角线（各五格）；四角是四个角；十字是正中的横排加竖列；X 形是两条对角线；外框是最外一圈十六格。免费格算已标记。
+              {t(
+                '图案：{row}、{col}、{diag}是任意一整排、一整列、一条对角线（各五格）；{corners}是四个角；{cross}是正中的横排加竖列；{x}是两条对角线；{frame}是最外一圈十六格。免费格算已标记。',
+                { row: patternName(1), col: patternName(2), diag: patternName(3), corners: patternName(4), cross: patternName(5), x: patternName(6), frame: patternName(7) },
+              )}
             </p>
           )}
           <p className="muted">
-            每张 {fmt(price(modal.tier))} · {RISK_NAMES[def.risk]} · {chancesToWin(def.mechanic)} 次中奖机会 · 中奖率约 1:{(1 / winRate).toFixed(2)}
+            {t('每张 {price} · {risk} · {n} 次中奖机会 · 中奖率约 1:{odds}', {
+              price: fmt(price(modal.tier)),
+              risk: t(RISK_NAMES[def.risk]),
+              n: chancesToWin(def.mechanic),
+              odds: (1 / winRate).toFixed(2),
+            })}
           </p>
           <p className="muted">
-            表里是卡面奖金，你的加成另算：奖金 ×{mult(prizeMult(game, modal.tier))}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{manualMult(game)}。
+            {t('表里是卡面奖金，你的加成另算：奖金 ×{bonus}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{hand}。', { bonus: mult(prizeMult(game, modal.tier)), hand: manualMult(game) })}
           </p>
           <dl className="stats-list" data-testid="rules-table">
             <div style={{ display: 'contents' }}>
-              <dt>未中奖</dt>
+              <dt>{t('未中奖')}</dt>
               <dd>{formatChance(p[0])}</dd>
             </div>
             {PRIZE_MULTS.map((m, i) =>
@@ -749,14 +793,14 @@ export function Modals() {
               ),
             )}
             <div style={{ display: 'contents' }}>
-              <dt>平均每张返还（按票价）</dt>
+              <dt>{t('平均每张返还（按票价）')}</dt>
               <dd>{Math.round(evFor(game, modal.tier) * 100)}%</dd>
             </div>
           </dl>
-          <p className="muted" style={{ fontSize: 13 }}>{NO_CASH}</p>
+          <p className="muted" style={{ fontSize: 13 }}>{noCash()}</p>
           <div className="actions">
             <button className="btn primary" onClick={close}>
-              知道了
+              {t('知道了')}
             </button>
           </div>
         </>
@@ -766,19 +810,19 @@ export function Modals() {
     case 'tutorial':
       body = (
         <>
-          <h2>怎么玩</h2>
+          <h2>{t('怎么玩')}</h2>
           <ol style={{ paddingLeft: 20, margin: '6px 0', display: 'grid', gap: 6 }}>
-            <li>用手指来回抹，刮开涂层</li>
-            <li>亲手刮，奖金翻倍</li>
-            <li>{ECON.COMBO_WINDOW_MS / 1000} 秒内接着刮，奖金越叠越高</li>
-            <li>雇猫咪自动刮，红包点一下就拿</li>
+            <li>{t('用手指来回抹，刮开涂层')}</li>
+            <li>{t('亲手刮，奖金翻倍')}</li>
+            <li>{t('{s} 秒内接着刮，奖金越叠越高', { s: ECON.COMBO_WINDOW_MS / 1000 })}</li>
+            <li>{t('雇猫咪自动刮，红包点一下就拿')}</li>
           </ol>
           <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }} data-testid="no-cash">
-            {NO_CASH}
+            {noCash()}
           </p>
           <div className="actions">
             <button className="btn primary big" onClick={close} data-testid="tutorial-ok">
-              开刮！
+              {t('开刮！')}
             </button>
           </div>
         </>
