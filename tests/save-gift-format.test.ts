@@ -70,9 +70,12 @@ describe('gift links', () => {
     expect(sanitizePayload({ v: 1, t: 'nope', h: 'x' })).toBeNull();
     expect(sanitizePayload({ v: 1, t: 'birthday', h: '' })).toBeNull();
     expect(sanitizePayload({ v: 1, t: 'food', o: ['only one'] })).toBeNull();
-    const long = sanitizePayload({ ...sample, m: 'x'.repeat(5000), h: '<img src=x onerror=alert(1)>' })!;
-    expect(long.m!.length).toBe(120);
-    expect(long.h!.length).toBeLessThanOrEqual(24); // React renders text, never HTML; length is bounded too
+    // limits count Chinese characters; a Latin letter takes half the room, so English gets twice as many
+    const long = sanitizePayload({ ...sample, m: 'x'.repeat(5000), h: '<img src=x onerror=alert(1)>' + 'y'.repeat(100) })!;
+    expect(long.m!.length).toBe(240);
+    expect(long.h!.length).toBeLessThanOrEqual(48); // React renders text, never HTML; length is bounded too
+    expect(sanitizePayload({ ...sample, m: '字'.repeat(500) })!.m!.length).toBe(120);
+    expect(sanitizePayload({ ...sample, m: '😀'.repeat(500) })!.m!.length).toBe(240); // 120 emoji (2 code units each)
     const weird = sanitizePayload({ ...sample, th: 'neon' })!;
     expect(weird.th).toBe('sunset');
   });

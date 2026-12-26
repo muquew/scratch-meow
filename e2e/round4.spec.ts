@@ -70,20 +70,25 @@ test.describe('editor', () => {
     await page.getByTestId('tab-gift').click();
     await page.getByTestId('tpl-birthday').click();
     const to = page.locator('#g-to');
-    await to.fill('abcdefgh');
+    await to.fill('一二三四五六七八');
     await to.evaluate((el: HTMLInputElement) => {
       el.focus();
       el.setSelectionRange(3, 3);
     });
-    await page.keyboard.insertText('XYZWVU');
+    await page.keyboard.insertText('甲乙丙丁戊己');
     await page.waitForTimeout(100);
-    expect(await to.inputValue()).toBe('abcXYZWdefgh');
+    expect(await to.inputValue()).toBe('一二三甲乙丙丁四五六七八');
     expect(await to.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(7);
     // a full field with two characters selected: what fits of the replacement goes in
     await to.evaluate((el: HTMLInputElement) => el.setSelectionRange(0, 2));
-    await page.keyboard.insertText('123');
+    await page.keyboard.insertText('天地人');
     await page.waitForTimeout(100);
-    expect(await to.inputValue()).toBe('12cXYZWdefgh');
+    expect(await to.inputValue()).toBe('天地三甲乙丙丁四五六七八');
+    // Latin letters take half the room: a 12-character field holds 24 of them
+    await to.fill('');
+    await page.keyboard.insertText('Alexandra Montgomery-Smith');
+    await page.waitForTimeout(100);
+    expect(await to.inputValue()).toBe('Alexandra Montgomery-Smi');
   });
 });
 

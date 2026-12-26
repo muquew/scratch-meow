@@ -42,8 +42,8 @@ export const common: Record<string, string> = {
   '刮刮喵 · 娱乐卡 · 非彩票': 'Scratch Meow · Game card · Not a lottery',
   '喵币只在游戏里用：不能购买，不能提现，没有现金价值。': "Meow coins are for play only: they can't be bought, cashed out or exchanged for money.",
   // card areas
-  幸运号码: 'Lucky numbers',
-  我的号码: 'My numbers',
+  幸运号码: 'Lucky Numbers',
+  我的号码: 'My Numbers',
   游戏区: 'Play area',
   奖金区: 'Prizes',
   倍数: 'Multiplier',

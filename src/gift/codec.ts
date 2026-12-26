@@ -54,10 +54,29 @@ export function graphemes(s: string): string[] {
   return all.map((g) => (g.length > MAX_CLUSTER ? String.fromCodePoint(g.codePointAt(0)!) : g));
 }
 
-/** The first `n` characters of a text (as a person counts them). */
+/**
+ * The limits are counted in Chinese characters. A narrow character (a Latin letter, digit, space or
+ * ASCII punctuation) takes about half the room on the card, so it counts ½: an English card gets
+ * about twice as many letters, and a Chinese one exactly what it always had.
+ */
+function isNarrow(g: string): boolean {
+  return [...g].every((c) => c.codePointAt(0)! < 0x2e80) && !/\p{Extended_Pictographic}/u.test(g);
+}
+
+/** How much of a limit a text takes (see isNarrow). */
+export function textUnits(s: string): number {
+  return graphemes(s).reduce((n, g) => n + (isNarrow(g) ? 0.5 : 1), 0);
+}
+
+/** The start of a text that fits in `n` (counted as textUnits counts; characters are never split). */
 export function clipText(s: string, n: number): string {
-  const g = graphemes(s);
-  const t = g.slice(0, n).join('');
+  let used = 0;
+  let t = '';
+  for (const g of graphemes(s)) {
+    used += isNarrow(g) ? 0.5 : 1;
+    if (used > n) break;
+    t += g;
+  }
   return t.length === s.length ? s : t;
 }
 

@@ -3,7 +3,7 @@ import { useStore } from '../game/store';
 import { Icon } from '../ui/components/Icon';
 import { copyText, isNative, readClipboard, shareImage, shareText, APP_SCHEME } from '../platform/native';
 import { GiftCard } from './GiftCard';
-import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, giftLinkProblem, graphemes, isFramed, LIMITS, refusedOnCard, sanitizePayload, shareBase, tidyLines, type GiftPayload, type GiftRecord } from './codec';
+import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, giftLinkProblem, isFramed, LIMITS, refusedOnCard, sanitizePayload, shareBase, textUnits, tidyLines, type GiftPayload, type GiftRecord } from './codec';
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, offeredTemplates, PICK_BOXES, templateById, templateTexts, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
 import { setInnerBack } from '../ui/nav';
@@ -103,6 +103,8 @@ function genderPick(p: GiftPayload, which: 'boy' | 'girl'): Partial<GiftPayload>
 /** What the editor's preview shows while the card isn't complete yet. */
 function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPayload {
   if (mode === 'pick') return { ...p, o: Array.from({ length: PICK_BOXES }, (_, i) => p.o?.[i]?.trim() || t('格子 {n}', { n: i + 1 })) };
+  // placeholder options only for a random draw (a fixed card, e.g. 性别揭晓 before 男孩/女孩 is picked, has none)
+  if (mode === 'fixed') return { ...p, h: p.h || t('（写点什么）') };
   return { ...p, h: p.h || t('（写点什么）'), o: p.o && p.o.length >= 2 ? p.o : [t('选项一'), t('选项二')] };
 }
 
@@ -145,11 +147,11 @@ function LimitedField({ id, value, limit, onValue, lines = false, multiline = fa
   const accept = (raw: string, prev: string, el: HTMLInputElement | HTMLTextAreaElement) => {
     let v = raw;
     let caret = el.selectionStart ?? raw.length;
-    if (graphemes(raw).length > limit) {
+    if (textUnits(raw) > limit) {
       // Like a browser's own length limit: what was typed or pasted (wherever the caret was) is cut to
       // what still fits; the text that was already there is never pushed out.
       const { head, added, tail } = splitEdit(prev, raw);
-      const room = Math.max(0, limit - graphemes(head + tail).length);
+      const room = Math.max(0, limit - textUnits(head + tail));
       const kept = clipText(added, room);
       v = head + kept + tail;
       caret = (head + kept).length;
