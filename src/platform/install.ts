@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { isNative } from './native';
+import { t } from '../i18n';
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -90,8 +91,9 @@ export async function promptInstall(): Promise<boolean> {
   }
 }
 
+/** Already in the page's language (it is fixed for a page load). */
 export const INSTALL_STEPS: Record<Exclude<InstallWay, 'prompt' | null>, string> = {
-  ios: '在 Safari 里点底部的「分享」按钮（方框加向上箭头），往下找到「添加到主屏幕」，点「添加」。',
-  wechat: '先点右上角「···」，选「在浏览器打开」，再用浏览器菜单里的「添加到主屏幕」。',
-  android: '点浏览器右上角的菜单（⋮），选「添加到主屏幕」或「安装应用」。',
+  ios: t('在 Safari 里点底部的「分享」按钮（方框加向上箭头），往下找到「添加到主屏幕」，点「添加」。'),
+  wechat: t('先点右上角「···」，选「在浏览器打开」，再用浏览器菜单里的「添加到主屏幕」。'),
+  android: t('点浏览器右上角的菜单（⋮），选「添加到主屏幕」或「安装应用」。'),
 };

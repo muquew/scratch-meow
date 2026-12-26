@@ -105,7 +105,9 @@ function validLayout(l: unknown): l is Layout {
     case 'bingo':
       return numArr(l.board, 25, (n) => isInt(n, 0, 75)) && numArr(l.calls, BINGO_CALLS, (n) => isInt(n, 1, 75));
     case 'words':
-      return strArr(l.words, WORD_COUNT, 2) && strArr(l.mine, WORD_MINE, 1);
+      // two-character words (Chinese) or three-letter ones (English): a card keeps the face it was
+      // printed with, whichever language the game is in now
+      return strArr(l.words, WORD_COUNT, 2, 3) && strArr(l.mine, WORD_MINE, 1);
     case 'combo':
       return (
         isObj(l.main) &&
@@ -124,8 +126,9 @@ function objArr(a: unknown, len: number, f: (o: Record<string, unknown>) => bool
   return Array.isArray(a) && a.length === len && a.every((o) => isObj(o) && f(o));
 }
 
-function strArr(a: unknown, len: number, chars: number): boolean {
-  return Array.isArray(a) && a.length === len && a.every((x) => typeof x === 'string' && [...x].length === chars);
+/** `len` strings of `chars` (up to `maxChars`) characters each. */
+function strArr(a: unknown, len: number, chars: number, maxChars = chars): boolean {
+  return Array.isArray(a) && a.length === len && a.every((x) => typeof x === 'string' && [...x].length >= chars && [...x].length <= maxChars);
 }
 
 function validNumbers(l: Record<string, unknown>, winCount: number, mineCount: number): boolean {

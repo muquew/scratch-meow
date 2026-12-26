@@ -47,12 +47,12 @@ function awayReminders(now: number): Reminder[] {
   const list: Reminder[] = [];
   if (totalIncome(g, now, false) > 0) {
     const hours = offlineCapSeconds(g) / 3600;
-    list.push({ id: 1, at: now + offlineCapSeconds(g) * 1000, title: '猫咪的离线收益攒满了', body: `离开期间最多攒 ${hours} 小时的收益，有空回来收一下就好。` });
+    list.push({ id: 1, at: now + offlineCapSeconds(g) * 1000, title: t('猫咪的离线收益攒满了'), body: t('离开期间最多攒 {h} 小时的收益，有空回来收一下就好。', { h: hours }) });
   }
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
-  list.push({ id: 2, at: tomorrow.getTime(), title: '今天的福袋可以领了', body: '每天一张必中卡，哪天想起来再领都行。' });
+  list.push({ id: 2, at: tomorrow.getTime(), title: t('今天的福袋可以领了'), body: t('每天一张必中卡，哪天想起来再领都行。') });
   return list;
 }
 
@@ -155,7 +155,7 @@ async function persist(force = false) {
     const ok = await storageSet(SAVE_KEY, serialize(useStore.getState().snapshot()));
     const st = useStore.getState();
     if (!ok && !st.ui.saveFailed) {
-      st.toast({ icon: '⚠️', title: '进度没能保存', body: '点顶上「未保存」导出存档码', tone: 'info' });
+      st.toast({ icon: '⚠️', title: t('进度没能保存'), body: t('点顶上「未保存」导出存档码'), tone: 'info' });
     }
     st.setSaveFailed(!ok);
   } finally {
@@ -211,7 +211,7 @@ async function boot() {
   store.setHoldModals(onGiftRoute());
   // time away is always credited, even when the app was opened through a gift link
   store.applyOffline(now);
-  if (broken) store.toast({ icon: '⚠️', title: '存档读取失败，已重新开始', body: '原数据另存在「我的 › 设置」', tone: 'info' });
+  if (broken) store.toast({ icon: '⚠️', title: t('存档读取失败，已重新开始'), body: t('原数据另存在「我的 › 设置」'), tone: 'info' });
   if (isNewPlayer) store.openModal({ kind: 'tutorial' });
 
   document.documentElement.dataset.build = __BUILD_ID__;
