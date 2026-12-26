@@ -9,6 +9,7 @@ import { useFmt, useGameNow } from '../components/Num';
 import { copyText, isNative, requestReminderPermission, storageGet, storageRemove } from '../../platform/native';
 import { BACKUP_KEY } from '../../game/save';
 import { INSTALL_STEPS, promptInstall, useInstallWay } from '../../platform/install';
+import { chooseLang, langChoice, t, type LangChoice } from '../../i18n';
 
 /** Published odds: exactly what the game rolls, at the player's current luck, for each risk profile. */
 function Odds() {
@@ -332,6 +333,15 @@ function Settings() {
             <option value={0}>不提醒</option>
             <option value={30}>每 30 分钟</option>
             <option value={60}>每 60 分钟</option>
+          </select>
+        </div>
+        {/* (both names written in their own language, so either reader finds it) */}
+        <div className="setting">
+          <label htmlFor="set-lang">语言 · Language</label>
+          <select id="set-lang" className="input" style={{ width: 'auto', minHeight: 40 }} defaultValue={langChoice()} onChange={(e) => chooseLang(e.target.value as LangChoice)} data-testid="set-lang">
+            <option value="auto">{t('跟随系统')} · Auto</option>
+            <option value="zh">中文</option>
+            <option value="en">English</option>
           </select>
         </div>
         <div className="setting">

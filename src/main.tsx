@@ -8,6 +8,7 @@ import { sfx } from './engine/audio';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { initInstall } from './platform/install';
+import { lang, t } from './i18n';
 import './ui/styles/app.css';
 
 // as early as possible: the browser's install offer can arrive before the first render
@@ -192,6 +193,9 @@ async function openLaunchLink() {
 }
 
 async function boot() {
+  // the page's language and title follow the game's language (screen readers, the tab, the share sheet)
+  document.documentElement.lang = lang() === 'en' ? 'en' : 'zh-CN';
+  document.title = t('刮刮喵');
   // test/debug hook (dev server and e2e only)
   if (import.meta.env.DEV) (window as unknown as { __store: typeof useStore }).__store = useStore;
   await openLaunchLink();

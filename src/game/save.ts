@@ -19,6 +19,7 @@ import {
   type Layout,
 } from './layouts';
 import type { NumberFormat } from './format';
+import { lang } from '../i18n';
 import { sanitizePayload, seedFromCode, type GiftRecord } from '../gift/codec';
 
 export interface Settings {
@@ -39,7 +40,8 @@ export const defaultSettings = (): Settings => ({
   sound: true,
   haptics: true,
   reduceMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
-  numberFormat: 'cn',
+  // 万/亿 for Chinese, K/M/B for English (a new player's first language; changeable in 设置)
+  numberFormat: lang() === 'en' ? 'en' : 'cn',
   tapReveal: false,
   buyMode: 1,
   notify: false,
