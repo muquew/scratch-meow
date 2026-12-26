@@ -69,6 +69,8 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -95,6 +97,25 @@ jobs:
         with:
           name: scratch-meow-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      # Google Play bundle, signed with the upload key — only once the repository has the key in its
+      # secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD;
+      # see docs/store/README.md). Without them this is skipped.
+      - name: Signed release bundle (AAB)
+        if: env.HAS_UPLOAD_KEY == 'true'
+        working-directory: android
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          RELEASE_KEYSTORE="$RUNNER_TEMP/upload.jks" ./gradlew bundleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v7
+        if: env.HAS_UPLOAD_KEY == 'true'
+        with:
+          name: scratch-meow-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
       # smoke test: install the APK on an emulator, launch it and check the game's UI is on screen
       - uses: actions/setup-python@v7
         with:

@@ -22,8 +22,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing (for Google Play): the upload key is never in the repository. CI or a local
+    // build passes it in: RELEASE_KEYSTORE (path to the .jks), RELEASE_KEYSTORE_PASSWORD,
+    // RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Without them the release build is left unsigned.
+    signingConfigs {
+        release {
+            def ks = System.getenv('RELEASE_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('RELEASE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('RELEASE_KEYSTORE')) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
