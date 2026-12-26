@@ -29,7 +29,7 @@ export const screens: Record<string, string> = {
   你: 'You',
 
   // ── 猫咪 ─────────────────────────────────────────────
-  '{n} 只{breed}，摸一摸': 'Pet your {breed} ({n})',
+  '{n} 只{breed}，摸一摸': '{n} · Pet your {breed}',
   '摸一摸{breed}': 'Pet the {breed}',
   '每秒 {n} 张': '{n} cards/s',
   '每只每秒刮 {n} 张': '{n} cards/s per cat',
