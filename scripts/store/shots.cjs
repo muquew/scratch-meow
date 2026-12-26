@@ -88,9 +88,14 @@ async function scenes(browser, lang, size, dir) {
   // 2. a fully scratched card of another type
   await page.evaluate(() => {
     const s = window.__store;
-    s.setState((x) => ({ game: { ...x.game, current: null, pending: [] } }));
     s.getState().setManualTier(4);
-    s.getState().buyCard(4);
+    // a card that wins (a store picture of "No prize this time" sells nothing); the outcome is
+    // decided at purchase, so buy until one does
+    for (let i = 0; i < 40; i++) {
+      s.setState((x) => ({ game: { ...x.game, current: null, pending: [] } }));
+      s.getState().buyCard(4);
+      if ((s.getState().game.current?.level ?? 0) >= 2) break;
+    }
   });
   await page.waitForTimeout(800);
   await page.locator('[data-testid=game-card] [data-testid=scratch-cover]').focus();
@@ -108,7 +113,7 @@ async function scenes(browser, lang, size, dir) {
     await shot(n);
   }
 
-  // 6. a gift card as the friend sees it, half scratched
+  // 6. a gift card as the friend sees it, just scratched open
   await page.getByTestId('tab-gift').click();
   await page.getByTestId('tpl-birthday').click();
   await page.locator('#g-to').fill(lang === 'en' ? 'Mia' : '小美');
@@ -120,13 +125,14 @@ async function scenes(browser, lang, size, dir) {
   await friend.waitForTimeout(1500);
   const cover = await friend.locator('[data-testid=gift-card] [data-testid=scratch-cover]').boundingBox();
   const cdp2 = await ctx.newCDPSession(friend);
-  for (const fy of [0.3, 0.45, 0.6]) {
+  // rubbed across the words (both languages' texts end up uncovered, so the card opens)
+  for (const fy of [0.28, 0.4, 0.52, 0.64, 0.76]) {
     const y = cover.y + cover.height * fy;
-    await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cover.x + cover.width * 0.15, y }] });
-    for (let s = 1; s <= 10; s++) await cdp2.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cover.x + cover.width * (0.15 + 0.07 * s), y: y + (s % 2) * 6 }] });
+    await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cover.x + cover.width * 0.06, y }] });
+    for (let s = 1; s <= 12; s++) await cdp2.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cover.x + cover.width * (0.06 + 0.074 * s), y: y + (s % 2) * 6 }] });
     await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
-  await friend.waitForTimeout(500);
+  await friend.waitForTimeout(1200);
   await friend.screenshot({ path: path.join(dir, `${size.name}-6.png`) });
   await ctx.close();
 }
