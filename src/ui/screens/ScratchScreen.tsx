@@ -12,6 +12,7 @@ import { ScratchCard } from '../components/ScratchCard';
 import { CoinIcon, Icon } from '../components/Icon';
 import { useFmt, useGameNow } from '../components/Num';
 import { seeded } from '../../game/rng';
+import { t } from '../../i18n';
 
 /** After a card opens, 再来一张 waits this long (a finger or mouse may still be rubbing). */
 const REVEAL_GUARD_MS = 1100;
@@ -42,7 +43,7 @@ function TierStrip() {
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  const lastUnlocked = tiers.reduce((a, t, i) => (t.unlocked ? i + 1 : a), 1);
+  const lastUnlocked = tiers.reduce((a, ts, i) => (ts.unlocked ? i + 1 : a), 1);
   const next = lastUnlocked < TIERS.length ? lastUnlocked + 1 : null;
 
   // the picked card type slides to the middle of the strip — sideways only: the page itself never
@@ -55,7 +56,7 @@ function TierStrip() {
   }, [manualTier]);
 
   return (
-    <div className="tier-strip" ref={ref} role="toolbar" aria-label="选择刮刮卡">
+    <div className="tier-strip" ref={ref} role="toolbar" aria-label={t('选择刮刮卡')}>
       {TIERS.map((def, i) =>
         tiers[i].unlocked ? (
           <button
@@ -67,8 +68,8 @@ function TierStrip() {
           >
             <span className="sym">{def.icon}</span>
             <span className="meta">
-              {def.name}
-              <small className="num">{fmt(price(def.id))} 一张</small>
+              {t(def.name)}
+              <small className="num">{t('{n} 一张', { n: fmt(price(def.id)) })}</small>
             </span>
           </button>
         ) : null,
@@ -77,9 +78,13 @@ function TierStrip() {
         <button className="tier-chip locked" onClick={() => (canEverUnlock(game, next) ? openUnlock() : openTalents())} data-testid="next-tier-chip">
           <Icon name="lock" size={20} />
           <span className="meta">
-            {tierDef(next).name}
+            {t(tierDef(next).name)}
             <small className="num">
-              {game.challenge === 'onetier' ? '挑战中不能解锁' : canEverUnlock(game, next) ? `${fmt(unlockCost(next))} 解锁` : `需要天赋「${tierDef(next).name}」`}
+              {game.challenge === 'onetier'
+                ? t('挑战中不能解锁')
+                : canEverUnlock(game, next)
+                  ? t('{n} 解锁', { n: fmt(unlockCost(next)) })
+                  : t('需要天赋「{name}」', { name: t(tierDef(next).name) })}
             </small>
           </span>
         </button>
@@ -92,7 +97,7 @@ function TierStrip() {
 function CardBack({ tier }: { tier: number }) {
   const def = tierDef(tier);
   const layout = useMemo(() => generateLayout(def.mechanic, 0, seeded(tier)), [def.mechanic, tier]);
-  const painter = useMemo(() => foilPainter({ kind: 'silver', label: '刮开有奖', sub: `${def.name} · 先买一张再刮`, seed: tier * 13 }), [def.name, tier]);
+  const painter = useMemo(() => foilPainter({ kind: 'silver', label: t('刮开有奖'), sub: t('{name} · 先买一张再刮', { name: t(def.name) }), seed: tier * 13 }), [def.name, tier]);
   // tickets print plain amounts (the player's bonuses apply when a card pays out)
   const unit = price(tier);
   const [paper, accent, onAccent] = def.colors;
@@ -157,17 +162,18 @@ function ChallengeBanner() {
       <div className="row">
         <span className="ic">{c.icon}</span>
         <div className="grow">
-          <b>挑战中：{c.name}</b>
+          <b>{t('挑战中：{name}', { name: t(c.name) })}</b>
           <div className="muted">
-            {left === null ? `${c.rule} · ` : ''}目标：{challengeGoalText(c, game, fmt)}
-            {left !== null && ` · 还剩 ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`}
+            {left === null ? `${t(c.rule)} · ` : ''}
+            {t('目标：{goal}', { goal: challengeGoalText(c, game, fmt) })}
+            {left !== null && ` · ${t('还剩 {time}', { time: `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` })}`}
           </div>
         </div>
         <button className="btn small" onClick={() => openModal({ kind: 'abandon' })} data-testid="abandon-challenge">
-          放弃
+          {t('放弃')}
         </button>
       </div>
-      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="挑战进度">
+      <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t('挑战进度')}>
         <i style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -207,11 +213,11 @@ export function ScratchScreen() {
   const modalOpen = useStore((s) => !!s.ui.modal);
   useEffect(() => {
     if (!autoNext || !card?.revealed || game.pending.length || modalOpen || !canAfford) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       const st = useStore.getState();
       if (st.game.current?.revealed && st.game.coins >= price(st.game.manualTier) && !st.ui.modal && st.ui.tab === 'scratch') st.buyCard();
     }, 1400);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [autoNext, card?.revealed, card?.uid, game.pending.length, modalOpen, canAfford]);
 
   // keyboard: space / enter buys the next card on desktop
@@ -233,11 +239,11 @@ export function ScratchScreen() {
   }, []);
 
   const onReveal = useCallback(() => {
-    const t = useStore.getState().game.current?.tier;
+    const playedTier = useStore.getState().game.current?.tier;
     reveal();
     markHint('firstReveal');
     // the full rule text stays on this tier's cards until the player has played one; then it lives behind "?"
-    if (t) markHint(`rules${t}`);
+    if (playedTier) markHint(`rules${playedTier}`);
   }, [reveal, markHint]);
 
   // keep the flow on screen on a phone: a new card brings its whole foil into view, and once it is
@@ -268,8 +274,8 @@ export function ScratchScreen() {
   useEffect(() => {
     if (!revealedUid) return;
     const still = settings.reduceMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const t = window.setTimeout(() => buyRef.current?.scrollIntoView({ block: 'nearest', behavior: (still ? 'instant' : 'smooth') as ScrollBehavior }), 350);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => buyRef.current?.scrollIntoView({ block: 'nearest', behavior: (still ? 'instant' : 'smooth') as ScrollBehavior }), 350);
+    return () => window.clearTimeout(timer);
     // when a card has just been revealed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealedUid]);
@@ -299,7 +305,7 @@ export function ScratchScreen() {
         <div className={`buybar ${card ? '' : 'sticky'}`} ref={buyRef}>
           {free ? (
             <button className="btn big primary block" onClick={takeFreeCard} data-testid="free-card">
-              <Icon name="gift" /> 金币不够了？领一张免费卡
+              <Icon name="gift" /> {t('金币不够了？领一张免费卡')}
             </button>
           ) : (
             <button
@@ -310,12 +316,12 @@ export function ScratchScreen() {
             >
               {busy ? (
                 <>
-                  <Icon name="hand" /> {settings.tapReveal ? '轻点卡面揭晓' : '先把这张刮开'}
+                  <Icon name="hand" /> {settings.tapReveal ? t('轻点卡面揭晓') : t('先把这张刮开')}
                 </>
               ) : (
                 <>
                   <Icon name="ticket" />
-                  {card?.revealed && card.tier === game.manualTier ? '再来一张' : '买一张'}
+                  {card?.revealed && card.tier === game.manualTier ? t('再来一张') : t('买一张')}
                   <span className="cost">
                     <CoinIcon />
                     {fmt(p)}
@@ -326,7 +332,8 @@ export function ScratchScreen() {
           )}
           {!busy && !canAfford && !free && (
             <div className="muted" style={{ textAlign: 'center', color: '#fff3e3' }} data-testid="short-of-coins">
-              还差 {fmt(p - game.coins)} 金币{income > 0 ? '' : ' · 去「猫咪」雇只猫'}
+              {t('还差 {n} 金币', { n: fmt(p - game.coins) })}
+              {income > 0 ? '' : ` · ${t('去「猫咪」雇只猫')}`}
             </div>
           )}
         </div>
@@ -335,12 +342,12 @@ export function ScratchScreen() {
           <div className="tray">
             {daily && (
               <button className="btn red" onClick={claimDaily} data-testid="daily">
-                <Icon name="gift" /> 领取今日福袋
+                <Icon name="gift" /> {t('领取今日福袋')}
               </button>
             )}
             {game.pending.map((c) => (
               <button key={c.uid} className="btn primary" onClick={() => selectPending(c.uid)} data-testid="pending-card">
-                {c.kind === 'golden' ? '🌟 金卡' : c.kind === 'daily' ? '👛 福袋' : '🎫 待刮'} · {tierDef(c.tier).name}
+                {c.kind === 'golden' ? `🌟 ${t('金卡')}` : c.kind === 'daily' ? `👛 ${t('福袋')}` : `🎫 ${t('待刮')}`} · {t(tierDef(c.tier).name)}
               </button>
             ))}
           </div>
@@ -352,18 +359,23 @@ export function ScratchScreen() {
   );
 }
 
+/** "橘猫在「喵喵三连」刮中 大奖": one whole sentence per prize level, so each language can word it its own way. */
+function feedLine(who: string, card: string, level: number): string {
+  if (level >= 7) return t('{who}在「{card}」刮中 头奖', { who, card });
+  if (level >= 6) return t('{who}在「{card}」刮中 巨奖', { who, card });
+  return t('{who}在「{card}」刮中 大奖', { who, card });
+}
+
 function Feed() {
   const fmt = useFmt();
   const feed = useStore((s) => s.game.feed);
   if (!feed.length) return null;
   return (
-    <div className="feed" aria-label="最近的大奖">
+    <div className="feed" aria-label={t('最近的大奖')}>
       {feed.slice(0, 4).map((f) => (
         <div key={f.id}>
           <span>{f.level >= 7 ? '👑' : f.by === 'cat' ? '🐱' : '✋'}</span>
-          <span className="grow">
-            {f.by === 'cat' ? `${tierDef(f.tier).cat.breed}` : '你'}在「{tierDef(f.tier).name}」刮中 {f.level >= 7 ? '头奖' : f.level >= 6 ? '巨奖' : '大奖'}
-          </span>
+          <span className="grow">{feedLine(f.by === 'cat' ? t(tierDef(f.tier).cat.breed) : t('你'), t(tierDef(f.tier).name), f.level)}</span>
           <b className="num">+{fmt(f.amount)}</b>
         </div>
       ))}
