@@ -158,6 +158,17 @@ describe('English game texts', () => {
     expect(useStore.getState().ui.toasts[0]).toMatchObject({ title: 'You can hire your first cat', body: 'On the Cats tab' });
     useStore.setState((s) => ({ ui: { ...s.ui, toasts: [] } }));
     useStore.getState().unlockTier(2);
-    expect(useStore.getState().ui.toasts[0]).toMatchObject({ title: `New card: ${t('幸运号码')}`, body: 'Match a number to win' });
+    expect(useStore.getState().ui.toasts[0]).toMatchObject({ title: `New card: ${t('幸运号码')}`, body: 'Match to win' });
+  });
+});
+
+describe('English number style', () => {
+  it('writes thousands with a comma below 10,000 (Chinese style unchanged)', async () => {
+    const { formatNumber } = await import('../src/game/format');
+    expect(formatNumber(5000, 'en')).toBe('5,000');
+    expect(formatNumber(1250, 'en')).toBe('1,250');
+    expect(formatNumber(999, 'en')).toBe('999');
+    expect(formatNumber(12345, 'en')).toBe('12.34K');
+    expect(formatNumber(5000, 'cn')).toBe('5000');
   });
 });

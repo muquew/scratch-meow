@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>刮刮喵</title>
+    <title>刮刮喵 · Scratch Meow</title>
     <meta name="claude:search" content="刮刮喵是一款竖屏刮刮卡放置小游戏：用手指刮开银色涂层揭晓奖金，雇猫咪自动刮卡赚金币，升级、转运、收集图鉴和成就。还能制作写着心里话的惊喜刮刮卡发给朋友亲手刮开。红色店铺风格，配有猫咪插画、撒花和音效，类似放置类增量游戏。" />
-    <meta name="description" content="刮刮喵：亲手刮卡、雇猫咪自动刮、升级转运的放置小游戏，还能做惊喜刮刮卡送给朋友。" />
+    <meta name="description" content="刮刮喵：亲手刮卡、雇猫咪自动刮、升级转运的放置小游戏，还能做惊喜刮刮卡送给朋友。Scratch Meow: a cozy scratch-card game run by cats — rub off the foil, hire cats, send surprise cards to friends." />
     <meta name="theme-color" content="#b92f25" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,8 +23,24 @@
     </style>
   </head>
   <body>
-    <div id="root"><div class="loading">刮刮喵 开张中…</div></div>
-    <noscript>刮刮喵需要开启 JavaScript 才能运行。</noscript>
+    <div id="root"><div class="loading" id="boot-loading">刮刮喵 开张中…</div></div>
+    <noscript>刮刮喵需要开启 JavaScript 才能运行。Scratch Meow needs JavaScript.</noscript>
+    <script>
+      // before the game loads: an English player sees English from the first moment (and gets the
+      // English home-screen name) — the same choice the game makes (src/i18n: stored choice, else device)
+      (function () {
+        try {
+          var c = localStorage.getItem('guaguamiao.lang');
+          var en = c ? c === 'en' : !/^zh/i.test(navigator.language || '');
+          if (!en) return;
+          document.documentElement.lang = 'en';
+          document.title = 'Scratch Meow';
+          document.getElementById('boot-loading').textContent = 'Scratch Meow · opening…';
+          document.querySelector('link[rel=manifest]').href = './manifest-en.webmanifest';
+          document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'Scratch Meow';
+        } catch (e) {}
+      })();
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

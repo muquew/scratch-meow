@@ -1,3 +1,4 @@
+import { lang } from '../../i18n';
 /** Hand-drawn style line icons (24×24, round caps). */
 const PATHS: Record<string, string> = {
   ticket: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.2a2.3 2.3 0 0 0 0 4.6V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3.2a2.3 2.3 0 0 0 0-4.6Z M9.5 9.5l5 5 M14.5 9.5l-5 5',
@@ -70,9 +71,14 @@ export function FuIcon({ className = 'coin-ic' }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden data-glyph>
       <rect x="3" y="3" width="18" height="18" rx="3" transform="rotate(45 12 12)" fill="#E8483A" stroke="#5a120c" strokeWidth="1.8" />
-      <text x="12" y="16.3" textAnchor="middle" fontSize="11" fontWeight="900" fill="#FFE08A" fontFamily="'PingFang SC','Noto Sans SC',sans-serif">
-        福
-      </text>
+      {/* 福 in Chinese; in English a star (a Chinese character reads as untranslated text there) */}
+      {lang() === 'en' ? (
+        <path d="M12 6.2l1.6 3.9 4.2.3-3.2 2.7 1 4.1L12 15l-3.6 2.2 1-4.1-3.2-2.7 4.2-.3z" fill="#FFE08A" />
+      ) : (
+        <text x="12" y="16.3" textAnchor="middle" fontSize="11" fontWeight="900" fill="#FFE08A" fontFamily="'PingFang SC','Noto Sans SC',sans-serif">
+          福
+        </text>
+      )}
     </svg>
   );
 }

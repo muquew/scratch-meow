@@ -451,17 +451,17 @@ function SharePanel({ record, onBack }: { record: GiftRecord; onBack(): void }) 
     // plain file names: some browsers turn a Chinese one into "download" with no .png
     const r = await shareImage(poster, 'guaguamiao-card.png', t('送你一张刮刮卡'));
     if (r === 'saved') toast({ icon: '🖼️', title: t('图片已保存'), tone: 'good' });
-    if (r === 'failed') toast({ icon: '⚠️', title: t('保存失败，请长按图片保存'), tone: 'info' });
+    if (r === 'failed') toast({ icon: '⚠️', title: t('保存失败'), body: t('请长按图片保存'), tone: 'info' });
   };
 
   const share = async () => {
     const r = await shareText({ title: t('送你一张刮刮卡'), text: info.text, url: info.url ?? undefined });
     if (r === 'copied') toast({ icon: '📋', title: t('已复制，去聊天里粘贴发送吧'), tone: 'good' });
-    if (r === 'failed') toast({ icon: '⚠️', title: t('分享失败，请长按链接手动复制'), tone: 'info' });
+    if (r === 'failed') toast({ icon: '⚠️', title: t('分享失败'), body: t('请长按链接手动复制'), tone: 'info' });
   };
   const copy = async () => {
     const ok = await copyText(info.url ? `${info.text}${info.url}` : info.text);
-    toast(ok ? { icon: '📋', title: t('已复制'), body: t('去微信/QQ 里粘贴发给 TA'), tone: 'good' } : { icon: '⚠️', title: t('复制失败，请长按手动复制'), tone: 'info' });
+    toast(ok ? { icon: '📋', title: t('已复制'), body: t('去微信/QQ 里粘贴发给 TA'), tone: 'good' } : { icon: '⚠️', title: t('复制失败'), body: t('请长按手动复制'), tone: 'info' });
   };
   const saveQr = () => {
     const c = qrRef.current;

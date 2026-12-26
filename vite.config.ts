@@ -17,9 +17,10 @@ function sharePreview(publicUrl: string | undefined): Plugin {
       const meta = (property: string, content: string) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const });
       return [
         meta('og:type', 'website'),
-        meta('og:site_name', '刮刮喵'),
-        meta('og:title', '刮刮喵 · 刮开有惊喜'),
-        meta('og:description', '刮刮卡放置小游戏：亲手刮卡、雇猫咪自动刮。还能做一张写着心里话的刮刮卡，发给朋友亲手刮开。'),
+        // (chat apps read these without running the game, so they say it in both languages)
+        meta('og:site_name', '刮刮喵 · Scratch Meow'),
+        meta('og:title', '刮刮喵 · 刮开有惊喜 | Scratch Meow'),
+        meta('og:description', '刮刮卡放置小游戏，还能做一张惊喜卡发给朋友亲手刮开。A cozy scratch-card game run by cats — and surprise cards for friends to scratch.'),
         meta('og:url', base),
         meta('og:image', `${base}og.png`),
         meta('og:image:width', '1200'),

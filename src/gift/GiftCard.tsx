@@ -184,7 +184,7 @@ function SingleCard({
           </div>
         </ScratchCard>
       </div>
-      {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
+      {payload.fr && <div className="gc-foot">{t('—— {name}', { name: payload.fr })}</div>}
       <div className="gc-mark" data-testid="not-lottery">{t('刮刮喵 · 娱乐卡 · 非彩票')}</div>
     </div>
   );
@@ -311,7 +311,7 @@ function PickCard({
           </button>
         </div>
       )}
-      {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
+      {payload.fr && <div className="gc-foot">{t('—— {name}', { name: payload.fr })}</div>}
       <div className="gc-mark" data-testid="not-lottery">{t('刮刮喵 · 娱乐卡 · 非彩票')}</div>
     </div>
   );

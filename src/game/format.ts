@@ -30,6 +30,8 @@ export function formatNumber(value: number, style: NumberFormat = 'cn'): string 
   let out: string;
   if (n < 10_000) {
     out = n >= 100 ? String(Math.floor(n)) : trimFixed(Math.floor(n * 10 + 1e-9) / 10, 1);
+    // English style writes thousands with a comma (5,000), like the rest of the English text
+    if (style === 'en' && n >= 1000) out = out.replace(/^(\d)(\d{3})/, '$1,$2');
   } else if (style === 'sci') {
     const e = Math.floor(Math.log10(n));
     out = `${trimFixed(Math.min(9.99, Math.floor((n / 10 ** e) * 100 + 1e-9) / 100), 2)}e${e}`;

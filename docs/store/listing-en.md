@@ -9,16 +9,16 @@ Scratch Meow
 Scratch cards run by cats
 
 ## Google short description (≤ 80)
-Rub off the foil, hire cats to scratch for you, and send surprise cards to friends.
+Rub off the foil, hire cats to scratch for you, send surprise cards to friends.
 
 ## Apple promotional text (≤ 170)
-A cosy idle game: scratch cards with your finger, grow a shop of cats that scratch for you, and hide a message under foil for a friend to scratch.
+A cozy idle game: scratch cards with your finger, grow a shop of cats that scratch for you, and hide a message under foil for a friend to scratch.
 
 ## Description (≤ 4000)
 Welcome to Scratch Meow, a little scratch-card shop run by cats.
 
 RUB, DON'T TAP
-Like a real scratch card, you rub the silver foil off with your finger. Every card has its own areas — lucky numbers on top, your numbers below — and the moment what you've scratched shows a win, the card is stamped WIN.
+Like a real scratch card, you rub the silver foil off with your finger. Every card has its own areas — lucky numbers on top, your numbers below — and as soon as a win shows, the card is stamped WIN.
 
 12 KINDS OF CARDS
 Triple Meow, Lucky Numbers, Treasure Paws, Multiplier Meow, Koi Showdown, Fortune Cat, Paw Lines, Dragon Palace Rows, Star Sums, Nine Lives Connect, Golden Words and Fortune Medley — each plays differently.
@@ -37,7 +37,7 @@ FAIR AND CALM
 • English and Chinese.
 
 ## Apple keywords (≤ 100, comma-separated, no spaces)
-scratch,card,idle,incremental,cat,cats,cozy,casual,clicker,offline,gift,surprise,foil,kitten,shop
+card,idle,incremental,cat,cozy,casual,clicker,offline,gift,surprise,foil,kitten,shop,pet,relaxing
 
 ## Category
 Games › Casual

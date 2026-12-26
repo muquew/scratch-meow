@@ -330,7 +330,7 @@ function ExportBox() {
           className="btn primary big"
           onClick={async () => {
             const ok = await copyText(code);
-            toast(ok ? { icon: '📋', title: t('存档码已复制'), tone: 'good' } : { icon: '⚠️', title: t('复制失败，请长按手动复制'), tone: 'info' });
+            toast(ok ? { icon: '📋', title: t('存档码已复制'), tone: 'good' } : { icon: '⚠️', title: t('复制失败'), body: t('请长按手动复制'), tone: 'info' });
           }}
         >
           <Icon name="copy" /> {t('复制')}
@@ -526,7 +526,7 @@ export function Modals() {
     }
     case 'bigwin': {
       const s = modal.summary;
-      const title = s.prize > 0 ? (s.level >= 7 ? t('头奖！！！') : s.level >= 6 ? t('巨奖！') : s.level >= 5 ? t('大奖！') : t(LEVEL_NAMES[s.level])) : t('红利到手');
+      const title = s.prize > 0 ? (s.level >= 7 ? t('头奖！！！') : s.level >= 6 ? t('巨奖！') : s.level >= 5 ? t('大奖！') : t(LEVEL_NAMES[s.level] + '|title')) : t('红利到手');
       body = (
         <>
           <div className="hero">{s.level >= 7 ? '👑' : s.level >= 5 ? '🎉' : s.kind === 'golden' ? '🌟' : '🎁'}</div>

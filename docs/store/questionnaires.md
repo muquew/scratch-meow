@@ -47,4 +47,4 @@
 
 ## 审核备注（Apple / Google 通用）
 
-This is a casual idle game about cats running a scratch-card shop. There is no real money anywhere: the in-game coins cannot be bought, cashed out or exchanged for anything, there are no purchases, no ads and no prizes of any kind, and the odds of every card are published in the game. All content is bundled in the app and works offline. The "gift card" feature lets a player write a short message that is encoded in a link they share themselves; nothing is uploaded or stored by us. Every card carries a "Game card · Not a lottery" mark.
+This is a casual idle game about cats running a scratch-card shop. There is no real money anywhere: the in-game coins cannot be bought, cashed out or exchanged for anything, there are no purchases, no ads and no real-world prizes of any kind, and the odds of every card are published in the game. All content is bundled in the app and works offline. The Gift feature (a surprise card for a friend) lets a player write a short message that is encoded in a link they share themselves; nothing is uploaded or stored by us. Every card carries a "Game card · Not a lottery" mark.

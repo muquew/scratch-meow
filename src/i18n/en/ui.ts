@@ -6,7 +6,7 @@ export const ui: Record<string, string> = {
   '有新版本：点一下更新': 'New version: tap to update',
   更新: 'Update',
   '+{n}/秒': '+{n}/s',
-  '猫咪集体加班：刮卡速度 ×{x}': 'Cats on overtime: scratching ×{x} faster',
+  "猫咪集体加班：刮卡速度 ×{x}": "Cats on overtime: {x}× faster",
   '加班×{x} {s}s': 'Overtime ×{x} {s}s',
   '猫咪助威：你在刮卡时猫咪刮得更快': 'Cheer: your cats scratch faster while you scratch',
   '助威+{n}%': 'Cheer +{n}%',
@@ -37,20 +37,20 @@ export const ui: Record<string, string> = {
   '欢迎回来！': 'Welcome back!',
   '离开了 {d}': 'Away for {d}',
   '最多算 {d}': 'capped at {d}',
-  '效率 {n}%': 'Efficiency {n}%',
+  "效率 {n}%": "Away rate {n}%",
   收下: 'Collect',
 
   /* ---- prestige ---- */
   '确定转运吗？': 'Prestige now?',
   '会清零：': 'Resets: ',
   '会保留：': 'Keeps: ',
-  '福气、天赋、成就、图鉴、统计、送出的卡': 'Fortune, talents, achievements, collection, stats, gifted cards',
+  "福气、天赋、成就、图鉴、统计、送出的卡": "Fortune, talents, awards, collection, stats, cards you made",
   '转运后所有奖金 ×{after}（现在 ×{now}）': 'After prestige, all prizes ×{after} (now ×{now})',
-  '转运会结束正在进行的挑战「{name}」，之后随时可以再开。': 'Prestige ends the challenge "{name}". You can start it again any time.',
-  '注意：还有 {n} 张没刮的卡，转运后会作废。': 'Note: unscratched cards ({n}) are lost when you prestige.',
+  "转运会结束正在进行的挑战「{name}」，之后随时可以再开。": "Prestige ends the challenge \"{name}\". You can start it again anytime.",
+  "注意：还有 {n} 张没刮的卡，转运后会作废。": "Unscratched cards will be lost: {n}",
   '转运成功，获得 {n} 点福气': 'Prestige done: +{n} Fortune',
   下面就能点亮天赋: 'Unlock talents below',
-  新的一轮开始了: 'A new round begins',
+  "新的一轮开始了": "A new run begins",
   再想想: 'Not now',
 
   /* ---- rewards ---- */
@@ -59,7 +59,7 @@ export const ui: Record<string, string> = {
   马上刮: 'Scratch now',
   放进待刮区: 'Save for later',
   '猫咪集体加班！': 'Cats on overtime!',
-  '接下来 {s} 秒，所有猫咪刮卡速度 ×{x}': 'For the next {s} seconds, every cat scratches ×{x} faster',
+  "接下来 {s} 秒，所有猫咪刮卡速度 ×{x}": "For {s} seconds, every cat scratches {x}× faster",
   '冲！': "Let's go!",
   红包到账: 'Lucky envelope!',
 
@@ -101,10 +101,9 @@ export const ui: Record<string, string> = {
   /* ---- take a break ---- */
   歇一会儿吧: 'Time for a break',
   '连续玩了 {n} 分钟，起来走走吧。': "You've played for {n} minutes. Get up and stretch!",
-  '这次亲手刮了 {cards} 张 · 赚了 {coins}': 'This time: scratched by hand {cards} · earned {coins}',
-
+  "这次亲手刮了 {cards} 张 · 赚了 {coins}": "This session: {cards} by hand · {coins} earned",
   /* ---- the ending ---- */
-  '大结局：十二金卡老店': 'Grand finale: the Twelve Golden Cards shop',
+  "大结局：十二金卡老店": "Grand finale!",
   '十二种卡的每个奖级都刮出来了！': "You've scratched every prize level on all twelve cards!",
   游戏时长: 'Time played',
   亲手刮开: 'Scratched by hand',
@@ -117,9 +116,8 @@ export const ui: Record<string, string> = {
 
   /* ---- challenges ---- */
   '放弃挑战「{name}」？': 'Quit the challenge "{name}"?',
-  '限制会立刻解除，这一轮照常继续：金币、猫咪、升级都不受影响。这个挑战以后随时可以再开。':
-    'The rule is lifted at once and the round goes on: your coins, cats and upgrades stay. You can start this challenge again any time.',
-  放弃挑战: 'Quit challenge',
+  "限制会立刻解除，这一轮照常继续：金币、猫咪、升级都不受影响。这个挑战以后随时可以再开。": "The rule lifts at once; your coins, cats and upgrades stay. Try again anytime.",
+  "放弃挑战": "Give up",
   继续挑战: 'Keep going',
   这个挑战已经结束了: 'This challenge has already ended',
   '不用再放弃了，这一轮照常继续。': 'Nothing to quit: the round goes on as usual.',
@@ -127,24 +125,21 @@ export const ui: Record<string, string> = {
   '规则：': 'Rule: ',
   '目标：': 'Goal: ',
   '奖励：': 'Reward: ',
-  '开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零，本轮可得的 {n} 点福气照常领取。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。':
-    'Starting resets this round like a prestige: coins, cats, upgrades and unlocked cards go back to zero, and you still get the {n} Fortune earned this round. You can quit any time: the rule is lifted and the round goes on.',
-  '开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。':
-    'Starting resets this round like a prestige: coins, cats, upgrades and unlocked cards go back to zero. You can quit any time: the rule is lifted and the round goes on.',
+  "开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零，本轮可得的 {n} 点福气照常领取。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。": "Starts a new run, like a Prestige (you keep your {n} Fortune). Give up anytime to lift the rule.",
+  "开始后会像转运一样重开这一轮：金币、猫咪、升级和卡种清零。挑战中随时可以放弃：放弃后限制解除、这一轮照常继续。": "Starts a new run, like a Prestige. Give up anytime to lift the rule.",
   '正在进行的挑战「{name}」会结束。': 'The challenge "{name}" in progress will end.',
-  '注意：还有 {n} 张没刮的卡，开始挑战后会作废。先刮完再开始也可以。': 'Note: unscratched cards ({n}) are lost when the challenge starts. You can scratch them first.',
+  "注意：还有 {n} 张没刮的卡，开始挑战后会作废。先刮完再开始也可以。": "Unscratched cards will be lost: {n}. You can scratch them first.",
   '转运获得 {n} 点福气': 'Prestige: +{n} Fortune',
   '挑战「{name}」开始': 'Challenge "{name}" started',
   开始挑战: 'Start challenge',
 
   /* ---- a card's rules (the 「?」) ---- */
-  '{name} · 玩法与奖级': '{name} · Rules & prizes',
+  "{name} · 玩法与奖级": "{name} · Rules",
   '{name} 玩法与奖级': '{name}: rules and prizes',
   '图案：{row}、{col}、{diag}是任意一整排、一整列、一条对角线（各五格）；{corners}是四个角；{cross}是正中的横排加竖列；{x}是两条对角线；{frame}是最外一圈十六格。免费格算已标记。':
     'Patterns: {row}, {col} and {diag} are any full row, column or diagonal (five squares each); {corners} is the four corners; {cross} is the middle row plus the middle column; {x} is both diagonals; {frame} is the outer ring of sixteen squares. The free square counts as marked.',
-  '每张 {price} · {risk} · {n} 次中奖机会 · 中奖率约 1:{odds}': '{price} per card · {risk} · win chances: {n} · about 1 win in {odds}',
-  '表里是卡面奖金，你的加成另算：奖金 ×{bonus}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{hand}。':
-    'The table shows printed prizes. Your boosts come on top: prizes ×{bonus} (Fortune, gilding, achievements, collection, challenges), and ×{hand} more when you scratch by hand.',
+  "每张 {price} · {risk} · {n} 次中奖机会 · 中奖率约 1:{odds}": "{price} per card · {risk} · ways to win: {n} · 1 in {odds} wins",
+  "表里是卡面奖金，你的加成另算：奖金 ×{bonus}（福气、镀金、成就、图鉴、挑战），亲手刮再 ×{hand}。": "Printed prizes. Your boosts: ×{bonus}, and ×{hand} more by hand.",
   '{pattern}（{level}）': '{pattern} ({level})',
   '拼成 {n} 个词（{level}）': '{n} words ({level})',
   '拼成 1 个词（{level}）': '1 word ({level})',
@@ -153,21 +148,21 @@ export const ui: Record<string, string> = {
 
   /* ---- how to play ---- */
   怎么玩: 'How to play',
-  '用手指来回抹，刮开涂层': 'Rub back and forth to scratch off the coating',
+  "用手指来回抹，刮开涂层": "Rub back and forth to scratch off the foil",
   '亲手刮，奖金翻倍': 'Scratch by hand for double prizes',
   '{s} 秒内接着刮，奖金越叠越高': 'Scratch again within {s}s and prizes keep growing',
-  '雇猫咪自动刮，红包点一下就拿': 'Hire cats to scratch for you; tap a lucky envelope to grab it',
+  "雇猫咪自动刮，红包点一下就拿": "Hire cats to scratch for you; tap a Lucky envelope to grab it",
   '开刮！': "Let's scratch!",
 
   /* ---- the card ---- */
   每张: 'Per card',
   '金卡 · 必中': 'Golden · Sure win',
   每日福袋: 'Daily Lucky bag',
-  刮开有奖: 'Scratch to win',
+  "刮开有奖": "Scratch here",
   免费: 'Free',
   中奖了: 'A win!',
   轻点揭晓: 'Tap to reveal',
-  用手指刮开涂层: 'Scratch off the coating',
+  "用手指刮开涂层": "Scratch off the foil",
   '轻点揭晓 👆': 'Tap to reveal 👆',
   '👆 用手指来回刮': '👆 Rub back and forth',
   玩法与奖金表: 'Rules and prizes',
@@ -178,10 +173,10 @@ export const ui: Record<string, string> = {
   空: 'Empty',
   空碗: 'Empty',
   '奖金合计 × 倍数': 'Total × multiplier',
-  对方点数: 'Their number',
-  我的点数: 'My number',
+  "对方点数": "Theirs",
+  "我的点数": "Mine",
   图案: 'Symbols',
-  该排奖金: 'Row prize',
+  "该排奖金": "Prize",
   '第 {n} 组': 'Set {n}',
   '凑满 21 ×{x}': 'Exactly 21 ×{x}',
   '{n} 星': '{n} stars',
@@ -194,11 +189,11 @@ export const ui: Record<string, string> = {
 
   /* ---- how each card is played ---- */
   '刮出三个一样的图案，得这个图案的奖金。': "Find three matching symbols to win that symbol's prize.",
-  '我的号码对上任一幸运号码，得它下面的奖金。': 'Match any of My numbers to a Lucky number to win the prize under it.',
+  "我的号码对上任一幸运号码，得它下面的奖金。": "Match any of My Numbers to a Lucky Number to win the prize under it.",
   '宝箱里刮出的奖金都归你。': 'Every prize you find in the chests is yours.',
   '刮出的奖金加起来，再乘以倍数。': 'Your prizes are added up, then multiplied by the Multiplier.',
   '三个爪印连成一线（横、竖、斜），得线端的奖金。': 'Three paws in a line (across, down or diagonal) win the prize at the end of that line.',
-  '同一行我的数比对面大，得这一行的奖金；一样大不算。': "Win a row's prize when My number beats Their number. A tie doesn't count.",
+  "同一行我的数比对面大，得这一行的奖金；一样大不算。": "Win a row's prize when yours beats theirs. Ties don't count.",
   '刮出🧧得它下面的奖金，刮出🏮得 {x} 倍。': 'Find 🧧 to win the prize under it; find 🏮 to win it ×{x}.',
   '同一排三个一样，得这一排右边的奖金。': 'Three alike in a row win the prize on the right of that row.',
   '一组两颗星加起来比守关喵大，得这一组的奖金；正好凑满 21，奖金 ×{x}（两颗 11 合计算 12）。':
@@ -209,4 +204,13 @@ export const ui: Record<string, string> = {
   '游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 {x} 倍。游戏二：刮出「{w}」字得它的奖金。两个游戏都算。':
     'Game 1: match any of My numbers to a Lucky number to win the prize under it; 🐉 wins it ×{x}. Game 2: find "{w}" to win its prize. Both games count.',
   隐私政策: 'Privacy policy',
+  "请长按手动复制": "Long-press to copy",
+  "幸运奖|title": "Lucky win!",
+  "小奖|title": "Small win!",
+  "中奖|title": "Medium win!",
+  "好运|title": "Nice win!",
+  "大奖|title": "Big win!",
+  "巨奖|title": "Huge win!",
+  "头奖|title": "Top prize!",
+  "未中奖|title": "No prize",
 };

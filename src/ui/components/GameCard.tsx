@@ -187,7 +187,8 @@ function ResultBadge({ r }: { r: RevealSummary }) {
       <div className="big">
         <CoinIcon />+{fmt(r.payout)}
       </div>
-      <div className="why">{parts.join(' · ')}</div>
+      {/* each part stays on one line (no "Combo / ×1.4") */}
+      <div className="why">{parts.map((p) => p.replace(/ /g, '\u00a0')).join(' · ')}</div>
     </div>
   );
 }
