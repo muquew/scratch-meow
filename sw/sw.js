@@ -70,8 +70,13 @@ self.addEventListener('fetch', (e) => {
         // offline: the start page for the app itself; any other address (e.g. a gift link whose "#" a
         // chat app turned into "%23") gets 404.html, which sends it on to the right place — the start
         // page served at a deeper path would look for its files in the wrong folder and never start
+        // (a page of its own that is in the offline copy, like privacy.html, is served as itself)
         .catch(() =>
-          caches.open(CACHE).then((c) => (isStartPage(req.url) ? c.match('./') : c.match('./404.html').then((r) => r || c.match('./')))),
+          caches.open(CACHE).then((c) =>
+            isStartPage(req.url)
+              ? c.match('./')
+              : c.match(req, { ignoreSearch: true }).then((own) => own || c.match('./404.html').then((r) => r || c.match('./'))),
+          ),
         ),
     );
     return;
