@@ -454,7 +454,7 @@ button.pill { cursor: pointer; }
   display: block; white-space: nowrap; padding: 0 6px; justify-self: stretch; text-align: center; font-size: 9.5px; font-weight: 900; line-height: 15px; letter-spacing: 0.5px; color: #8a2a12; border-radius: 4px;
   background: #fff7ec; box-shadow: inset 0 0 0 1.5px rgba(138, 42, 18, 0.55);
 }
-.ticket-foot .tf-text .num { white-space: nowrap; }
+.ticket-foot .tf-text .no { white-space: nowrap; }
 .ticket-foot .tf-text { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 10.5px; font-weight: 800; line-height: 1.35; }
 
 .result {
@@ -571,7 +571,7 @@ button.pill { cursor: pointer; }
 }
 textarea.input { min-height: 84px; resize: vertical; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { border: 2px solid var(--line); background: #fff; color: #2b1a14; border-radius: 999px; padding: 4px 10px; font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; min-height: 36px; }
+.chip { max-width: 100%; overflow-wrap: anywhere; border: 2px solid var(--line); background: #fff; color: #2b1a14; border-radius: 999px; padding: 4px 10px; font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; min-height: 36px; }
 .chip[aria-pressed='true'] { background: var(--gold); }
 .chip .x { border: 0; background: none; padding: 0 0 0 4px; cursor: pointer; font-weight: 900; color: var(--ink-2); }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -583,7 +583,7 @@ textarea.input { min-height: 84px; resize: vertical; }
   width: 100%; max-width: 380px; margin: 0 auto; border-radius: 22px; border: 3px solid var(--line); background: var(--gift-paper);
   box-shadow: 0 6px 0 var(--line); overflow: hidden; color: var(--gift-ink); position: relative;
 }
-.giftcard .gc-head { padding: 12px 16px 6px; text-align: center; font-weight: 900; font-size: 14px; color: var(--gift-ink); opacity: 0.85; }
+.giftcard .gc-head { overflow-wrap: anywhere; padding: 12px 16px 6px; text-align: center; font-weight: 900; font-size: 14px; color: var(--gift-ink); opacity: 0.85; }
 .giftcard .gc-area { margin: 8px 14px 16px; position: relative; border-radius: 14px; overflow: hidden; border: 2px dashed rgba(43, 26, 20, 0.3); }
 .giftcard .gc-face { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px 14px; gap: 6px; background: #fff; }
 .giftcard .gc-face .e { font-size: 54px; line-height: 1; }
@@ -609,7 +609,7 @@ textarea.input { min-height: 84px; resize: vertical; }
 .receiver .actions .btn.light { background: rgba(255, 255, 255, 0.88); color: #2b1a14; }
 /* top-aligned on purpose: content appearing after a reveal must never shift the card under a scratching finger */
 @media (min-height: 700px) { .receiver { padding-top: calc(var(--safe-top) + 7vh); } }
-.receiver .to { font-size: 22px; font-weight: 900; text-align: center; text-shadow: var(--gift-head-shadow, 0 2px 0 rgba(0, 0, 0, 0.2)); margin: 8px 0 0; line-height: 1.45; }
+.receiver .to { overflow-wrap: anywhere; font-size: 22px; font-weight: 900; text-align: center; text-shadow: var(--gift-head-shadow, 0 2px 0 rgba(0, 0, 0, 0.2)); margin: 8px 0 0; line-height: 1.45; }
 .receiver .sub { font-size: 14px; font-weight: 800; opacity: 0.92; text-align: center; margin-top: -10px; }
 .receiver .actions { display: grid; gap: 10px; width: 100%; max-width: 380px; }
 .receiver .brand { font-size: 12px; opacity: 0.8; font-weight: 700; text-align: center; }
@@ -759,3 +759,7 @@ p, .muted { text-wrap: pretty; }
 .share-box .row { flex-wrap: wrap; }
 .share-box .row .btn.grow { min-width: 104px; }
 .draft-banner { display: grid; gap: 10px; }
+
+/* a plain text link (隐私政策), in the game's colours rather than the browser's blue */
+.text-link { color: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: rgba(0, 0, 0, 0.25); text-underline-offset: 3px; }
+.text-link:hover { text-decoration-color: currentColor; }

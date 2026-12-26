@@ -255,6 +255,8 @@ function normalizeSettings(raw: unknown): Settings {
   for (const k of ['sound', 'haptics', 'reduceMotion', 'tapReveal', 'notify'] as const) if (typeof raw[k] === 'boolean') d[k] = raw[k] as boolean;
   if (raw.breakReminder === 0 || raw.breakReminder === 30 || raw.breakReminder === 60) d.breakReminder = raw.breakReminder;
   if (raw.numberFormat === 'cn' || raw.numberFormat === 'en' || raw.numberFormat === 'sci') d.numberFormat = raw.numberFormat;
+  // in English, 万/亿 only if the player picked it themselves (a save from Chinese play carries it along)
+  if (d.numberFormat === 'cn' && lang() === 'en' && !numberFormatChosen()) d.numberFormat = 'en';
   if (raw.buyMode === 1 || raw.buyMode === 10 || raw.buyMode === 'max') d.buyMode = raw.buyMode;
   return d;
 }
@@ -290,6 +292,16 @@ export function parseSave(text: string, now: number): SaveFile {
 /** Shareable text form for export / import between devices. */
 export function exportCode(save: SaveFile): string {
   return 'GGM1:' + LZString.compressToBase64(serialize(save));
+}
+
+/** Set when the player picks a number style in Settings: their pick then wins over the language. */
+export const NF_CHOSEN_KEY = 'guaguamiao.numberFormatChosen';
+export function numberFormatChosen(): boolean {
+  try {
+    return !!localStorage.getItem(NF_CHOSEN_KEY);
+  } catch {
+    return false;
+  }
 }
 
 export function importCode(code: string, now: number): SaveFile | null {

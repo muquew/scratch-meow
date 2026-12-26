@@ -7,7 +7,7 @@ import { useStore } from '../../game/store';
 import { Icon } from '../components/Icon';
 import { useFmt, useGameNow } from '../components/Num';
 import { copyText, isNative, requestReminderPermission, storageGet, storageRemove } from '../../platform/native';
-import { BACKUP_KEY } from '../../game/save';
+import { BACKUP_KEY, NF_CHOSEN_KEY, numberFormatChosen } from '../../game/save';
 import { INSTALL_STEPS, promptInstall, useInstallWay } from '../../platform/install';
 import { chooseLang, lang, langChoice, t, type LangChoice } from '../../i18n';
 
@@ -97,7 +97,7 @@ function Collection() {
                     <span key={l} className={on ? '' : 'off'} title={t('{level} {n}倍', { level: t(LEVEL_NAMES[l]), n: PRIZE_MULTS[l] })}>
                       {/* symbols stand for prize levels only on 三连 and 寻宝 cards; elsewhere show the prize itself */}
                       {seen && def.mechanic !== 'match3' && def.mechanic !== 'treasure' ? (
-                        <b className="lvname">{t(LEVEL_NAMES[l])}</b>
+                        <b className="lvname">{t(LEVEL_NAMES[l] + '|short')}</b>
                       ) : (
                         <i className="sym">{seen ? def.symbols[l] : '?'}</i>
                       )}
@@ -181,7 +181,7 @@ function Stats() {
     [t('亲手刮的最大单笔'), fmt(g.stats.biggestWin)],
     [t('亲手刮的最高倍数'), g.stats.bestMult ? t('{n} 倍', { n: g.stats.bestMult }) : '—'],
     [t('头奖次数（含猫咪）'), String(g.stats.jackpots)],
-    [t('金卡'), t('{n} 张', { n: g.stats.goldenCards })],
+    [t('金卡|stat'), t('{n} 张', { n: g.stats.goldenCards })],
     [t('抢到红包'), t('{n} 个', { n: g.stats.eventsCaught })],
     [t('最高连刮'), t('{n} 层', { n: g.stats.bestCombo })],
     [t('现有猫咪'), t('{n} 只', { n: totalCats(g) })],
@@ -349,8 +349,12 @@ function Settings() {
               // numbers follow the language when they were the other language's style (万/亿 ↔ K/M/B)
               const next = choice === 'auto' ? (navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en') : choice;
               const nf = useStore.getState().settings.numberFormat;
-              if (next === 'en' && nf === 'cn') setSetting('numberFormat', 'en');
-              if (next === 'zh' && nf === 'en') setSetting('numberFormat', 'cn');
+              const chosen = numberFormatChosen();
+              // only when the language really changes, and not over a style the player picked
+              if (!chosen && next !== lang()) {
+                if (next === 'en' && nf === 'cn') setSetting('numberFormat', 'en');
+                if (next === 'zh' && nf === 'en') setSetting('numberFormat', 'cn');
+              }
               chooseLang(choice);
             }} data-testid="set-lang">
             <option value="auto">{t('跟随系统')} · Auto</option>
@@ -363,7 +367,14 @@ function Settings() {
             {t('数字显示')}
             <small>{t('例：12.3万 / 123K / 1.23e5')}</small>
           </label>
-          <select id="set-format" className="input" style={{ width: 'auto', minHeight: 40 }} value={settings.numberFormat} onChange={(e) => setSetting('numberFormat', e.target.value as NumberFormat)}>
+          <select id="set-format" className="input" style={{ width: 'auto', minHeight: 40 }} value={settings.numberFormat} onChange={(e) => {
+            setSetting('numberFormat', e.target.value as NumberFormat);
+            try {
+              localStorage.setItem(NF_CHOSEN_KEY, '1');
+            } catch {
+              /* not kept */
+            }
+          }}>
             <option value="cn">{t('万 / 亿')}</option>
             <option value="en">K / M / B</option>
             <option value="sci">{t('科学计数')}</option>
@@ -404,8 +415,28 @@ function Settings() {
 
 type Seg = 'coll' | 'ach' | 'stats' | 'set';
 
+/** The part of 我的 on screen, kept for this visit: switching language (a reload) comes back to it. */
+const SEG_KEY = 'guaguamiao.meSeg';
+function savedSeg(): Seg {
+  try {
+    const v = sessionStorage.getItem(SEG_KEY);
+    return v === 'ach' || v === 'stats' || v === 'set' ? v : 'coll';
+  } catch {
+    return 'coll';
+  }
+}
+
+
 export function MeScreen() {
-  const [seg, setSeg] = useState<Seg>('coll');
+  const [seg, setSegState] = useState<Seg>(savedSeg);
+  const setSeg = (s: Seg) => {
+    setSegState(s);
+    try {
+      sessionStorage.setItem(SEG_KEY, s);
+    } catch {
+      /* not kept */
+    }
+  };
   const unseen = useStore((s) => Object.keys(s.game.achievements).length - s.ui.seenAchievements);
   const labels: [Seg, string][] = [
     ['coll', t('图鉴')],

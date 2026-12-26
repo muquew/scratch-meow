@@ -47,7 +47,7 @@ export const common: Record<string, string> = {
   游戏区: 'Play area',
   奖金区: 'Prizes',
   倍数: 'Multiplier',
-  宝箱: 'Chest',
+  "宝箱": "Chests",
   守关喵: 'Gatekeeper cat',
   我的字: 'My letters',
   卡号: 'Card no.',

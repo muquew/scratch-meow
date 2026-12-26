@@ -51,7 +51,7 @@ const CounterRow = memo(function CounterRow({
           {t(def.name)} <small>{t(def.cat.breed)}</small>
         </div>
         <div className="stats">
-          <span>{cats > 0 ? t('每秒 {n} 张', { n: cps >= 10 ? fmt(cps) : cps.toFixed(2) }) : t('每只每秒刮 {n} 张', { n: perCat.toFixed(3) })}</span>
+          <span>{cats > 0 ? t('每秒 {n} 张', { n: cps >= 10 ? fmt(cps) : cps.toFixed(2) }) : t('每只每秒刮 {n} 张', { n: perCat.toFixed(2) })}</span>
           <span className="num">
             <CoinIcon /> {t('{n}/秒', { n: fmt(income) })}
           </span>

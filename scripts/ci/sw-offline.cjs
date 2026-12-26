@@ -105,6 +105,11 @@ const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ') + msg); if (!o
     const o = await page.evaluate(() => !!document.querySelector('[data-testid=receiver]'));
     check(o, `offline ${form.slice(0, 9)}… gift link opens the card (card=${o})`);
   }
+  // offline, the privacy policy (never visited, so only the offline copy has it) opens as itself
+  await page.goto(`${U}privacy.html`).catch((e) => console.log('goto err', e.message));
+  await page.waitForTimeout(1500);
+  const pp = await page.evaluate(() => ({ url: location.pathname, h1: document.querySelector('h1')?.textContent ?? '' }));
+  check(pp.url.endsWith('/privacy.html') && pp.h1.includes('隐私政策'), `offline privacy.html opens the policy (${pp.url}, h1=${pp.h1})`);
   await browser.close();
 
   // scenario B (reviewer #1/#2): v1 visited, deploy v2, then a fresh load — no false pill, offline works afterwards

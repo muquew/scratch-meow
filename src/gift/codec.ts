@@ -115,7 +115,7 @@ function maskLottery(s: string | undefined): string | undefined {
   return s === undefined ? s : s.replace(new RegExp(LOTTERY, 'gi'), (m) => '＊'.repeat([...m].length));
 }
 /** In English the editor also refuses these (a link is filtered by the list above only). */
-const LOTTERY_EN = /lotter(?:y|ies)|lotto|jackpot|[$€£]/i;
+const LOTTERY_EN = /\b(?:lotter(?:y|ies)|lotto|jackpots?)\b|[$€£＄￡￥]/i;
 /** What the editor refuses to put on a card: the words and signs above, and in English the English ones too. */
 export function refusedOnCard(s: string | undefined): boolean {
   return hasLotteryWords(s) || (lang() === 'en' && !!s && LOTTERY_EN.test(s));

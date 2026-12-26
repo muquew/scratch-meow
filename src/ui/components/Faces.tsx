@@ -541,7 +541,7 @@ export function TicketFooter({ tier, uid }: { tier: number; uid: string }) {
       </div>
       <div className="tf-text">
         <span className="num">
-          {t('卡号')} {no}
+          {t('卡号')} <span className="no">{no}</span>
         </span>
       </div>
     </div>

@@ -31,6 +31,8 @@
       (function () {
         try {
           var c = localStorage.getItem('guaguamiao.lang');
+          // (a save from before languages existed was played in Chinese: see src/i18n)
+          if (!c && !localStorage.getItem('guaguamiao.langSeen') && localStorage.getItem('guaguamiao.save')) c = 'zh';
           var en = c ? c === 'en' : !/^zh/i.test(navigator.language || '');
           if (!en) return;
           document.documentElement.lang = 'en';

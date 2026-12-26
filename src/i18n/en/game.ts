@@ -78,8 +78,7 @@ export const game: Record<string, string> = {
   红包雷达: 'Envelope Radar',
   '红包出现得更频繁（-12% 间隔）': 'Lucky envelopes come more often (-12% wait)',
   午睡软垫: 'Nap Cushion',
-  '离线收益上限 +1 小时': 'Offline earnings cap +1 hour',
-
+  "离线收益上限 +1 小时": "Away earnings cap +1 hour",
   /* ---------------- talents (the 4 that unlock a card share its name) ---------------- */
   开张大吉: 'Grand Opening',
   '每次转运后自带 2000 金币，并直接解锁「幸运号码」': 'Start every Prestige with 2,000 coins and Lucky Numbers unlocked',
@@ -97,7 +96,7 @@ export const game: Record<string, string> = {
   招财体质: 'Born Lucky',
   '好运铃铛上限 +5 级，中奖率上限 80% → 90%': 'Lucky Bell max +5 levels; win rate cap 80% → 90%',
   美梦成真: 'Sweet Dreams',
-  '离线收益效率 60% → 100%，上限 ×2': 'Offline earnings rate 60% → 100%, cap ×2',
+  "离线收益效率 60% → 100%，上限 ×2": "Away earnings rate 60% → 100%, cap ×2",
   金卡大师: 'Golden Card Master',
   '金卡奖金 ×7 → ×15': 'Golden card prizes ×7 → ×15',
   '解锁第 10 种卡「九命连珠」': 'Unlocks card 10: Nine Lives Connect',
@@ -134,8 +133,7 @@ export const game: Record<string, string> = {
   '所有升级永久 8 折': 'All upgrades 20% off forever',
   从头再来: 'Clean Slate',
   这一轮所有天赋都不起作用: 'Talents do nothing this run',
-  '离线收益上限永久 +2 小时': 'Offline earnings cap +2 hours forever',
-
+  "离线收益上限永久 +2 小时": "Away earnings cap +2 hours forever",
   /* ---------------- achievements: name, goal ---------------- */
   第一刮: 'First Scratch',
   '亲手刮开第 1 张卡': 'Scratch your first card',
@@ -208,11 +206,11 @@ export const game: Record<string, string> = {
   停不下来: "Can't Stop",
   '连刮达到满层 10 层': 'Reach the max Combo of 10',
   图鉴一页: 'First Page',
-  '集齐 1 种卡的全部奖级': 'Find every prize of 1 card type',
+  "集齐 1 种卡的全部奖级": "Find every prize on 1 card type",
   图鉴半本: 'Halfway There',
-  '集齐 4 种卡的全部奖级': 'Find every prize of 4 card types',
+  "集齐 4 种卡的全部奖级": "Find every prize on 4 card types",
   图鉴大全: 'Complete Collection',
-  '集齐全部 12 种卡的奖级': 'Find every prize of all 12 card types',
+  "集齐全部 12 种卡的奖级": "Find every prize on all 12 card types",
   '头奖！': 'Top Prize!',
   '任意方式刮出 1 次头奖': 'Find a top prize, any way',
   头奖专业户: 'Top Prize Regular',

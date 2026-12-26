@@ -51,6 +51,8 @@ export interface GiftTemplate {
   redraw?: boolean;
   /** offered in Chinese only (红包口令 is about a Chinese payment app's red packets); a received card still opens */
   zhOnly?: boolean;
+  /** The card's emoji in English, where the Chinese one doesn't fit (🍜 over "Pizza"). */
+  emojiEn?: string;
 }
 
 export const GIFT_TEMPLATES: GiftTemplate[] = [
@@ -86,7 +88,7 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
   },
   {
     id: 'food', name: '今天吃什么', icon: '🍜', desc: '每刮一次随机一个答案', theme: 'mint', mode: 'random',
-    cover: '今天吃什么？刮！', options: ['火锅', '烧烤', '麻辣烫', '寿司', '炸鸡', '螺蛳粉', '饺子', '汉堡'], emoji: '🍜', redraw: true,
+    cover: '今天吃什么？刮！', options: ['火锅', '烧烤', '麻辣烫', '寿司', '炸鸡', '螺蛳粉', '饺子', '汉堡'], emoji: '🍜', emojiEn: '🍽️', redraw: true,
   },
   {
     id: 'lottery', name: '随机抽签', icon: '🎲', desc: '谁洗碗？刮了就知道', theme: 'sky', mode: 'random',

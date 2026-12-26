@@ -7,13 +7,14 @@ import { clipText, decodeGift, encodeGift, extractGiftCode, giftLink, giftLinkPr
 import { EMOJI_CHOICES, GIFT_TEMPLATES, GIFT_THEMES, offeredTemplates, PICK_BOXES, templateById, templateTexts, type GiftTemplateId } from './templates';
 import { sfx } from '../engine/audio';
 import { setInnerBack } from '../ui/nav';
-import { t } from '../i18n';
+import { EN } from '../i18n/en';
+import { lang, t } from '../i18n';
 
 /** A new card from a template, its texts in the player's language. */
 function fromTemplate(id: GiftTemplateId): GiftPayload {
   const tpl = templateById(id);
   const d = templateTexts(tpl);
-  return { v: 1, t: id, th: tpl.theme, c: d.cover, h: d.headline, m: d.message, e: tpl.emoji, o: d.options };
+  return { v: 1, t: id, th: tpl.theme, c: d.cover, h: d.headline, m: d.message, e: (lang() === 'en' && tpl.emojiEn) || tpl.emoji, o: d.options };
 }
 
 /* An unsent card being written is kept on this device: switching tabs, catching a red envelope or
@@ -23,8 +24,22 @@ const DRAFT_KEY = 'guaguamiao.giftDraft';
 function loadDraft(): GiftPayload | null {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<GiftPayload> | null;
-    if (!d || typeof d !== 'object' || !GIFT_TEMPLATES.some((x) => x.id === d.t)) return null;
+    if (!d || typeof d !== 'object' || !offeredTemplates().some((x) => x.id === d.t)) return null;
     const base = fromTemplate(d.t as GiftTemplateId);
+    // a text left as the template's own (in either language, the draft may be from before a language
+    // switch) becomes the template's text in this language
+    const tpl = GIFT_TEMPLATES.find((x) => x.id === d.t)!;
+    const defaults = (zh?: string) => (zh ? [zh, EN[zh]] : []);
+    const own = (x: unknown, zh: string | undefined, now: string | undefined) => (typeof x === 'string' && defaults(zh).includes(x) ? now : x);
+    d.c = own(d.c, tpl.cover, base.c) as string | undefined;
+    d.h = own(d.h, tpl.headline, base.h) as string | undefined;
+    d.m = own(d.m, tpl.message, base.m) as string | undefined;
+    // the 男孩/女孩 answer and its welcome line, too
+    for (const zh of ['是个男孩！', '是个女孩！', '欢迎我们的小王子 💙', '欢迎我们的小公主 🎀']) {
+      if (d.h === zh || d.h === EN[zh]) d.h = t(zh);
+      if (d.m === zh || d.m === EN[zh]) d.m = t(zh);
+    }
+    if (Array.isArray(d.o)) d.o = d.o.map((o, i) => own(o, tpl.options?.[i], base.o?.[i]) as string);
     const str = (x: unknown, fallback?: string) => (typeof x === 'string' ? x : fallback);
     return {
       ...base,
@@ -95,10 +110,15 @@ const gender = () => ({
 function genderPick(p: GiftPayload, which: 'boy' | 'girl'): Partial<GiftPayload> {
   const G = gender();
   const g = G[which];
-  const ownMessage = !!p.m?.trim() && p.m !== G.boy.m && p.m !== G.girl.m;
+  // the welcome lines in either language count as ours (a draft may come from before a language switch)
+  const ours = ['欢迎我们的小王子 💙', '欢迎我们的小公主 🎀'].flatMap((zh) => [zh, EN[zh]]);
+  const ownMessage = !!p.m?.trim() && !ours.includes(p.m);
   const ownEmoji = !!p.e && !['🍼', G.boy.e, G.girl.e].includes(p.e);
   return { h: g.h, m: ownMessage ? p.m : g.m, e: ownEmoji ? p.e : g.e };
 }
+
+/** A limit as the editor's labels state it: in English, in letters (a Latin letter counts ½, see textUnits). */
+const shownLimit = (n: number) => (lang() === 'en' ? n * 2 : n);
 
 /** What the editor's preview shows while the card isn't complete yet. */
 function previewOf(p: GiftPayload, mode: 'fixed' | 'random' | 'pick'): GiftPayload {
@@ -238,7 +258,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
     }
     // a prefilled prompt like "口令：" alone isn't a message yet: prompt words and punctuation don't count
     // a red packet needs the code itself, not just the words around it ("支付宝口令：")
-    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/支付宝|微信|淘宝|吱|QQ|红包|口令|密码|领取|复制|打开|[\s\p{P}\p{S}]/giu, '') === '') {
+    if (clean && tpl.messageRequired && (clean.m ?? '').replace(/支付宝|微信|淘宝|吱|QQ|红包|口令|密码|领取|复制|打开|alipay|wechat|taobao|red ?packet|lucky ?envelope|envelope|code|password|copy|open|claim|[\s\p{P}\p{S}]/giu, '') === '') {
       setError(t(tpl.messageRequired));
       return;
     }
@@ -276,7 +296,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
       <div className="panel">
         <div className="field">
           <label htmlFor="g-to">
-            {t('送给')} <small>{t('{n} 字内，可不填', { n: LIMITS.name })}</small>
+            {t('送给')} <small>{t('{n} 字内，可不填', { n: shownLimit(LIMITS.name) })}</small>
           </label>
           <LimitedField id="g-to" value={p.to ?? ''} limit={LIMITS.name} placeholder={t('TA 的名字')} onValue={(v) => set({ to: v })} />
         </div>
@@ -291,7 +311,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
             {Array.from({ length: PICK_BOXES }, (_, i) => (
               <div className="field" key={i}>
                 <label htmlFor={`g-o${i}`}>
-                  {t('格子 {n} 里藏的', { n: i + 1 })} <small>{t('{n} 字内，位置会随机打乱', { n: LIMITS.option })}</small>
+                  {t('格子 {n} 里藏的', { n: i + 1 })} <small>{t('{n} 字内，位置会随机打乱', { n: shownLimit(LIMITS.option) })}</small>
                 </label>
                 <LimitedField
                   id={`g-o${i}`}
@@ -308,7 +328,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
             ))}
             <div className="field">
               <label htmlFor="g-m">
-                {t('刮开后显示的话')} <small>{t('{n} 字内，可不填', { n: LIMITS.message })}</small>
+                {t('刮开后显示的话')} <small>{t('{n} 字内，可不填', { n: shownLimit(LIMITS.message) })}</small>
               </label>
               <LimitedField multiline lines id="g-m" value={p.m ?? ''} limit={LIMITS.message} placeholder={tpl.messageHint && t(tpl.messageHint)} onValue={(v) => set({ m: v })} />
             </div>
@@ -317,7 +337,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
           <>
             <div className="field">
               <label htmlFor="g-h">
-                {t('刮开后的大字')} <small>{t('{n} 字内，必填', { n: LIMITS.headline })}</small>
+                {t('刮开后的大字')} <small>{t('{n} 字内，必填', { n: shownLimit(LIMITS.headline) })}</small>
               </label>
               <LimitedField id="g-h" value={p.h ?? ''} limit={LIMITS.headline} placeholder={tpl.headlineHint && t(tpl.headlineHint)} onValue={(v) => set({ h: v })} />
               {p.t === 'gender' && (
@@ -333,7 +353,7 @@ function Editor({ initial, onDone, onCancel }: { initial: GiftPayload; onDone(r:
             </div>
             <div className="field">
               <label htmlFor="g-m">
-                {t('补充的话')} <small>{t('{n} 字内', { n: LIMITS.message })}</small>
+                {t('补充的话')} <small>{t('{n} 字内', { n: shownLimit(LIMITS.message) })}</small>
               </label>
               <LimitedField multiline lines id="g-m" value={p.m ?? ''} limit={LIMITS.message} placeholder={tpl.messageHint && t(tpl.messageHint)} onValue={(v) => set({ m: v })} />
             </div>

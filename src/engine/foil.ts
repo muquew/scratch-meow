@@ -76,13 +76,10 @@ export interface FoilOptions {
 
 const FONT = '"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif';
 
-/**
- * A text's width in ems, roughly, for sizing it to fit: a Chinese character is one em wide; a text
- * with none (English) is counted at about 0.68 em a letter, so it isn't shrunk as if each letter
- * were a whole character (or skipped as unreadable).
- */
-function ems(text: string): number {
-  return /[\u3400-\u9fff]/.test(text) ? text.length : text.length * 0.68;
+/** A text's width in ems, measured in the font it is printed in (Chinese, English and capitals alike). */
+function ems(ctx: CanvasRenderingContext2D, text: string, weight = 900): number {
+  ctx.font = `${weight} 100px ${FONT}`;
+  return ctx.measureText(text).width / 100 || text.length;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -93,14 +90,14 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 
 /** Text printed on the foil, centred in a box; skipped when it can't be read at that size. */
 function foilText(ctx: CanvasRenderingContext2D, pal: (typeof PALETTES)[FoilKind], text: string, sub: string | undefined, x: number, y: number, w: number, h: number, max: number) {
-  const size = Math.min((w * 0.9) / (ems(text) * 1.15), h / (sub ? 3.2 : 2.2), max);
+  const size = Math.min((w * 0.9) / ems(ctx, text), h / (sub ? 3.2 : 2.2), max);
   if (size < 11) return;
+  const s2 = Math.max(11, size * 0.42);
+  const showSub = !!sub && h > size * 1.4 + s2 * 1.4 && ems(ctx, sub, 700) * s2 < w * 0.92;
   ctx.font = `900 ${size}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const cx = x + w / 2;
-  const s2 = Math.max(11, size * 0.42);
-  const showSub = !!sub && h > size * 1.4 + s2 * 1.4 && ems(sub) * s2 * 1.1 < w * 0.92;
   const cy = y + (showSub ? h / 2 - size * 0.35 : h / 2);
   ctx.fillStyle = pal.hi;
   ctx.fillText(text, cx + 1, cy + 1.5);
@@ -182,7 +179,7 @@ export function foilPainter(opts: FoilOptions = {}): CoverPainter {
       // label
       if (opts.label) {
         // the whole label fits the foil's width (a 16-character gift cover on a narrow phone too)
-        const size = Math.max(11, Math.min(w / (ems(opts.label) * 1.15), h / 4.2, 34));
+        const size = Math.max(11, Math.min((w * 0.9) / ems(ctx, opts.label), h / 4.2, 34));
         ctx.font = `900 ${size}px ${FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';

@@ -45,7 +45,7 @@ export const ui: Record<string, string> = {
   '会清零：': 'Resets: ',
   '会保留：': 'Keeps: ',
   "福气、天赋、成就、图鉴、统计、送出的卡": "Fortune, talents, awards, collection, stats, cards you made",
-  '转运后所有奖金 ×{after}（现在 ×{now}）': 'After prestige, all prizes ×{after} (now ×{now})',
+  "转运后所有奖金 ×{after}（现在 ×{now}）": "After Prestige, all prizes ×{after} (now ×{now})",
   "转运会结束正在进行的挑战「{name}」，之后随时可以再开。": "Prestige ends the challenge \"{name}\". You can start it again anytime.",
   "注意：还有 {n} 张没刮的卡，转运后会作废。": "Unscratched cards will be lost: {n}",
   '转运成功，获得 {n} 点福气': 'Prestige done: +{n} Fortune',
@@ -198,11 +198,9 @@ export const ui: Record<string, string> = {
   '同一排三个一样，得这一排右边的奖金。': 'Three alike in a row win the prize on the right of that row.',
   '一组两颗星加起来比守关喵大，得这一组的奖金；正好凑满 21，奖金 ×{x}（两颗 11 合计算 12）。':
     "Win a set's prize when its two stars add up to more than the Gatekeeper cat's. Exactly 21 makes it ×{x} (two 11s count as 12).",
-  '刮出的幸运号码会在上面的连珠卡上标出（中间格免费）。连成下面的图案之一就中，只算最高的一个。':
-    'Lucky numbers you scratch are marked on the board above (the middle square is free). Complete one of the patterns below to win; only the best one counts.',
+  "刮出的幸运号码会在上面的连珠卡上标出（中间格免费）。连成下面的图案之一就中，只算最高的一个。": "Lucky Numbers you scratch are marked on the board above (the middle square is free). Make one of the patterns below to win; only the best one counts.",
   '刮出的字会点亮上面的词，拼成的词越多奖越大。': 'Letters you scratch light up the words above. The more words you complete, the bigger the prize.',
-  '游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 {x} 倍。游戏二：刮出「{w}」字得它的奖金。两个游戏都算。':
-    'Game 1: match any of My numbers to a Lucky number to win the prize under it; 🐉 wins it ×{x}. Game 2: find "{w}" to win its prize. Both games count.',
+  "游戏一：我的号码对上任一幸运号码，得它下面的奖金；刮出🐉得 {x} 倍。游戏二：刮出「{w}」字得它的奖金。两个游戏都算。": "Game 1: match any of My Numbers to a Lucky Number to win the prize under it; a 🐉 pays {x}×. Game 2: scratch the word {w} to win its prize. Both games count.",
   隐私政策: 'Privacy policy',
   "请长按手动复制": "Long-press to copy",
   "幸运奖|title": "Lucky win!",
@@ -213,4 +211,15 @@ export const ui: Record<string, string> = {
   "巨奖|title": "Huge win!",
   "头奖|title": "Top prize!",
   "未中奖|title": "No prize",
+  "每日福袋|award": "Daily Treat",
+  "金卡|stat": "Golden cards",
+  "转运|count": "Prestiges",
+  "未中奖|short": "None",
+  "幸运奖|short": "Lucky",
+  "小奖|short": "Small",
+  "中奖|short": "Mid",
+  "好运|short": "Nice",
+  "大奖|short": "Big",
+  "巨奖|short": "Huge",
+  "头奖|short": "Top",
 };

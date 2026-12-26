@@ -25,6 +25,23 @@ function deviceLang(): Lang {
   return first.startsWith('zh') ? 'zh' : 'en';
 }
 
+/**
+ * Everyone who played before the game had languages played it in Chinese: the first time this
+ * version starts on a device that already has a save, that player keeps Chinese (an English phone
+ * doesn't switch them). A device seen once (save or not) is never pinned later.
+ */
+const SEEN_KEY = 'guaguamiao.langSeen';
+function keepChineseForEarlierPlayers() {
+  try {
+    if (localStorage.getItem(SEEN_KEY)) return;
+    localStorage.setItem(SEEN_KEY, '1');
+    if (!localStorage.getItem(LANG_KEY) && localStorage.getItem('guaguamiao.save')) localStorage.setItem(LANG_KEY, 'zh');
+  } catch {
+    /* storage blocked: nothing to keep */
+  }
+}
+if (typeof document !== 'undefined') keepChineseForEarlierPlayers();
+
 export function langChoice(): LangChoice {
   try {
     const v = localStorage.getItem(LANG_KEY);

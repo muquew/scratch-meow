@@ -201,8 +201,7 @@ export const gift: Record<string, string> = {
   '把口令发给 {to}，在「送卡」里粘贴就能刮': 'Send this code to {to}. They paste it in Gift to scratch.',
   '把口令发给 TA，在「送卡」里粘贴就能刮': 'Send this code. They paste it in Gift to scratch.',
   分享二维码: 'QR code to share',
-  '二维码没加载出来（刮刮喵可能刚更新过）。链接照样能发；想要二维码，':
-    "The QR code didn't load (the game may have just updated). The link still works. For a QR code, ",
+  "二维码没加载出来（刮刮喵可能刚更新过）。链接照样能发；想要二维码，": "The QR code didn't load (the game may have just updated). The link still works. To get the QR code: ",
   刷新一下: 'Reload',
   分享链接: 'Link to share',
   分享口令: 'Code to share',

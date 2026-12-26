@@ -18,7 +18,7 @@ import { shareBase } from '../gift/codec';
 import { AnimatedNumber, useFmt, useGameNow, useMult } from './components/Num';
 import { CatFace } from './components/CatFace';
 import { CoinIcon, FuIcon, Icon } from './components/Icon';
-import { t } from '../i18n';
+import { lang, t } from '../i18n';
 
 /* ---------------- HUD ---------------- */
 
@@ -615,7 +615,7 @@ export function Modals() {
           <p className="muted">{t('{nocash}概率在「我的 › 图鉴」公示。', { nocash: noCash() })}</p>
           <p className="muted">{t('进度只存在你的设备上。版本 {v}', { v: __APP_VERSION__ })}</p>
           <p className="muted">
-            <a href={privacyUrl()} target="_blank" rel="noopener" data-testid="privacy-link">
+            <a className="text-link" href={privacyUrl() + (lang() === 'en' ? '#en' : '')} target="_blank" rel="noopener" data-testid="privacy-link">
               {t('隐私政策')}
             </a>
           </p>
@@ -659,7 +659,7 @@ export function Modals() {
             <dd>{t('{n} 张', { n: fmt(game.stats.handCards) })}</dd>
             <dt>{t('猫咪刮开')}</dt>
             <dd>{t('{n} 张', { n: fmt(game.stats.catCards) })}</dd>
-            <dt>{t('转运')}</dt>
+            <dt>{t('转运|count')}</dt>
             <dd>{t('{n} 次', { n: game.prestiges })}</dd>
             <dt>{t('完成挑战')}</dt>
             <dd>{t('{n} 个', { n: Object.keys(game.challengesDone).length })}</dd>
