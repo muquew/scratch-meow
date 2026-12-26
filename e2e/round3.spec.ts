@@ -35,7 +35,8 @@ test.describe('editor limits', () => {
 
   test('typing into a full field changes nothing (like a length limit), and the caret stays put', async ({ page }) => {
     await openEditor(page, 'redpacket');
-    const full = '新年快乐'.repeat(27) + '口令：8888-6666'; // 108 + 12 = 120: exactly the limit
+    // 108 + 12 = 120: exactly the limit (Chinese characters count 1 each; digits would count ½)
+    const full = '新年快乐'.repeat(27) + '口令：八八八八六六六六六';
     const ta = page.locator('#g-m');
     await ta.fill(full);
     expect(await ta.inputValue()).toBe(full);
