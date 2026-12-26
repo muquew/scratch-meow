@@ -8,6 +8,7 @@ import { GiftCard, loadPick, savePick, seedFromCode } from './GiftCard';
 import { setReturnToShare } from './GiftScreen';
 import { decodeGift, giftLinkProblem } from './codec';
 import { headInk, templateById, themeById } from './templates';
+import { t } from '../i18n';
 
 const previewSeed = Math.floor(Math.random() * 2 ** 31);
 
@@ -40,9 +41,9 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   }, []);
 
   useEffect(() => {
-    document.title = payload ? '你收到一张刮刮卡 · 刮刮喵' : '刮刮喵';
+    document.title = payload ? t('你收到一张刮刮卡 · 刮刮喵') : t('刮刮喵');
     return () => {
-      document.title = '刮刮喵';
+      document.title = t('刮刮喵');
     };
   }, [payload]);
 
@@ -51,18 +52,20 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
       <main className="receiver" style={{ '--gift-bg': themeById('sunset').bg, '--gift-head': headInk(themeById('sunset')), '--gift-head-shadow': 'none' } as CSSProperties}>
         {giftLinkProblem(code) === 'newer' ? (
           <>
-            <h1 className="to">这张卡要新版刮刮喵才能打开</h1>
-            <div className="sub" data-testid="gift-newer">它是用更新的版本做的。更新刮刮喵（网页版刷新一下就好）后，再点一次链接。</div>
+            <h1 className="to">{t('这张卡要新版刮刮喵才能打开')}</h1>
+            <div className="sub" data-testid="gift-newer">
+              {t('它是用更新的版本做的。更新刮刮喵（网页版刷新一下就好）后，再点一次链接。')}
+            </div>
           </>
         ) : (
           <>
-            <h1 className="to">这张卡好像坏掉了</h1>
-            <div className="sub">链接可能没复制完整。请让对方重新发一次。</div>
+            <h1 className="to">{t('这张卡好像坏掉了')}</h1>
+            <div className="sub">{t('链接可能没复制完整。请让对方重新发一次。')}</div>
           </>
         )}
         <div className="actions">
           <button className="btn big primary block" onClick={() => onExit('scratch')}>
-            去玩刮刮喵
+            {t('去玩刮刮喵')}
           </button>
         </div>
       </main>
@@ -77,21 +80,21 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
   const sub =
     made
       ? tpl.mode === 'fixed'
-        ? '预览：TA 打开后看到的就是这样'
-        : '预览：随机结果和格子顺序以对方那边为准'
+        ? t('预览：TA 打开后看到的就是这样')
+        : t('预览：随机结果和格子顺序以对方那边为准')
       : tpl.mode === 'random'
         ? tapReveal
-          ? '轻点卡面，看看老天怎么说'
-          : '刮开看看老天怎么说'
+          ? t('轻点卡面，看看老天怎么说')
+          : t('刮开看看老天怎么说')
         : tpl.mode === 'pick'
           ? remembered !== undefined
-            ? '你已经选过了，这是你的选择'
+            ? t('你已经选过了，这是你的选择')
             : tapReveal
-              ? '凭直觉点开一个格子，选定不能反悔'
-              : '凭直觉选一个格子刮开，选定不能反悔'
+              ? t('凭直觉点开一个格子，选定不能反悔')
+              : t('凭直觉选一个格子刮开，选定不能反悔')
           : tapReveal
-            ? '轻点卡面揭晓'
-            : '用手指把涂层刮开';
+            ? t('轻点卡面揭晓')
+            : t('用手指把涂层刮开');
 
   const onReveal = (choice: string | null) => {
     setResult(choice);
@@ -112,7 +115,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
       style={{ '--gift-bg': theme.bg, '--gift-head': headInk(theme), '--gift-head-shadow': headInk(theme) === '#ffffff' ? undefined : 'none' } as CSSProperties}
       data-testid="receiver"
     >
-      <h1 className="to">{payload.fr ? `${payload.fr} 送你一张刮刮卡` : '你收到一张刮刮卡'}</h1>
+      <h1 className="to">{payload.fr ? t('{fr} 送你一张刮刮卡', { fr: payload.fr }) : t('你收到一张刮刮卡')}</h1>
       <div className="sub" data-testid="receiver-sub">
         {sub}
       </div>
@@ -139,7 +142,7 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
               onExit('gift');
             }}
           >
-            <Icon name="back" /> 回到分享页
+            <Icon name="back" /> {t('回到分享页')}
           </button>
         )}
         {result !== undefined && tpl.mode === 'random' && tpl.redraw && (
@@ -152,19 +155,19 @@ export function GiftReceiver({ code, onExit }: { code: string; onExit(tab: 'gift
               setArmed(false);
             }}
           >
-            <Icon name="refresh" /> 不服，再刮一次
+            <Icon name="refresh" /> {t('不服，再刮一次')}
           </button>
         )}
         {result !== undefined && !made && (
           <button className="btn big block" disabled={!armed} onClick={() => onExit('gift')} data-testid="make-own">
-            <Icon name="gift" /> 我也做一张送人
+            <Icon name="gift" /> {t('我也做一张送人')}
           </button>
         )}
         <button className="btn block light" onClick={() => onExit('scratch')}>
-          <Icon name="cat" /> 玩「刮刮喵」刮卡小游戏
+          <Icon name="cat" /> {t('玩「刮刮喵」刮卡小游戏')}
         </button>
       </div>
-      <div className="brand">刮刮喵 · 卡片内容只存在链接里</div>
+      <div className="brand">{t('刮刮喵 · 卡片内容只存在链接里')}</div>
     </main>
   );
 }

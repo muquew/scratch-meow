@@ -4,6 +4,7 @@ import { seeded } from '../game/rng';
 import { ScratchCard } from '../ui/components/ScratchCard';
 import { PICK_BOXES, templateById, themeById } from './templates';
 import { seedFromCode, type GiftPayload } from './codec';
+import { t } from '../i18n';
 
 const SESSION_SEED = Math.floor(Math.random() * 2 ** 31);
 
@@ -142,8 +143,13 @@ function SingleCard({
   return (
     <div className="giftcard" style={style} data-testid="gift-card" ref={cardRef}>
       <div className="gc-head">
-        {payload.to ? `给 ${payload.to} 的` : '一张'}
-        {tpl.mode === 'random' ? '随机签' : '刮刮卡'}
+        {tpl.mode === 'random'
+          ? payload.to
+            ? t('给 {to} 的随机签', { to: payload.to })
+            : t('一张随机签')
+          : payload.to
+            ? t('给 {to} 的刮刮卡', { to: payload.to })
+            : t('一张刮刮卡')}
       </div>
       <div className="gc-area">
         <ScratchCard
@@ -155,7 +161,7 @@ function SingleCard({
           revealed={revealed}
           tapReveal={tapReveal}
           showHint
-          hintText={tapReveal ? '轻点揭晓 👆' : '👆 刮开看看'}
+          hintText={tapReveal ? t('轻点揭晓 👆') : t('👆 刮开看看')}
           onReveal={() => {
             setRevealed(true);
             onReveal?.(choice);
@@ -179,7 +185,7 @@ function SingleCard({
         </ScratchCard>
       </div>
       {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
-      <div className="gc-mark" data-testid="not-lottery">刮刮喵 · 娱乐卡 · 非彩票</div>
+      <div className="gc-mark" data-testid="not-lottery">{t('刮刮喵 · 娱乐卡 · 非彩票')}</div>
     </div>
   );
 }
@@ -241,17 +247,17 @@ function PickCard({
   };
   const status =
     open !== null
-      ? `你选了第 ${BOX_LABELS[open]} 个`
+      ? t('你选了第 {n} 个', { n: BOX_LABELS[open] })
       : picked !== null
-        ? `选定第 ${BOX_LABELS[picked]} 个，刮开它`
+        ? t('选定第 {n} 个，刮开它', { n: BOX_LABELS[picked] })
         : tapReveal
-          ? '三个格子只能点开一个，选好再点'
-          : '三个格子只能刮一个，选好再下手';
+          ? t('三个格子只能点开一个，选好再点')
+          : t('三个格子只能刮一个，选好再下手');
 
   return (
     <div className="giftcard pick" style={style} data-testid="gift-card">
       <div className="gc-head">
-        {payload.to ? `给 ${payload.to} 的` : '一张'}三选一盲盒
+        {payload.to ? t('给 {to} 的三选一盲盒', { to: payload.to }) : t('一张三选一盲盒')}
       </div>
       <div className="gc-cover-text">{payload.c}</div>
       <div className="gc-pick-status" data-testid="pick-status" aria-live="polite" ref={statusRef} tabIndex={-1}>
@@ -270,7 +276,7 @@ function PickCard({
                 revealed={open === slot || (peek && locked)}
                 tapReveal={tapReveal}
                 disabled={locked}
-                label={`第 ${BOX_LABELS[slot]} 个格子`}
+                label={t('第 {n} 个格子', { n: BOX_LABELS[slot] })}
                 canStart={() => mayOpen(slot)}
                 onFirstScratch={() => choose(slot)}
                 onReveal={() => {
@@ -301,12 +307,12 @@ function PickCard({
             }}
             data-testid="pick-peek"
           >
-            看看另外两个是什么
+            {t('看看另外两个是什么')}
           </button>
         </div>
       )}
       {payload.fr && <div className="gc-foot">—— {payload.fr}</div>}
-      <div className="gc-mark" data-testid="not-lottery">刮刮喵 · 娱乐卡 · 非彩票</div>
+      <div className="gc-mark" data-testid="not-lottery">{t('刮刮喵 · 娱乐卡 · 非彩票')}</div>
     </div>
   );
 }

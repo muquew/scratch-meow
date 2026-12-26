@@ -1,3 +1,5 @@
+import { lang, t } from '../i18n';
+
 export type GiftTemplateId =
   | 'birthday' | 'love' | 'pick3' | 'newyear' | 'gender' | 'redpacket' | 'food' | 'lottery'
   | 'thanks' | 'sorry' | 'cheer' | 'congrats' | 'custom';
@@ -47,6 +49,8 @@ export interface GiftTemplate {
   headlineRequired?: string;
   /** random cards: may the receiver scratch again for another answer? (not for 谁洗碗) */
   redraw?: boolean;
+  /** offered in Chinese only (红包口令 is about a Chinese payment app's red packets); a received card still opens */
+  zhOnly?: boolean;
 }
 
 export const GIFT_TEMPLATES: GiftTemplate[] = [
@@ -78,7 +82,7 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
   {
     id: 'redpacket', name: '红包口令', icon: '🧧', desc: '把红包口令藏起来', theme: 'gold', mode: 'fixed',
     cover: '刮开领红包', headline: '恭喜发财', message: '口令：', emoji: '🧧',
-    headlineHint: '一句吉利话', messageHint: '把红包口令写在这里', messageRequired: '把红包口令写上再发吧',
+    headlineHint: '一句吉利话', messageHint: '把红包口令写在这里', messageRequired: '把红包口令写上再发吧', zhOnly: true,
   },
   {
     id: 'food', name: '今天吃什么', icon: '🍜', desc: '每刮一次随机一个答案', theme: 'mint', mode: 'random',
@@ -115,7 +119,24 @@ export const GIFT_TEMPLATES: GiftTemplate[] = [
   },
 ];
 
-export const templateById = (id: GiftTemplateId) => GIFT_TEMPLATES.find((t) => t.id === id)!;
+export const templateById = (id: GiftTemplateId) => GIFT_TEMPLATES.find((x) => x.id === id)!;
+
+/** The templates offered on the list in the player's language. */
+export const offeredTemplates = () => GIFT_TEMPLATES.filter((x) => !x.zhOnly || lang() === 'zh');
+
+/**
+ * What the editor fills in from a template, in the player's language: an English player sends an
+ * English card. (The Chinese texts above stay the template's own: a link leaves out a Chinese cover
+ * equal to them, and a received card fills it back in.)
+ */
+export function templateTexts(tpl: GiftTemplate): { cover: string; headline?: string; message?: string; options?: string[] } {
+  return {
+    cover: t(tpl.cover),
+    headline: tpl.headline && t(tpl.headline),
+    message: tpl.message && t(tpl.message),
+    options: tpl.options?.map((o) => t(o)),
+  };
+}
 
 function luminance(hex: string): number {
   const c = [1, 3, 5].map((i) => {
@@ -133,7 +154,7 @@ export function headInk(theme: GiftTheme): string {
   const worst = (l: number) => Math.min(...stops.map((s) => contrast(l, s)));
   return worst(1) >= worst(luminance(theme.ink)) ? '#ffffff' : theme.ink;
 }
-export const themeById = (id: GiftThemeId) => GIFT_THEMES.find((t) => t.id === id) ?? GIFT_THEMES[0];
+export const themeById = (id: GiftThemeId) => GIFT_THEMES.find((x) => x.id === id) ?? GIFT_THEMES[0];
 
 export const EMOJI_CHOICES = ['🎁', '🎂', '💗', '🌹', '🧧', '🧨', '🎉', '🍀', '⭐', '🐱', '👶', '👧', '👦', '🍜', '🍰', '🌷', '🏆', '🎓', '💪', '🥺', '💍', '✈️'];
 
